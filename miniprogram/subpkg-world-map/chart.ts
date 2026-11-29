@@ -1,9 +1,12 @@
 import type { RuntimeMapPlace } from './map-data'
+import { getMapDisplayPoint } from './chart-anchors'
 import { WorldChartDetail } from './chart-detail'
+import { layoutMapLabels, type MapLabel } from './chart-labels'
 import {
   fitMap,
   focusMap,
   getMapMarkers,
+  getMapScaleBar,
   MAP_HEIGHT,
   MAP_WIDTH,
   mapToScreen,
@@ -12,6 +15,7 @@ import {
   screenToMap,
   zoomMap,
   type MapMarker,
+  type MapScaleBar,
   type Point,
   type ViewSize,
 } from './viewport'
@@ -30,6 +34,7 @@ export class WorldChart {
   private names = new Map<string, string>()
   private selected: Point | undefined
   private markers: MapMarker[] = []
+  private labels: MapLabel[] = []
   private camera
   private renderedCamera
   private frame: number | undefined
@@ -39,6 +44,7 @@ export class WorldChart {
   constructor(
     private readonly canvas: WechatMiniprogram.Canvas,
     size: ViewSize,
+    private readonly onScaleBar: (scaleBar: MapScaleBar) => void,
   ) {
     this.context = canvas.getContext('2d') as Context
     this.image = canvas.createImage()
@@ -88,9 +94,11 @@ export class WorldChart {
 
   setPlaces(places: readonly RuntimeMapPlace[]): void {
     this.markers = []
+    this.labels = []
     this.names = new Map(places.map(({ id, name }) => [id, name]))
-    // 貼圖與快照點位共用 9972 × 5886 的原始格網。
-    this.points = places.flatMap(({ id, positions }) => positions.map(({ x, y }) => ({ x, y, id })))
+    this.points = places.flatMap((place) =>
+      place.positions.map((position) => ({ ...getMapDisplayPoint(place, position), id: place.id })),
+    )
     this.flush()
   }
 
@@ -124,13 +132,19 @@ export class WorldChart {
   }
 
   hit(point: Point): { ids: string[]; coordinate: Point } | undefined {
-    let nearest: MapMarker | undefined
+    const label = this.labels.find(
+      ({ left, right, top, bottom }) =>
+        point.x >= left && point.x <= right && point.y >= top && point.y <= bottom,
+    )
+    let nearest = label?.marker
     let closest = HIT_RADIUS
-    for (const marker of this.markers) {
-      const distance = Math.hypot(point.x - marker.x, point.y - marker.y)
-      if (distance <= closest) {
-        closest = distance
-        nearest = marker
+    if (!nearest) {
+      for (const marker of this.markers) {
+        const distance = Math.hypot(point.x - marker.x, point.y - marker.y)
+        if (distance <= closest) {
+          closest = distance
+          nearest = marker
+        }
       }
     }
     if (nearest) return { ids: nearest.ids, coordinate: screenToMap(nearest, this.renderedCamera) }
@@ -169,6 +183,7 @@ export class WorldChart {
     )
     this.detail.render(context, camera, size)
     this.markers = getMapMarkers(this.points, camera, size)
+    this.labels = this.zoomLevel >= 8 ? this.drawLabels() : []
     context.textAlign = 'center'
     context.textBaseline = 'middle'
     context.font = '600 11px sans-serif'
@@ -179,52 +194,50 @@ export class WorldChart {
       context.fillStyle = '#f5efe0'
       context.fillText(String(marker.ids.length), marker.x, marker.y)
     }
-    if (this.zoomLevel >= 8) this.drawLabels()
     if (this.selected) {
       const point = mapToScreen(this.selected, camera)
       this.circle(point, 10, '#f5efe0', '#26332f')
       this.circle(point, 4, '#76501a', '#76501a')
     }
+    this.onScaleBar(getMapScaleBar(camera, size))
   }
 
-  private drawLabels(): void {
-    const { context, markers, size } = this
-    const labels: Array<{ left: number; right: number; y: number }> = []
+  private drawLabels(): MapLabel[] {
+    const { context } = this
     context.textAlign = 'left'
+    context.textBaseline = 'middle'
     context.font = '600 12px sans-serif'
     context.lineJoin = 'round'
-    context.lineWidth = 3
-    context.strokeStyle = '#26332f'
-    context.fillStyle = '#f5efe0'
-    for (const marker of markers) {
-      if (marker.ids.length !== 1 || labels.length >= 18) continue
-      const name = this.names.get(marker.ids[0])
-      if (!name) continue
-      const width = context.measureText(name).width
-      const left = marker.x + width + 12 < size.width ? marker.x + 12 : marker.x - width - 12
-      const right = left + width
-      const { y } = marker
-      if (left < 2 || y < 8 || y > size.height - 8) continue
-      if (
-        markers.some(
-          (other) =>
-            other !== marker &&
-            Math.abs(other.y - y) < 15 &&
-            other.x > left - 14 &&
-            other.x < right + 14,
+    const labels = layoutMapLabels(
+      this.markers,
+      this.names,
+      this.size,
+      (name) => context.measureText(name).width,
+    )
+    for (const { marker, name, left, right, top, bottom } of labels) {
+      const y = (top + bottom) / 2
+      // 挪到其他行的名稱用短引線連回圓點。
+      if (Math.abs(y - marker.y) > 8) {
+        context.beginPath()
+        context.moveTo(marker.x, marker.y)
+        context.lineTo(
+          Math.max(left, Math.min(right, marker.x)),
+          Math.max(top, Math.min(bottom, marker.y)),
         )
-      )
-        continue
-      if (
-        labels.some(
-          (label) => Math.abs(label.y - y) < 15 && left < label.right + 6 && right > label.left - 6,
-        )
-      )
-        continue
+        context.lineWidth = 3
+        context.strokeStyle = '#26332f'
+        context.stroke()
+        context.lineWidth = 1
+        context.strokeStyle = '#f5efe0'
+        context.stroke()
+      }
+      context.lineWidth = 3
+      context.strokeStyle = '#26332f'
+      context.fillStyle = '#f5efe0'
       context.strokeText(name, left, y)
       context.fillText(name, left, y)
-      labels.push({ left, right, y })
     }
+    return labels
   }
 
   private circle(point: Point, radius: number, fill: string, stroke: string): void {

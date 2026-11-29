@@ -1,3 +1,4 @@
+import { getMapDisplayPoint } from './chart-anchors'
 import {
   MAP_LAYERS,
   type MapCoordinateResources,
@@ -13,7 +14,10 @@ const positionKey = ({ x, y }: Point) => `${x}_${y}`
 
 export function selectWorldMapPosition(place: RuntimeMapPlace, nearby?: Point): Point {
   if (!nearby) return place.positions[0]
-  const distance = ({ x, y }: Point) => Math.hypot(nearby.x - x, nearby.y - y)
+  const distance = (position: Point) => {
+    const { x, y } = getMapDisplayPoint(place, position)
+    return Math.hypot(nearby.x - x, nearby.y - y)
+  }
   return place.positions.reduce((nearest, candidate) =>
     distance(candidate) < distance(nearest) ? candidate : nearest,
   )
@@ -58,7 +62,7 @@ export function presentWorldMapDetail(
   position: Point,
   thumbnail: (id: string) => TradeThumbnail | null,
 ) {
-  const { latitude, longitude } = unprojectMapCoordinate(position)
+  const { latitude, longitude } = unprojectMapCoordinate(getMapDisplayPoint(place, position))
   const lat = `${latitude >= 0 ? '北緯' : '南緯'} ${Math.abs(latitude).toFixed(2)}°`
   const lon = `${longitude >= 0 ? '東經' : '西經'} ${Math.abs(longitude).toFixed(2)}°`
   const rank = place.rank ? ` · ${place.rank} 級` : ''

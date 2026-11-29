@@ -3,6 +3,7 @@ import {
   fitMap,
   focusMap,
   getMapMarkers,
+  MAX_ZOOM,
   mapToScreen,
   panMap,
   projectMapCoordinate,
@@ -46,5 +47,41 @@ describe('世界地圖視窗', () => {
       size,
     )
     expect(markers).toEqual([{ x: 195, y: expect.closeTo(255), ids: ['port-a', 'port-b'] }])
+  })
+
+  it.each([24, MAX_ZOOM])('放大到 %s 倍時，近鄰港口使用各自的原圖錨點', (zoom) => {
+    const first = { x: 4400, y: 1800 }
+    const second = { x: 4404, y: 1802 }
+    const camera = focusMap(fitMap(size), first, zoom, size)
+    expect(
+      getMapMarkers(
+        [
+          { ...first, id: 'port-a' },
+          { ...second, id: 'port-b' },
+          { ...second, id: 'port-c' },
+        ],
+        camera,
+        size,
+      ),
+    ).toEqual([
+      { ...mapToScreen(first, camera), ids: ['port-a'] },
+      { ...mapToScreen(second, camera), ids: ['port-b', 'port-c'] },
+    ])
+  })
+
+  it('低倍率下同一個發現物的多處座標仍以真實錨點標示', () => {
+    const first = { x: 4400, y: 1800 }
+    const second = { x: 4404, y: 1802 }
+    const camera = focusMap(fitMap(size), first, 12, size)
+    expect(
+      getMapMarkers(
+        [
+          { ...first, id: 'discovery' },
+          { ...second, id: 'discovery' },
+        ],
+        camera,
+        size,
+      ),
+    ).toEqual([{ ...mapToScreen(first, camera), ids: ['discovery'] }])
   })
 })
