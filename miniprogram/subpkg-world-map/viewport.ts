@@ -16,6 +16,11 @@ export interface MapMarker extends Point {
   ids: string[]
 }
 
+export interface MapScaleBar {
+  nauticalMiles: number
+  width: number
+}
+
 // 沿用快照的海圖座標系，讓港口、探索點與獨立底圖對齊。
 export const MAP_WIDTH = 9972
 export const MAP_HEIGHT = 5886
@@ -25,6 +30,9 @@ const EQUATOR = 2960
 const DEGREES = Math.PI / 180
 const MERCATOR_SCALE = MAP_WIDTH / (2 * Math.PI)
 const MARKER_GRID = 44
+const EXACT_MARKER_ZOOM = 24
+const EQUATOR_NAUTICAL_MILES = 360 * 60
+const SCALE_BAR_WIDTH = 80
 
 export function projectMapCoordinate(longitude: number, latitude: number, wrap = true): Point {
   const x = PRIME_MERIDIAN + (longitude * MAP_WIDTH) / 360
@@ -72,6 +80,19 @@ export function screenToMap(point: Point, camera: Camera): Point {
   return { x: (point.x - camera.x) / camera.scale, y: (point.y - camera.y) / camera.scale }
 }
 
+export function getMapScaleBar(camera: Camera, size: ViewSize): MapScaleBar {
+  const center = screenToMap({ x: size.width / 2, y: size.height / 2 }, camera)
+  const { latitude } = unprojectMapCoordinate(center)
+  // 同一像素在墨卡托海圖上的東西向距離隨視窗中心緯度縮短。
+  const milesPerPixel =
+    (EQUATOR_NAUTICAL_MILES * Math.cos(latitude * DEGREES)) / (MAP_WIDTH * camera.scale)
+  const maxMiles = milesPerPixel * SCALE_BAR_WIDTH
+  const unit = 10 ** Math.floor(Math.log10(maxMiles))
+  const multiplier = maxMiles >= 5 * unit ? 5 : maxMiles >= 2 * unit ? 2 : 1
+  const nauticalMiles = multiplier * unit
+  return { nauticalMiles, width: Math.round(nauticalMiles / milesPerPixel) }
+}
+
 export function panMap(camera: Camera, delta: Point, size: ViewSize): Camera {
   return constrain({ ...camera, x: camera.x + delta.x, y: camera.y + delta.y }, size)
 }
@@ -108,13 +129,19 @@ export function getMapMarkers(
   camera: Camera,
   size: ViewSize,
 ): MapMarker[] {
-  const cells = new Map<string, { x: number; y: number; ids: Set<string>; count: number }>()
+  const exact = camera.scale >= minScale(size) * EXACT_MARKER_ZOOM
+  const cells = new Map<
+    string,
+    { x: number; y: number; first: Point; ids: Set<string>; count: number }
+  >()
   for (const point of points) {
     const screen = mapToScreen(point, camera)
     if (screen.x < 0 || screen.y < 0 || screen.x > size.width || screen.y > size.height) continue
 
-    // 網格固定在海圖上，拖動時同組點位不會因越過螢幕網格線而重組。
-    const cell = `${Math.floor((point.x * camera.scale) / MARKER_GRID)}:${Math.floor((point.y * camera.scale) / MARKER_GRID)}`
+    // 大倍率只合併真正重合的座標。其餘倍率將網格固定在海圖上，避免拖動時重組。
+    const cell = exact
+      ? `${point.x}:${point.y}`
+      : `${Math.floor((point.x * camera.scale) / MARKER_GRID)}:${Math.floor((point.y * camera.scale) / MARKER_GRID)}`
     const previous = cells.get(cell)
     if (previous) {
       previous.x += screen.x
@@ -122,12 +149,11 @@ export function getMapMarkers(
       previous.count++
       previous.ids.add(point.id)
     } else {
-      cells.set(cell, { ...screen, ids: new Set([point.id]), count: 1 })
+      cells.set(cell, { ...screen, first: screen, ids: new Set([point.id]), count: 1 })
     }
   }
-  return [...cells.values()].map(({ x, y, count, ids }) => ({
-    x: x / count,
-    y: y / count,
+  return [...cells.values()].map(({ x, y, first, count, ids }) => ({
+    ...(exact || ids.size === 1 ? first : { x: x / count, y: y / count }),
     ids: [...ids],
   }))
 }

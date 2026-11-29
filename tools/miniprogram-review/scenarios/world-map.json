@@ -12,6 +12,8 @@
   "steps": [
     { "action": "waitFor", "selector": "#map-reset" },
     { "action": "assertText", "selector": ".map__attribution", "contains": "大航海旅團" },
+    { "action": "assertText", "selector": ".map__scale-caption", "contains": "海里" },
+    { "action": "assertVisible", "selector": ".map__scale-line" },
     { "action": "screenshot", "name": "world-overview" },
     { "action": "tap", "selector": "#map-zoom-in" },
     {

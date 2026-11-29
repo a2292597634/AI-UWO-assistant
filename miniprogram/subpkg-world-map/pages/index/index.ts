@@ -1,4 +1,5 @@
 import { WorldChart } from '../../chart'
+import { getMapDisplayPoint } from '../../chart-anchors'
 import {
   describeMapPlace,
   getWorldMapLayer,
@@ -8,7 +9,7 @@ import {
 } from '../../detail-presenter'
 import { MAP_LAYERS, type MapLayer, type RuntimeMapPlace } from '../../map-data'
 import { getTradeThumbnail } from '../../trade-thumbnails'
-import { MAX_ZOOM, type Point } from '../../viewport'
+import { MAX_ZOOM, type MapScaleBar, type Point } from '../../viewport'
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const places = require('../../generated/places') as RuntimeMapPlace[]
@@ -56,6 +57,7 @@ Page({
     layer: 'port' as MapLayer,
     zoom: 1,
     maxZoom: MAX_ZOOM,
+    scaleBar: null as MapScaleBar | null,
     status: 'loading',
     query: '',
     matches: [] as PointChoice[],
@@ -84,7 +86,7 @@ Page({
     this.state?.chart?.destroy()
     const state: ChartState = { origin: { x: 0, y: 0 } }
     this.state = state
-    this.setData({ status: 'loading', zoom: 1 }, () => this.measureViewport())
+    this.setData({ status: 'loading', zoom: 1, scaleBar: null }, () => this.measureViewport())
   },
 
   measureViewport() {
@@ -111,7 +113,15 @@ Page({
             state.chart.resize(size)
             return
           }
-          const chart = new WorldChart(target.node, size)
+          const chart = new WorldChart(target.node, size, (scaleBar) => {
+            const previous = this.data.scaleBar
+            if (
+              previous?.nauticalMiles !== scaleBar.nauticalMiles ||
+              previous?.width !== scaleBar.width
+            ) {
+              this.setData({ scaleBar })
+            }
+          })
           state.chart = chart
           chart.setPlaces(getWorldMapLayer(places, this.data.layer))
           chart.load(
@@ -167,7 +177,7 @@ Page({
       this.setData({ layer: place.layer })
       chart.setPlaces(getWorldMapLayer(places, place.layer))
     }
-    chart.locate(position, Math.max(12, chart.zoomLevel))
+    chart.locate(getMapDisplayPoint(place, position), Math.max(12, chart.zoomLevel))
     this.updateZoom()
     this.showDetails(place, position)
   },
@@ -199,7 +209,7 @@ Page({
       },
       () => this.measureViewport(),
     )
-    this.state?.chart?.setSelected(position)
+    this.state?.chart?.setSelected(getMapDisplayPoint(place, position))
   },
 
   onTradeTap(event: WechatMiniprogram.BaseEvent) {

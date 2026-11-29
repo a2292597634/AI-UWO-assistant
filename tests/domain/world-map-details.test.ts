@@ -1,10 +1,12 @@
 import { expect, it } from 'vitest'
+import { getMapDisplayPoint } from '../../miniprogram/subpkg-world-map/chart-anchors'
 import {
   getWorldMapLayer,
   presentWorldMapDetail,
   selectWorldMapPosition,
 } from '../../miniprogram/subpkg-world-map/detail-presenter'
 import type { RuntimeMapPlace } from '../../miniprogram/subpkg-world-map/map-data'
+import { unprojectMapCoordinate } from '../../miniprogram/subpkg-world-map/viewport'
 
 const site: RuntimeMapPlace = {
   id: 'village',
@@ -28,6 +30,50 @@ const site: RuntimeMapPlace = {
     },
   ],
 }
+
+it('港口圓點置於原站城鎮圖標底緣，點按與經緯使用同一錨點', () => {
+  const port: RuntimeMapPlace = {
+    id: 'town1301',
+    name: '里斯本',
+    layer: 'port',
+    positions: [
+      { x: 4350, y: 1772 },
+      { x: 4397, y: 1772 },
+    ],
+  }
+  const raw = port.positions[1]
+  const anchor = getMapDisplayPoint(port, raw)
+  expect(anchor).toEqual({ x: 4428, y: 1792.25 })
+  expect(getMapDisplayPoint({ ...port, name: '布宜諾斯艾利斯' }, raw)).toEqual({
+    x: 4440.5,
+    y: 1792.25,
+  })
+  expect(getMapDisplayPoint({ ...port, name: '科孚島（柯爾夫）' }, raw).x).toBe(4446)
+  expect(selectWorldMapPosition(port, { x: 4381, y: 1792.25 })).toEqual(port.positions[0])
+  const detail = presentWorldMapDetail(port, raw, () => null)
+  const { latitude, longitude } = unprojectMapCoordinate(anchor)
+  expect(detail.coordinates).toBe(`北緯 ${latitude.toFixed(2)}° · 西經 ${(-longitude).toFixed(2)}°`)
+  expect(detail.sourceCoordinates).toBe('X 4397 · Y 1772')
+})
+
+it('圖像探索標記對齊原站圖心，具座標語義的線索及天文點保留原格網', () => {
+  const raw = { x: 8625, y: 1864 }
+  const waterfall: RuntimeMapPlace = {
+    id: 'discov01a001',
+    name: '華嚴瀑布',
+    layer: 'sea',
+    category: '地理',
+    method: '海上探索',
+    positions: [raw],
+  }
+  expect(getMapDisplayPoint(waterfall, raw)).toEqual({ x: 8610, y: 1874 })
+  expect(getMapDisplayPoint(site, site.positions[0])).toEqual({ x: 85, y: 310 })
+  expect(getMapDisplayPoint({ ...waterfall, method: '線索' }, raw)).toEqual(raw)
+  expect(getMapDisplayPoint({ ...waterfall, category: '天文' }, raw)).toEqual(raw)
+  expect(presentWorldMapDetail(waterfall, raw, () => null).sourceCoordinates).toBe(
+    'X 8625 · Y 1864',
+  )
+})
 
 it('使用貼圖原始格網命中村莊發現物，即使資料曾附地理校準座標', () => {
   const oldPlace = {
