@@ -72,7 +72,6 @@ export interface WorldMapData {
 }
 
 export interface RuntimeMapPlace extends MapPlace {
-  chartPositions?: MapChartPosition[]
   goods?: MapPortGood[]
   barters?: MapBarter[]
 }

@@ -172,6 +172,11 @@
   gap: var(--uwo-space-1);
 }
 
+.map__attribution {
+  color: var(--uwo-color-text-secondary);
+  font-size: var(--uwo-font-size-minimum-action);
+}
+
 .map-results,
 .map-sheet {
   flex-shrink: 0;

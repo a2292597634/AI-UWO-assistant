@@ -1,7 +1,7 @@
 {
-  "name": "世界地圖河流與湖泊細節",
+  "name": "世界地圖原貼圖細節",
   "entry": "/subpkg-world-map/pages/index/index",
-  "watchPaths": ["miniprogram/subpkg-world-map/", "tools/ui-assets/build-world-map-chart.ts"],
+  "watchPaths": ["miniprogram/subpkg-world-map/", "tools/ui-assets/build-voyage-map-texture.ts"],
   "state": "normal",
   "devices": ["iphone-small", "iphone-standard", "android-large"],
   "steps": [

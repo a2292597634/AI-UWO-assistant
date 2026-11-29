@@ -112,7 +112,7 @@
       >
         <view id="map-detail-start-{{detail.id}}" class="map-sheet__coordinates">
           <view class="map-sheet__row"><text>海圖經緯</text><text>{{detail.coordinates}}</text></view>
-          <view class="map-sheet__row map-sheet__source"><text>{{detail.accuracy}}</text><text>來源 {{detail.sourceCoordinates}}</text></view>
+          <view class="map-sheet__row map-sheet__source"><text>海圖格網</text><text>{{detail.sourceCoordinates}}</text></view>
         </view>
         <view wx:if="{{detail.languages || detail.belief}}" class="map-sheet__facts">
           <text wx:if="{{detail.languages}}">語言 · {{detail.languages}}</text>
@@ -162,6 +162,7 @@
       <view class="map__guide">
         <text class="map__zoom">{{zoom}}×</text>
         <text wx:if="{{!query && !detail && !nearby.length}}">拖動 · 雙指縮放 · 點按標記</text>
+        <text class="map__attribution">底圖 · 大航海旅團（Voyage）／游火</text>
       </view>
       <view wx:if="{{!query && !detail && !nearby.length}}" class="map-controls">
         <button id="map-zoom-out" class="map-controls__button" aria-label="縮小地圖" bindtap="onZoomOut" disabled="{{zoom <= 1}}">−</button>

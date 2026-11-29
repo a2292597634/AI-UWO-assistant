@@ -89,9 +89,8 @@ export class WorldChart {
   setPlaces(places: readonly RuntimeMapPlace[]): void {
     this.markers = []
     this.names = new Map(places.map(({ id, name }) => [id, name]))
-    this.points = places.flatMap(({ id, positions, chartPositions }) =>
-      (chartPositions ?? positions).map(({ x, y }) => ({ x, y, id })),
-    )
+    // 貼圖與快照點位共用 9972 × 5886 的原始格網。
+    this.points = places.flatMap(({ id, positions }) => positions.map(({ x, y }) => ({ x, y, id })))
     this.flush()
   }
 
