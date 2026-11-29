@@ -1007,11 +1007,11 @@ describe('adventure fleet shared component wiring', () => {
     expect(adventureWxml).toContain('class="fleet-context"')
     expect(adventureWxml).toContain('optimizationTargets')
     expect(adventureWxml).toContain('trackingTargets')
-    expect(adventureWxml).toContain('title="技能追蹤"')
+    expect(adventureWxml).toContain('title="技能目標等級設定"')
     expect(adventureWxml).toContain('title="全艦隊排除名單"')
     expect(adventureWxml).toContain('title="全艦隊冒險技能累計"')
     expect(adventureWxml).toMatch(
-      /<disclosure-section[^>]*title="技能追蹤"[^>]*default-expanded="\{\{true\}\}"[^>]*>/,
+      /<disclosure-section[^>]*title="技能目標等級設定"[^>]*default-expanded="\{\{true\}\}"[^>]*>/,
     )
     expect(adventureWxml.match(/default-expanded="\{\{false\}\}"/g)).toHaveLength(2)
 
@@ -1037,7 +1037,7 @@ describe('adventure fleet shared component wiring', () => {
     expect(adventureWxml).toContain(
       'class="tracking-row__current-level">目前 Lv.{{item.currentLevel}}',
     )
-    expect(adventureWxml).toContain('目前累計，不參與計算')
+    expect(adventureWxml).toContain('Lv.0 僅顯示累計；設為 Lv.1–Lv.10 後移至上方並參與計算')
     expect(adventureWxml).toMatch(/<result-preview-sheet[\s\S]*asset-ready="\{\{assetReady\}\}"/)
     expect(adventureWxss).toMatch(/\.target-actions\s*\{[\s\S]*display:\s*flex/)
     expect(adventureWxss).toMatch(/\.target-actions \.ui-button\s*\{[\s\S]*min-height:\s*88rpx/)

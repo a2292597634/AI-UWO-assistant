@@ -135,11 +135,15 @@
       </view>
 
       <disclosure-section
-        title="技能追蹤"
-        hint="只供查看目前累計，不參與計算"
+        title="技能目標等級設定"
+        hint="Lv.0 僅顯示累計；設為 Lv.1–Lv.10 後移至上方並參與計算"
         count-label="{{trackingTargets ? trackingTargets.length : 0}}"
         default-expanded="{{true}}"
       >
+        <view wx:if="{{trackingTargets && trackingTargets.length > 0}}" class="tracking-column-header" aria-hidden="true">
+          <text class="tracking-column-header__level">等級</text>
+          <view class="tracking-column-header__action-spacer"></view>
+        </view>
         <view wx:for="{{trackingTargets}}" wx:key="id" class="tracking-row" bindtap="onTargetSkillTap" data-skill-id="{{item.skillId}}">
           <skill-icon
             class="tracking-row__icon"
@@ -154,13 +158,13 @@
           </view>
           <view class="tracking-row__right">
             <input class="level-input" type="number" maxlength="2" value="{{item.targetLevel}}" bindblur="onTargetLevelBlur" catchtap="onNoop" data-id="{{item.id}}" />
-            <button class="ui-button ui-button--secondary target-row__remove" catchtap="onRemoveTarget" data-id="{{item.id}}">刪除追蹤</button>
+            <button class="ui-button ui-button--secondary target-row__remove" catchtap="onRemoveTarget" data-id="{{item.id}}">刪除目標</button>
           </view>
         </view>
         <empty-state
           wx:if="{{trackingTargets && trackingTargets.length === 0}}"
-          title="尚未設定技能追蹤"
-          description="Lv.0 技能會在此處顯示目前累計狀態"
+          title="目前沒有 Lv.0 技能"
+          description="設為 Lv.1–Lv.10 的技能會移至上方目標區"
         />
       </disclosure-section>
     </view>

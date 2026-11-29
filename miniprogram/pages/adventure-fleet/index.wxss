@@ -366,6 +366,27 @@
   margin-left: var(--uwo-space-1);
 }
 
+.tracking-column-header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--uwo-space-1);
+  margin: var(--uwo-space-2) 0 var(--uwo-space-1);
+}
+
+.tracking-column-header__level {
+  width: 64rpx;
+  flex: 0 0 64rpx;
+  color: var(--uwo-color-text-secondary);
+  font-size: var(--uwo-font-size-minimum-action);
+  text-align: center;
+}
+
+.tracking-column-header__action-spacer {
+  width: 112rpx;
+  flex: 0 0 112rpx;
+}
+
 /* ── 类型分区 ── */
 
 .zone-section {

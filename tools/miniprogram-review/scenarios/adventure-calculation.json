@@ -5,6 +5,7 @@
     "miniprogram/pages/adventure-fleet/",
     "miniprogram/components/fleet-calculation-panel/",
     "miniprogram/components/result-preview-sheet/",
+    "miniprogram/components/skill-picker-sheet/",
     "miniprogram/components/skill-icon/",
     "miniprogram/presenters/adventure-fleet-presenter.ts",
     "miniprogram/presenters/fleet-proposal-presenter.ts",
@@ -18,9 +19,21 @@
     { "action": "waitFor", "selector": ".fleet-context" },
     { "action": "tap", "selector": ".target-actions .ui-button--secondary" },
     { "action": "waitFor", "selector": ".skill-picker-sheet--sheet" },
+    { "action": "screenshot", "name": "adventure-skill-picker-compact-actions" },
     { "action": "tap", "selector": ".skill-picker-sheet--sheet .skill-picker-sheet__select" },
     { "action": "waitFor", "selector": ".target-row__state" },
     { "action": "assertText", "selector": ".panel-heading__title", "equals": "全艦隊優化目標" },
+    {
+      "action": "assertText",
+      "selector": ".disclosure-section__title",
+      "equals": "技能目標等級設定"
+    },
+    {
+      "action": "assertText",
+      "selector": ".disclosure-section__hint",
+      "equals": "Lv.0 僅顯示累計；設為 Lv.1–Lv.10 後移至上方並參與計算"
+    },
+    { "action": "assertText", "selector": ".tracking-column-header__level", "equals": "等級" },
     { "action": "assertText", "selector": ".tracking-row__current-level", "contains": "目前 Lv." },
     { "action": "screenshot", "name": "adventure-target-current-levels-and-tracker" },
     { "action": "tap", "selector": ".target-actions .ui-button--primary" },
