@@ -124,7 +124,7 @@ describe('首頁功能入口', () => {
     ])
     expect(homePage.data.modules).toHaveLength(7)
     expect(homePage.data.modules[3]).toMatchObject({
-      name: '交易品淡旺季查询',
+      name: '貿易品查詢',
       iconPath: '/assets/ui/feature-trade-goods.png',
       route: '/subpkg-trade/pages/index/index',
     })
@@ -159,7 +159,7 @@ describe('首頁功能入口', () => {
     expect(homeWxml).toContain('id="home-{{item.id}}"')
     expect(homeWxml).not.toContain('home-map-entry')
     expect(homeWxml).toContain('supportEntries')
-    expect(homeWxss).toMatch(/width:\s*33\.333333%/)
+    expect(homeWxss).toMatch(/width:\s*25%/)
   })
 
   it('keeps the major-event entry visible and navigable after its icon fails', () => {
@@ -189,7 +189,7 @@ describe('首頁功能入口', () => {
   })
 
   it('收斂 Hero 並保留資料錯誤回報次級入口的結構鉤子', () => {
-    expect(homeWxss).toContain('height: 280rpx')
+    expect(homeWxss).toContain('min-height: 224rpx')
     expect(homeWxml).toContain('module-grid--secondary')
     expect(homeWxml).toContain('交流與回報')
   })

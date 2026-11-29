@@ -35,7 +35,7 @@ Page({
       },
       {
         id: 'trade-goods',
-        name: '交易品淡旺季查询',
+        name: '貿易品查詢',
         iconPath: '/assets/ui/feature-trade-goods.png',
         route: '/subpkg-trade/pages/index/index',
         iconFailed: false,

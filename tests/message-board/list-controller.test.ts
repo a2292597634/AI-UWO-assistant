@@ -32,6 +32,35 @@ describe('留言列表意圖與窗口', () => {
     expect(controller.view().items).toEqual([{ messageId: 'kept' }])
     expect(controller.view().error).toContain('網路')
   })
+  it('下一段首批載入失敗，返回後可以重新載入同一段', async () => {
+    let nextRequests = 0
+    const controller = createBoardListController(async ({ cursor }) => {
+      const offset = Number(cursor ?? 0)
+      if (offset === 100 && ++nextRequests === 1) throw new Error('網路暫時中斷')
+      return {
+        items: Array.from({ length: 20 }, (_, index) => ({ messageId: String(offset + index) })),
+        nextCursor: String(offset + 20),
+      }
+    })
+    await controller.refresh()
+    for (let page = 0; page < 4; page++) await controller.loadMore()
+
+    await controller.nextWindow()
+    expect(controller.view()).toMatchObject({ error: '網路暫時中斷', windowNumber: 2 })
+    await controller.previousWindow()
+    const previous = controller.view()
+    await controller.nextWindow()
+
+    expect(previous.items).toHaveLength(100)
+    expect(previous.error).toBe('')
+    expect(nextRequests).toBe(2)
+    expect(controller.view()).toMatchObject({
+      error: '',
+      items: expect.arrayContaining([{ messageId: '100' }]),
+      windowNumber: 2,
+    })
+  })
+
   it('每段最多100項，下一段與上一段返回相同資料', async () => {
     let offset = 0
     const controller = createBoardListController<{ messageId: string }>(async () => {

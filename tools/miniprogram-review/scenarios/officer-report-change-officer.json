@@ -1,0 +1,64 @@
+{
+  "name": "錯誤回報更換航海士",
+  "entry": "/pages/officer-editor/index",
+  "state": "normal",
+  "devices": ["iphone-small", "iphone-standard", "android-large"],
+  "steps": [
+    {
+      "action": "waitFor",
+      "selector": ".officer-picker__search"
+    },
+    {
+      "action": "input",
+      "selector": ".officer-picker__search",
+      "value": "達納"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".officer-candidate"
+    },
+    {
+      "action": "tap",
+      "selector": ".officer-candidate"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".officer-identity__name",
+        "exists": true
+      },
+      "timeoutMs": 15000
+    },
+    {
+      "action": "assertText",
+      "selector": ".officer-identity__name",
+      "contains": "達納"
+    },
+    {
+      "action": "screenshot",
+      "name": "report-officer-confirmed"
+    },
+    {
+      "action": "tap",
+      "selector": ".officer-identity__change"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".officer-picker__search",
+        "exists": true
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".officer-picker__meta",
+      "contains": "必填"
+    },
+    {
+      "action": "screenshot",
+      "name": "report-officer-change"
+    }
+  ]
+}

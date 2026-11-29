@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve, join, relative, sep } from 'node:path'
 import {
@@ -104,7 +104,7 @@ export function checkGeneratedOutputs(input: {
 }
 
 if (process.argv[1]?.replace(/\\/g, '/').endsWith('tools/data-pipeline/check-generated.ts')) {
-  const projectRoot = resolve('.')
+  const projectRoot = realpathSync.native('.')
   const result = checkGeneratedOutputs({
     projectRoot,
     outputPaths: DATA_GENERATION_OUTPUT_PATHS,

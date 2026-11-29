@@ -1,6 +1,7 @@
 import { checkMasterDataset } from '../data-audit/check-master-dataset'
 import {
   readFileSync,
+  realpathSync,
   mkdirSync,
   existsSync,
   unlinkSync,
@@ -262,7 +263,7 @@ export const buildGeneratedOutputs = (stageRoot: string): void => {
 
 /** 所有產物先在暫存目錄構建；完整成功後才替換正式集合，替換錯誤亦回復。 */
 export const generate = (): void => {
-  const root = resolve('.')
+  const root = realpathSync.native('.')
   const stage = mkdtempSync(join(tmpdir(), 'uwo-data-generation-'))
   const backups: Array<{ target: string; backup: string; existed: boolean }> = []
   try {

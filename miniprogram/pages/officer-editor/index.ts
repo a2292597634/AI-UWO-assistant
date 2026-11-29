@@ -62,6 +62,7 @@ const evidenceSummary = (sourceUrl: string, screenshotCount: number): string => 
 }
 
 Page({
+  identityVersion: 0,
   data: {
     officerOptions: [] as OfficerReportOfficerOption[],
     officerQuery: '',
@@ -98,12 +99,14 @@ Page({
   async loadOfficerIdentity(officerId: string) {
     const catalogEntry = getCatalog().find(({ id }) => id === officerId)
     if (!catalogEntry) return
+    const version = ++this.identityVersion
     this.setData({ identityLoading: true })
     try {
       const [maintenance, dictionaries] = await Promise.all([
         getMaintenanceOfficer(officerId),
         getMaintenanceDictionaries(),
       ])
+      if (version !== this.identityVersion) return
       if (!maintenance) {
         this.setData({ submitError: '暫時無法讀取這位航海士的完整資料，請稍後再試。' })
         return
@@ -111,18 +114,25 @@ Page({
       this.setData({
         officerIdentity: presentOfficerReportIdentity(catalogEntry, maintenance.data, dictionaries),
         selectingOfficer: false,
+        officerQuery: '',
+        officerCandidates: [],
         'draft.officerId': officerId,
         fieldErrors: withoutFieldError(this.data.fieldErrors, 'officerId'),
         submitError: '',
       })
     } catch (error) {
+      if (version !== this.identityVersion) return
       this.setData({
         submitError:
           error instanceof Error ? error.message : '暫時無法讀取航海士資料，請稍後再試。',
       })
     } finally {
-      this.setData({ identityLoading: false })
+      if (version === this.identityVersion) this.setData({ identityLoading: false })
     }
+  },
+
+  onUnload() {
+    this.identityVersion++
   },
 
   onOfficerSearchInput(event: WechatMiniprogram.Input) {
@@ -137,8 +147,6 @@ Page({
     const officerId = String(event.currentTarget.dataset['id'] ?? '')
     if (!officerId) return
     await this.loadOfficerIdentity(officerId)
-    if (!this.data.officerIdentity || this.data.officerIdentity.id !== officerId) return
-    this.setData({ officerQuery: '', officerCandidates: [] })
   },
 
   onOfficerLayerError(event: WechatMiniprogram.BaseEvent) {
@@ -149,7 +157,15 @@ Page({
   },
 
   onChangeOfficer() {
-    this.setData({ selectingOfficer: true, officerQuery: '', officerCandidates: [] })
+    this.identityVersion++
+    this.setData({
+      identityLoading: false,
+      officerIdentity: null,
+      selectingOfficer: true,
+      officerQuery: '',
+      officerCandidates: [],
+      'draft.officerId': '',
+    })
   },
 
   onErrorTypeTap(event: WechatMiniprogram.BaseEvent) {

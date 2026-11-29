@@ -20,12 +20,13 @@ interface TradePageData {
   categories: Array<{ id: string; name: string; iconPath: string | null }>
   visibleGoods: TradeListItem[]
   resultCount: number
+  scrollTarget: string
   pageError: string | null
 }
 
 interface TradePageController {
   data: TradePageData
-  setData(update: Partial<TradePageData>): void
+  setData(update: Partial<TradePageData>, callback?: () => void): void
 }
 
 const getEventDataset = (event: WechatMiniprogram.BaseEvent): Record<string, unknown> => {
@@ -75,11 +76,15 @@ const refreshResults = (
     const reference = getTradeReference()
     const filtered = queryTradeGoods(goods, { searchText, categoryId })
 
-    page.setData({
-      visibleGoods: filtered.map((entry) => toListItem(entry, reference)),
-      resultCount: filtered.length,
-      pageError: null,
-    })
+    page.setData(
+      {
+        visibleGoods: filtered.map((entry) => toListItem(entry, reference)),
+        resultCount: filtered.length,
+        pageError: null,
+        scrollTarget: '',
+      },
+      () => page.setData({ scrollTarget: 'trade-results-start' }),
+    )
   } catch {
     page.setData({
       visibleGoods: [],
@@ -96,6 +101,7 @@ Page({
     categories: [],
     visibleGoods: [],
     resultCount: 0,
+    scrollTarget: '',
     pageError: null,
   } as TradePageData,
 
@@ -158,10 +164,8 @@ Page({
     const tradeId = getEventDataset(event).tradeId
     if (typeof tradeId !== 'string' || !tradeId) return
 
-    this.setData({
-      visibleGoods: this.data.visibleGoods.map((item) =>
-        item.id === tradeId ? { ...item, iconFailed: true } : item,
-      ),
-    })
+    const index = this.data.visibleGoods.findIndex((item) => item.id === tradeId)
+    if (index < 0 || this.data.visibleGoods[index]?.iconFailed) return
+    this.setData({ [`visibleGoods[${index}].iconFailed`]: true })
   },
 })
