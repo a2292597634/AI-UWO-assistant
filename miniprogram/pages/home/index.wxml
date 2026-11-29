@@ -23,7 +23,7 @@
         class="module-grid__item"
         hover-class="module-grid__item--pressed"
         role="button"
-        aria-label="{{item.name}}"
+        aria-label="{{item.isNew ? item.name + '，新功能' : item.name}}"
         bindtap="onModuleTap"
         data-route="{{item.route}}"
       >
@@ -41,6 +41,7 @@
             class="module-grid__icon-fallback"
             aria-label="功能圖標載入失敗"
           ></view>
+          <text wx:if="{{item.isNew}}" class="module-grid__new" aria-hidden="true">NEW</text>
         </view>
         <text class="module-grid__name">{{item.name}}</text>
       </view>

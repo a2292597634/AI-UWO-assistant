@@ -8,6 +8,7 @@ interface HomeModule {
   iconPath: string
   route: string
   iconFailed: boolean
+  isNew?: boolean
 }
 
 interface HomePageData {
@@ -156,6 +157,9 @@ describe('首頁功能入口', () => {
       route: '/subpkg-world-map/pages/index/index',
       iconPath: '/assets/ui/feature-world-map.png',
     })
+    expect(homePage.data.modules.filter(({ isNew }) => isNew).map(({ id }) => id)).toEqual([
+      'world-map',
+    ])
     expect(homeWxml).toContain('id="home-{{item.id}}"')
     expect(homeWxml).not.toContain('home-map-entry')
     expect(homeWxml).toContain('supportEntries')
