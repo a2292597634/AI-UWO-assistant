@@ -1,5 +1,5 @@
 <view class="home-page">
-  <view class="harbor-hero {{bannerFailed ? 'harbor-hero--fallback' : ''}}">
+  <view class="harbor-hero">
     <image
       wx:if="{{!bannerFailed}}"
       class="harbor-hero__image"
@@ -9,17 +9,12 @@
     />
     <view class="harbor-hero__scrim"></view>
     <view class="harbor-hero__copy">
-      <text class="harbor-hero__eyebrow">航海資料館</text>
       <text class="harbor-hero__title ui-display-title">{{title}}</text>
       <text class="harbor-hero__meta">收錄 {{count}} 位航海士</text>
     </view>
   </view>
 
   <view class="feature-hub">
-    <view class="feature-hub__heading">
-      <text class="feature-hub__title">啟航港口</text>
-      <view class="feature-hub__rule"></view>
-    </view>
     <view class="module-grid">
       <view
         wx:for="{{modules}}"

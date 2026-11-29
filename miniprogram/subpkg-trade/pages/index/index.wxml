@@ -1,10 +1,4 @@
 <view class="trade-page">
-  <view class="trade-page__header">
-    <text class="trade-page__eyebrow">貿易品資料館</text>
-    <text class="trade-page__title ui-display-title">淡旺季查詢</text>
-    <text class="trade-page__description">查看各港口全年 1–12 月的季節與行情狀態</text>
-  </view>
-
   <view class="trade-page__search-wrap">
     <input
       class="trade-search"
@@ -16,13 +10,8 @@
     <text wx:if="{{searchText.length > 0}}" class="trade-search__clear" bindtap="onSearchClear">清除</text>
   </view>
 
-  <scroll-view class="trade-page__content" scroll-y>
-    <view class="trade-page__section-heading">
-      <text class="trade-page__section-title">分類</text>
-      <text class="trade-page__result-count">{{resultCount}} 項貿易品</text>
-    </view>
-
-    <view class="trade-filters">
+  <scroll-view class="trade-filters" scroll-x enhanced show-scrollbar="{{false}}" aria-label="貿易品分類">
+    <view class="trade-filters__items">
       <view
         class="trade-filter {{activeCategoryId === null ? 'trade-filter--active' : ''}}"
         bindtap="onCategoryTap"
@@ -49,12 +38,14 @@
         <text class="trade-filter__label">{{item.name}}</text>
       </view>
     </view>
+  </scroll-view>
 
-    <view class="trade-results" aria-live="polite">
-      <view class="trade-results__heading">
-        <text class="trade-results__title">貿易品清單</text>
-        <text class="trade-results__hint">點選查看完整矩陣</text>
-      </view>
+  <view class="trade-results__heading" aria-live="polite">
+    <text class="trade-results__title">貿易品清單</text>
+    <text class="trade-page__result-count" wx:if="{{!pageError}}">{{resultCount}} 項</text>
+  </view>
+  <scroll-view class="trade-page__content" scroll-y scroll-into-view="{{scrollTarget}}">
+    <view class="trade-results" id="trade-results-start">
 
       <view
         wx:for="{{visibleGoods}}"

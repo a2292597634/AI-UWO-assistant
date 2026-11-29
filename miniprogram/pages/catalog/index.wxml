@@ -7,15 +7,13 @@
   <view wx:if="{{activeMode === 'officer'}}" class="catalog-page__mode-content">
     <view class="catalog-page__search">
       <input class="catalog-page__search-input" placeholder="搜尋航海士名稱..." value="{{searchText}}" bindinput="onCatalogSearchInput" />
-      <text wx:if="{{searchText.length > 0}}" class="catalog-page__search-clear" bindtap="onSearchClear">清除</text>
+      <text wx:if="{{searchText.length > 0}}" class="catalog-page__search-clear" bindtap="onSearchClear" role="button" aria-label="清除搜尋">清除</text>
+      <button class="ui-button ui-button--secondary catalog-page__filter-trigger" bindtap="openFilterSheet" aria-label="{{hasActiveFilters ? '篩選（已套用）' : '篩選'}}">篩選{{hasActiveFilters ? ' ✓' : ''}}</button>
     </view>
 
     <view class="catalog-page__result-bar">
       <text class="catalog-page__result-count">{{filterCount}} 位航海士</text>
-      <view class="catalog-page__result-actions">
-        <text class="catalog-page__filter-trigger" bindtap="openFilterSheet">篩選{{hasActiveFilters ? '（已套用）' : ''}}</text>
-        <text wx:if="{{hasActiveFilters}}" class="catalog-page__clear-trigger" bindtap="clearFilters">清除</text>
-      </view>
+      <text wx:if="{{hasActiveFilters}}" class="catalog-page__clear-trigger" bindtap="clearFilters" role="button">清除篩選</text>
     </view>
 
     <scroll-view class="catalog-page__list" scroll-y bindscrolltolower="loadMore" lower-threshold="200">
@@ -81,14 +79,12 @@
   <view wx:if="{{activeMode === 'skill'}}" class="catalog-page__mode-content">
     <view class="catalog-page__search">
       <input class="catalog-page__search-input" placeholder="搜尋技能名稱..." value="{{skillCheckSearchText}}" bindinput="onCatalogSearchInput" />
-      <text wx:if="{{skillCheckSearchText.length > 0}}" class="catalog-page__search-clear" bindtap="onSearchClear">清除</text>
+      <text wx:if="{{skillCheckSearchText.length > 0}}" class="catalog-page__search-clear" bindtap="onSearchClear" role="button" aria-label="清除搜尋">清除</text>
+      <button class="ui-button ui-button--secondary catalog-page__filter-trigger" bindtap="openFilterSheet">篩選</button>
     </view>
 
     <view class="catalog-page__result-bar">
       <text class="catalog-page__result-count">{{skillCheckTotal}} 項技能</text>
-      <view class="catalog-page__result-actions">
-        <text class="catalog-page__filter-trigger" bindtap="openFilterSheet">篩選</text>
-      </view>
     </view>
 
     <scroll-view class="catalog-page__list" scroll-y bindscrolltolower="skillCheckLoadMore" lower-threshold="200">

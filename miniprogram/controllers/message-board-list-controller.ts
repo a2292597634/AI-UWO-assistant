@@ -78,7 +78,7 @@ export function createBoardListController<T extends Item>(
   }
   async function nextWindow() {
     if (busy || !cursor || items.length < 100) return
-    cache()
+    error = ''
     startCursor = cursor
     index++
     starts.set(index, startCursor)
@@ -95,7 +95,7 @@ export function createBoardListController<T extends Item>(
   }
   async function previousWindow() {
     if (busy || index === 0) return
-    cache()
+    error = ''
     index--
     const cached = windows.get(index)
     startCursor = starts.get(index) || null
@@ -141,7 +141,7 @@ export function createBoardListController<T extends Item>(
       items = items
         .filter((item) => !unavailable.includes(item.messageId))
         .map((item) => fresh.get(key(item)) || item)
-      cache()
+      if (windows.has(index)) cache()
     },
     onHide: () => {
       token++

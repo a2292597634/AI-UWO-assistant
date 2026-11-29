@@ -48,9 +48,13 @@ const wxStub = {
 const createPageInstance = (): TradePageInstance => {
   const instance = Object.create(tradePage) as TradePageInstance
   instance.data = structuredClone(tradePage.data)
-  instance.setData = (update) => {
-    Object.assign(instance.data, update)
-  }
+  instance.setData = vi.fn((update) => {
+    for (const [field, value] of Object.entries(update)) {
+      const match = /^visibleGoods\[(\d+)\]\.iconFailed$/.exec(field)
+      if (match) instance.data.visibleGoods[Number(match[1])]!.iconFailed = Boolean(value)
+      else Object.assign(instance.data, { [field]: value })
+    }
+  })
   return instance
 }
 
@@ -133,10 +137,18 @@ describe('trade page', () => {
     const page = createPageInstance()
     page.onLoad()
 
-    page.onTradeIconError({
-      currentTarget: { dataset: { tradeId: 'trade0615' } },
-    } as never)
+    vi.mocked(page.setData).mockClear()
+    const index = page.data.visibleGoods.findIndex((item) => item.id === 'trade0615')
+    const failIcon = (tradeId: string) =>
+      page.onTradeIconError({ currentTarget: { dataset: { tradeId } } } as never)
 
+    failIcon('trade0615')
+    failIcon('trade0615')
+    failIcon('not-in-results')
+
+    expect(page.setData).toHaveBeenCalledExactlyOnceWith({
+      [`visibleGoods[${index}].iconFailed`]: true,
+    })
     const wine = page.data.visibleGoods.find((item) => item.id === 'trade0615')
     const otherGood = page.data.visibleGoods.find((item) => item.id !== 'trade0615')
     expect(wine?.iconFailed).toBe(true)

@@ -239,6 +239,28 @@ describe('航海士資料錯誤回報 Controller', () => {
     expect(page.data.draft.description).toBe('已填錯誤內容')
   })
 
+  it('更換對象期間保留已填內容，並阻擋回報送給舊航海士', async () => {
+    const page = await loadPage()
+    await page.onLoad({ officerId: 'officer_1' })
+    page.onErrorTypeTap(tap('basic'))
+    page.onDescriptionInput(input('錯誤內容'))
+    page.onCorrectionInput(input('正確內容'))
+
+    page.onChangeOfficer()
+    await page.onSubmit()
+
+    expect(page.data.draft.description).toBe('錯誤內容')
+    expect(page.data.fieldErrors.officerId).toBeTruthy()
+    expect(uploadScreenshots).not.toHaveBeenCalled()
+    expect(createReport).not.toHaveBeenCalled()
+
+    await page.onOfficerCandidateTap(tap('officer_1'))
+    await page.onSubmit()
+    expect(createReport).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ officerId: 'officer_1', description: '錯誤內容' }),
+    )
+  })
+
   it('按候選 ID 與圖片層記錄失敗且不影響其他候選', async () => {
     const page = await loadPage()
     page.onOfficerLayerError({
