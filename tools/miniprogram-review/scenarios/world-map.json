@@ -11,6 +11,7 @@
   "devices": ["iphone-small", "iphone-standard", "android-large"],
   "steps": [
     { "action": "waitFor", "selector": "#map-reset" },
+    { "action": "assertText", "selector": ".map__attribution", "contains": "大航海旅團" },
     { "action": "screenshot", "name": "world-overview" },
     { "action": "tap", "selector": "#map-zoom-in" },
     {
@@ -33,7 +34,7 @@
       "condition": { "kind": "text", "selector": ".map-sheet__title", "equals": "威尼斯" }
     },
     { "action": "assertText", "selector": ".map-sheet__row", "contains": "北緯" },
-    { "action": "assertText", "selector": ".map-sheet__source", "contains": "地理對照位置" },
+    { "action": "assertText", "selector": ".map-sheet__source", "contains": "X 4991 · Y 1514" },
     { "action": "assertText", "selector": ".map-trade--port", "contains": "雞肉" },
     { "action": "assertVisible", "selector": ".map-trade--port .map-trade__sprite" },
     { "action": "screenshot", "name": "port-details" },

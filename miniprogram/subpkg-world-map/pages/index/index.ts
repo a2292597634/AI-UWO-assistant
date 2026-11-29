@@ -167,7 +167,7 @@ Page({
       this.setData({ layer: place.layer })
       chart.setPlaces(getWorldMapLayer(places, place.layer))
     }
-    chart.locate(position.chart, Math.max(12, chart.zoomLevel))
+    chart.locate(position, Math.max(12, chart.zoomLevel))
     this.updateZoom()
     this.showDetails(place, position)
   },
@@ -187,7 +187,7 @@ Page({
     this.state?.chart?.setSelected()
   },
 
-  showDetails(place: RuntimeMapPlace, position: ReturnType<typeof selectWorldMapPosition>) {
+  showDetails(place: RuntimeMapPlace, position: Point) {
     this.nearbyOrigin = undefined
     this.setData(
       {
@@ -199,7 +199,7 @@ Page({
       },
       () => this.measureViewport(),
     )
-    this.state?.chart?.setSelected(position.chart)
+    this.state?.chart?.setSelected(position)
   },
 
   onTradeTap(event: WechatMiniprogram.BaseEvent) {
