@@ -97,6 +97,7 @@
 }
 
 .module-grid__badge {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -104,6 +105,16 @@
   height: 96rpx;
   border: none;
   background: transparent;
+}
+
+.module-grid__new {
+  position: absolute;
+  top: 0;
+  right: calc(-1 * var(--uwo-space-4));
+  color: #b91c2d;
+  font-size: var(--uwo-font-size-minimum-action);
+  font-weight: 800;
+  line-height: 1.2;
 }
 
 .module-grid__icon,

@@ -60,6 +60,7 @@ Page({
         iconPath: '/assets/ui/feature-world-map.png',
         route: '/subpkg-world-map/pages/index/index',
         iconFailed: false,
+        isNew: true,
       },
     ],
     supportEntries: [
