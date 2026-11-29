@@ -115,6 +115,8 @@
 .skill-picker-sheet__select {
   box-sizing: border-box;
   display: flex;
+  width: auto;
+  min-width: 0;
   min-height: 88rpx;
   margin: 0;
   align-items: center;
@@ -136,6 +138,12 @@
   border: 0;
 }
 
+.skill-picker-sheet button.skill-picker-sheet__dismiss,
+.skill-picker-sheet button.skill-picker-sheet__tab,
+.skill-picker-sheet button.skill-picker-sheet__select {
+  width: auto !important;
+}
+
 .skill-picker-sheet__kind-tabs,
 .skill-picker-sheet__category-tabs {
   width: 100%;
@@ -143,6 +151,27 @@
 
 .skill-picker-sheet__category-tabs {
   margin-top: var(--uwo-space-2);
+}
+
+.skill-picker-sheet__category-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--uwo-space-2);
+  margin-top: var(--uwo-space-2);
+  margin-bottom: var(--uwo-space-1);
+}
+
+.skill-picker-sheet__category-label {
+  color: var(--uwo-color-text-primary);
+  font-size: var(--uwo-font-size-supporting);
+  font-weight: 600;
+}
+
+.skill-picker-sheet__category-scroll-hint {
+  color: var(--uwo-color-text-secondary);
+  font-size: var(--uwo-font-size-minimum-action);
+  white-space: nowrap;
 }
 
 .skill-picker-sheet__tabs-content {
@@ -157,8 +186,24 @@
 
 .skill-picker-sheet__tab {
   flex: 0 0 auto;
+  min-width: 88rpx;
   padding: var(--uwo-space-2) var(--uwo-space-4);
   border-radius: var(--uwo-radius-pill);
+  white-space: nowrap;
+}
+
+.skill-picker-sheet__dismiss {
+  flex: 0 0 auto;
+  min-width: 88rpx;
+  padding: 0 var(--uwo-space-3);
+  white-space: nowrap;
+}
+
+.skill-picker-sheet__select {
+  flex: 0 0 auto;
+  min-width: 88rpx;
+  padding: 0 var(--uwo-space-3);
+  white-space: nowrap;
 }
 
 .skill-picker-sheet__tab--active {

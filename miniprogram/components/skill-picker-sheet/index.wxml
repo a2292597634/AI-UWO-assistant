@@ -31,7 +31,11 @@
     </view>
   </scroll-view>
 
-  <scroll-view wx:if="{{skillCategories.length > 0}}" class="skill-picker-sheet__category-tabs" scroll-x enable-flex>
+  <view wx:if="{{skillCategories.length > 2}}" class="skill-picker-sheet__category-heading">
+    <text class="skill-picker-sheet__category-label">技能分類</text>
+    <text class="skill-picker-sheet__category-scroll-hint">向右滑動可查看更多分類</text>
+  </view>
+  <scroll-view wx:if="{{skillCategories.length > 0}}" class="skill-picker-sheet__category-tabs" scroll-x enable-flex aria-label="技能分類，可向右滑動查看更多">
     <view class="skill-picker-sheet__tabs-content">
       <button
         class="skill-picker-sheet__tab {{selectedCategoryId === '' || selectedCategoryId === null ? 'skill-picker-sheet__tab--active' : ''}}"

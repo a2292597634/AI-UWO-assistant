@@ -5,6 +5,7 @@
     "miniprogram/subpkg-fleet/pages/index/",
     "miniprogram/components/fleet-calculation-panel/",
     "miniprogram/components/result-preview-sheet/",
+    "miniprogram/components/skill-picker-sheet/",
     "miniprogram/components/skill-icon/",
     "miniprogram/presenters/battle-fleet-presenter.ts",
     "miniprogram/presenters/fleet-proposal-presenter.ts",
@@ -19,6 +20,12 @@
     { "action": "scrollElement", "selector": ".fleet-scroll", "distance": 350 },
     { "action": "tap", "selector": ".target-actions .ui-button--secondary" },
     { "action": "waitFor", "selector": ".skill-picker-sheet--sheet" },
+    {
+      "action": "assertText",
+      "selector": ".skill-picker-sheet__category-scroll-hint",
+      "contains": "向右滑動可查看更多分類"
+    },
+    { "action": "screenshot", "name": "battle-skill-picker-compact-width" },
     { "action": "tap", "selector": ".skill-picker-sheet--sheet .skill-picker-sheet__select" },
     { "action": "waitFor", "selector": ".target-row__progress" },
     { "action": "assertText", "selector": ".target-row__progress", "contains": "目前 Lv." },
