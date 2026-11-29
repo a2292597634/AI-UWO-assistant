@@ -105,9 +105,16 @@
           <text class="panel-heading__count">{{optimizationTargetCount}} 項</text>
         </view>
         <view wx:for="{{optimizationTargets}}" wx:key="id" class="target-row" bindtap="onTargetSkillTap" data-skill-id="{{item.skillId}}">
-          <image wx:if="{{assetReady && item.skillIconPath && !failedSkillImages[item.skillId]}}" class="target-row__icon" src="{{item.skillIconPath}}" mode="aspectFit" binderror="onImageError" data-kind="skill" data-id="{{item.skillId}}" />
+          <skill-icon
+            class="target-row__icon"
+            icon-path="{{item.skillIconPath}}"
+            skill-name="{{item.skillName}}"
+            category-name="技能"
+            asset-ready="{{assetReady}}"
+          />
           <view class="target-row__copy">
             <text class="target-row__name">{{item.skillName}}</text>
+            <text class="target-row__state">目前 Lv.{{item.currentLevel}} / 目標 Lv.{{item.targetLevel}} · {{item.currentLevel >= item.targetLevel ? '已達成' : '尚差 Lv.' + (item.targetLevel - item.currentLevel)}}</text>
             <text wx:if="{{item.skillDescription}}" class="target-row__desc">{{item.skillDescription}}</text>
           </view>
           <view class="target-row__right">
@@ -122,21 +129,28 @@
         />
         <view class="target-actions">
           <button class="ui-button ui-button--secondary" bindtap="onAddTarget">新增目標</button>
-          <button class="ui-button ui-button--primary" disabled="{{!canRecalculate || isCalculating}}" bindtap="onRecalculate">{{isCalculating ? '計算中…' : '重新計算'}}</button>
+          <button class="ui-button ui-button--primary" disabled="{{!canRecalculate || isCalculating}}" bindtap="onRecalculate">{{isCalculating ? '計算中…' : '計算全艦隊'}}</button>
         </view>
         <text wx:if="{{!canRecalculate}}" class="target-panel__notice">請先設定至少一個 Lv.1 以上的優化目標</text>
       </view>
 
       <disclosure-section
         title="技能追蹤"
+        hint="只供查看目前累計，不參與計算"
         count-label="{{trackingTargets ? trackingTargets.length : 0}}"
         default-expanded="{{true}}"
       >
         <view wx:for="{{trackingTargets}}" wx:key="id" class="tracking-row" bindtap="onTargetSkillTap" data-skill-id="{{item.skillId}}">
-          <image wx:if="{{assetReady && item.skillIconPath && !failedSkillImages[item.skillId]}}" class="tracking-row__icon" src="{{item.skillIconPath}}" mode="aspectFit" binderror="onImageError" data-kind="skill" data-id="{{item.skillId}}" />
+          <skill-icon
+            class="tracking-row__icon"
+            icon-path="{{item.skillIconPath}}"
+            skill-name="{{item.skillName}}"
+            category-name="技能"
+            asset-ready="{{assetReady}}"
+          />
           <view class="tracking-row__copy">
             <text class="tracking-row__name">{{item.skillName}}</text>
-            <text wx:if="{{item.skillDescription}}" class="tracking-row__desc">{{item.skillDescription}}</text>
+            <text class="tracking-row__current-level">目前 Lv.{{item.currentLevel}}</text>
           </view>
           <view class="tracking-row__right">
             <input class="level-input" type="number" maxlength="2" value="{{item.targetLevel}}" bindblur="onTargetLevelBlur" catchtap="onNoop" data-id="{{item.id}}" />
@@ -248,7 +262,13 @@
     >
       <view class="summary-panel">
         <view wx:for="{{skillSummary}}" wx:key="skillId" class="summary-row">
-          <image wx:if="{{assetReady && item.skillIconPath && !failedSkillImages[item.skillId]}}" class="summary-row__icon" src="{{item.skillIconPath}}" mode="aspectFit" binderror="onImageError" data-kind="skill" data-id="{{item.skillId}}" />
+            <skill-icon
+              class="summary-row__icon"
+              icon-path="{{item.skillIconPath}}"
+              skill-name="{{item.skillName}}"
+              category-name="技能"
+              asset-ready="{{assetReady}}"
+            />
           <view class="summary-row__copy">
             <text class="summary-row__name">{{item.skillName}}</text>
             <text class="summary-row__level">Lv.{{item.totalLevel}}{{item.targetLevel !== null ? ' / 目標 Lv.' + item.targetLevel : ''}}</text>
@@ -291,6 +311,7 @@
   <result-preview-sheet
     visible="{{proposalPreview !== null}}"
     preview="{{proposalPreview}}"
+    asset-ready="{{assetReady}}"
     can-undo="{{canUndoProposal}}"
     bind:cancel="onProposalCancel"
     bind:apply="onProposalApply"

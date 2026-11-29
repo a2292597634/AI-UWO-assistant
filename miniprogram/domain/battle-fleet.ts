@@ -375,7 +375,7 @@ export const assignSkillToFirstOpenTarget = (
   const targets: FleetTarget[] =
     emptyTargetIndex >= 0
       ? ship.targets.map((target, index) =>
-          index === emptyTargetIndex ? { ...target, skillId } : { ...target },
+          index === emptyTargetIndex ? { ...target, skillId, targetLevel: 1 } : { ...target },
         )
       : [...ship.targets, { id: nextTargetId(ship), skillId, targetLevel: 1 }]
 

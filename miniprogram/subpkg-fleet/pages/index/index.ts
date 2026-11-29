@@ -77,6 +77,8 @@ import type {
 // ── Page data ──
 
 interface FleetPageData extends BattleFleetPageData {
+  showTargetPicker: boolean
+  resumeTargetPickerAfterSkillSheet: boolean
   assetLoading: boolean
   assetLoadError: string | null
   assetReady: boolean
@@ -309,6 +311,8 @@ const emptyPageData: FleetPageData = {
   failedSkillImages: {},
   manualSkillHasMore: false,
   sheetSkill: null,
+  showTargetPicker: false,
+  resumeTargetPickerAfterSkillSheet: false,
   // Config management defaults
   authStatus: 'guest',
   configName: DEFAULT_CONFIG_NAME,
@@ -1509,6 +1513,7 @@ Page({
     cancelCalculation(this, state, '目標船已變更，請重新計算')
     state.currentShipId = shipId
     state.manualSkillId = null
+    this.setData({ showTargetPicker: false, resumeTargetPickerAfterSkillSheet: false })
     render(this)
   },
 
@@ -1517,6 +1522,7 @@ Page({
     if (mode !== 'manual' && mode !== 'auto') return
     const state = getState(this)
     applyResult(this, setShipMode(state.fleet, state.currentShipId, mode))
+    this.setData({ showTargetPicker: false, resumeTargetPickerAfterSkillSheet: false })
     render(this)
   },
 
@@ -1561,18 +1567,30 @@ Page({
     const fleetSkill = state.officers.flatMap((o) => o.skills).find((r) => r.skillId === skillId)
     const kind: 'active' | 'passive' = fleetSkill?.kind === 'active' ? 'active' : 'passive'
     const sheet = buildSkillSheet(skill, kind)
-    this.setData({ sheetSkill: sheet })
+    this.setData({
+      sheetSkill: sheet,
+      showTargetPicker: false,
+      resumeTargetPickerAfterSkillSheet: this.data.showTargetPicker,
+    })
   },
 
   onSheetDismiss() {
     if (!pageStateByInstance.has(this)) return
-    this.setData({ sheetSkill: null })
+    this.setData({
+      sheetSkill: null,
+      showTargetPicker: this.data.resumeTargetPickerAfterSkillSheet,
+      resumeTargetPickerAfterSkillSheet: false,
+    })
   },
 
   onReverseLookup() {
     const skillId = this.data.sheetSkill?.id
     if (!skillId) return
-    this.setData({ sheetSkill: null })
+    this.setData({
+      sheetSkill: null,
+      showTargetPicker: false,
+      resumeTargetPickerAfterSkillSheet: false,
+    })
     wx.navigateTo({ url: `/pages/catalog/index?skillId=${skillId}` })
   },
 
@@ -1586,7 +1604,11 @@ Page({
       render(this)
       return
     }
-    applyResult(this, assignSkillToFirstOpenTarget(state.fleet, current.id, skillId))
+    const result = assignSkillToFirstOpenTarget(state.fleet, current.id, skillId)
+    applyResult(this, result)
+    if (!result.error) {
+      this.setData({ showTargetPicker: false, resumeTargetPickerAfterSkillSheet: false })
+    }
     render(this)
   },
 
@@ -1610,10 +1632,16 @@ Page({
   onAddTarget() {
     const state = getState(this)
     const current = state.fleet.ships.find((ship) => ship.id === state.currentShipId)!
-    updateTargets(this, [
-      ...current.targets,
-      { id: `${current.id}-target-${current.targets.length + 1}`, skillId: null, targetLevel: 1 },
-    ])
+    const hasEmptyTarget = current.targets.some((target) => target.skillId === null)
+    if (current.targets.length >= MAX_TARGETS_PER_SHIP && !hasEmptyTarget) {
+      showError(resultMessage['target-limit'])
+      return
+    }
+    this.setData({ showTargetPicker: true })
+  },
+
+  onTargetPickerClose() {
+    this.setData({ showTargetPicker: false, resumeTargetPickerAfterSkillSheet: false })
   },
 
   onRemoveTarget(event: WechatMiniprogram.BaseEvent) {

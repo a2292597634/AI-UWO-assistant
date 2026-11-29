@@ -120,6 +120,66 @@ const stateWithCurrentShip = (): FleetState => {
 }
 
 describe('battle fleet presenter', () => {
+  it('projects skill totals from the currently selected ship into target rows', () => {
+    let state = stateWithCurrentShip()
+    state = addOfficerToShip(state, 'ship-2', 'officer-p').state
+    state = updateShipTargets(state, 'ship-2', [
+      { id: 'target-ship-2', skillId: 'skill-target-only', targetLevel: 5 },
+    ]).state
+
+    const firstShip = buildBattleFleetPageData(
+      state,
+      officers,
+      skills,
+      dictionaries,
+      'ship-1',
+      emptyFilters,
+    )
+    const secondShip = buildBattleFleetPageData(
+      state,
+      officers,
+      skills,
+      dictionaries,
+      'ship-2',
+      emptyFilters,
+    )
+
+    expect(
+      firstShip.currentShip.targets.find((target) => target.skillId === 'skill-target-only'),
+    ).toMatchObject({
+      currentLevel: 0,
+      targetLevel: 3,
+    })
+    expect(
+      secondShip.currentShip.targets.find((target) => target.skillId === 'skill-target-only'),
+    ).toMatchObject({
+      currentLevel: 3,
+      targetLevel: 5,
+    })
+  })
+
+  it('labels a legacy Lv.0 target as tracking instead of achieved', () => {
+    const state = updateShipTargets(stateWithCurrentShip(), 'ship-1', [
+      { id: 'legacy-tracking', skillId: 'skill-main', targetLevel: 0 },
+    ]).state
+
+    const page = buildBattleFleetPageData(
+      state,
+      officers,
+      skills,
+      dictionaries,
+      'ship-1',
+      emptyFilters,
+    )
+
+    expect(page.currentShip.targets[0]).toMatchObject({
+      currentLevel: 9,
+      targetLevel: 0,
+      progressLabel: '目前 Lv.9 · 追蹤中，不參與計算',
+    })
+    expect(page.canRecalculate).toBe(false)
+  })
+
   it('only allows recalculation when at least one target has a skill', () => {
     const emptyTargetState = updateShipTargets(createFleetState(), 'ship-1', [
       { id: 'target-empty', skillId: null, targetLevel: 1 },

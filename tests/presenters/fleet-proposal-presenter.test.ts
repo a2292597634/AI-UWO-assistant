@@ -14,8 +14,8 @@ const officers = [
 ]
 
 const skills = {
-  'skill-cannon': { n: '砲術' },
-  'skill-sail': { n: '操帆' },
+  'skill-cannon': { n: '砲術', ip: '/skill-cannon.png' },
+  'skill-sail': { n: '操帆', ip: '/skill-sail.png' },
 }
 
 describe('fleet proposal presenter', () => {
@@ -47,6 +47,7 @@ describe('fleet proposal presenter', () => {
       expect.objectContaining({
         skillId: 'skill-cannon',
         skillName: '砲術',
+        skillIconPath: '/skill-cannon.png',
         currentLevel: 1,
         proposedLevel: 3,
         targetLevel: 4,

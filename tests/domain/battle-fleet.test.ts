@@ -230,6 +230,19 @@ describe('battle fleet state', () => {
     ])
   })
 
+  it('defaults a selected skill to Lv.1 when filling a legacy empty target slot', () => {
+    const auto = setShipMode(createFleetState(), 'ship-1', 'auto').state
+    const legacyEmpty = updateShipTargets(auto, 'ship-1', [
+      { id: 'legacy-empty', skillId: null, targetLevel: 7 },
+    ]).state
+
+    const assigned = assignSkillToFirstOpenTarget(legacyEmpty, 'ship-1', 'skill-cannon')
+
+    expect(assigned.state.ships[0]!.targets).toEqual([
+      { id: 'legacy-empty', skillId: 'skill-cannon', targetLevel: 1 },
+    ])
+  })
+
   it('rejects assigning a skill already used by the current ship target list', () => {
     const auto = setShipMode(createFleetState(), 'ship-1', 'auto').state
     const filled = assignSkillToFirstOpenTarget(auto, 'ship-1', 'skill-cannon').state

@@ -57,6 +57,7 @@ export interface AdventureFleetTargetView {
   skillName: string
   skillIconPath: string
   skillDescription: string
+  currentLevel: number
   targetLevel: number
   configured: boolean
   isTracking: boolean
@@ -258,6 +259,12 @@ export const buildAdventureFleetPageData = (
         .map((o) => buildOfficerView(state, o, lockedIds, bannedIds))
     : []
 
+  // ── 舰队技能累计 ──
+  const skillSummary = buildSummaryViews(state, adventureOfficers, skillRecord, targetMap)
+  const currentLevels = new Map(
+    skillSummary.map((summary) => [summary.skillId, summary.totalLevel] as const),
+  )
+
   // ── 排除名单 ──
   const bannedOfficers = adventureOfficerList
     .filter((o) => state.bannedOfficerIds.includes(o.id))
@@ -274,6 +281,7 @@ export const buildAdventureFleetPageData = (
         skillName: skill?.n ?? '尚未選擇技能',
         skillIconPath: skill?.ip ?? '',
         skillDescription: skill?.d ?? '',
+        currentLevel: currentLevels.get(t.skillId) ?? 0,
         targetLevel: t.targetLevel,
         configured: true,
         isTracking: t.targetLevel === 0,
@@ -281,9 +289,6 @@ export const buildAdventureFleetPageData = (
     })
   const optimizationTargets = targetViews.filter((target) => target.targetLevel > 0)
   const trackingTargets = targetViews.filter((target) => target.targetLevel === 0)
-
-  // ── 舰队技能累计 ──
-  const skillSummary = buildSummaryViews(state, adventureOfficers, skillRecord, targetMap)
 
   return {
     occupiedCount: allConfiguredIds.length,

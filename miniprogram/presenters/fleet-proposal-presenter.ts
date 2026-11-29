@@ -13,6 +13,7 @@ export interface FleetProposalLockedOfficerView extends FleetProposalOfficerView
 export interface FleetProposalTargetDiffView {
   skillId: string
   skillName: string
+  skillIconPath: string
   currentLevel: number
   proposedLevel: number
   targetLevel: number
@@ -43,6 +44,7 @@ interface ProposalOfficer {
 
 interface ProposalSkill {
   n: string
+  ip?: string
 }
 
 const officerView = (
@@ -84,6 +86,7 @@ export const buildFleetProposalPreview = (
   const targetDiffs = proposal.targetProgress.map((progress) => ({
     skillId: progress.skillId,
     skillName: skills[progress.skillId]?.n ?? progress.skillId,
+    skillIconPath: skills[progress.skillId]?.ip ?? '',
     currentLevel: proposal.beforeTargetLevels[progress.skillId] ?? 0,
     proposedLevel: progress.currentLevel,
     targetLevel: progress.targetLevel,

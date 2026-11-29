@@ -1029,6 +1029,20 @@ describe('adventure fleet shared component wiring', () => {
     }
   })
 
+  it('在自動模式所有技能列顯示圖示、目前進度和並排操作', () => {
+    expect(adventureJson.usingComponents?.['skill-icon']).toBe('../../components/skill-icon/index')
+    expect(adventureWxml.match(/<skill-icon\b/g)).toHaveLength(3)
+    expect(adventureWxml).toContain('item.skillIconPath')
+    expect(adventureWxml).toContain('目前 Lv.{{item.currentLevel}}')
+    expect(adventureWxml).toContain(
+      'class="tracking-row__current-level">目前 Lv.{{item.currentLevel}}',
+    )
+    expect(adventureWxml).toContain('目前累計，不參與計算')
+    expect(adventureWxml).toMatch(/<result-preview-sheet[\s\S]*asset-ready="\{\{assetReady\}\}"/)
+    expect(adventureWxss).toMatch(/\.target-actions\s*\{[\s\S]*display:\s*flex/)
+    expect(adventureWxss).toMatch(/\.target-actions \.ui-button\s*\{[\s\S]*min-height:\s*88rpx/)
+  })
+
   it('使用 Token 上下文與可讀操作文字', () => {
     expect(adventureWxss).toMatch(/\.fleet-context\s*\{[\s\S]*var\(--uwo-/)
     expect(adventureWxss).toMatch(/\.target-row\s*\{[\s\S]*min-height:\s*64rpx/)

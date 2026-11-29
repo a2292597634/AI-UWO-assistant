@@ -129,11 +129,22 @@
         <block wx:for="{{targets}}" wx:key="id">
           <view wx:if="{{item.configured}}" class="target-row">
             <view class="target-row__skill">
-              <image wx:if="{{assetReady && item.skillIconPath && !failedSkillImages[item.skillId]}}" class="target-row__icon" src="{{item.skillIconPath}}" mode="aspectFit" binderror="onImageError" data-kind="skill" data-id="{{item.skillId}}" />
-              <text class="target-row__name">{{item.skillName}}</text>
+              <skill-icon
+                class="target-row__icon"
+                icon-path="{{item.skillIconPath}}"
+                skill-name="{{item.skillName}}"
+                category-name="技能"
+                asset-ready="{{assetReady}}"
+              />
+              <view class="target-row__copy">
+                <text class="target-row__name">{{item.skillName}}</text>
+                <text class="target-row__progress">{{item.progressLabel}}</text>
+              </view>
             </view>
             <view class="target-row__controls">
+              <text class="target-row__goal-label">{{item.targetLevel === 0 ? '追蹤' : '目標'}}</text>
               <input class="level-input" type="number" maxlength="2" value="{{item.targetLevel}}" bindblur="onTargetLevelBlur" data-id="{{item.id}}" aria-label="{{item.skillName}}目標等級" />
+              <text class="target-row__goal-unit">Lv.</text>
               <button class="target-row__remove" bindtap="onRemoveTarget" data-id="{{item.id}}" aria-label="刪除{{item.skillName}}目標">
                 <text aria-hidden="true">×</text>
               </button>
@@ -145,13 +156,14 @@
           <text class="target-panel__notice">{{recalculateDisabledReason}}</text>
         </view>
         <view class="target-actions">
+          <button class="ui-button ui-button--secondary" bindtap="onAddTarget">新增優化目標</button>
           <button class="ui-button ui-button--primary" disabled="{{!canRecalculate || isCalculating}}" bindtap="onRecalculate">{{isCalculating ? '計算中…' : '重新計算'}}</button>
         </view>
       </view>
 
       <skill-picker-sheet
-        presentation="inline"
-        visible="{{true}}"
+        presentation="{{mode === 'auto' ? 'sheet' : 'inline'}}"
+        visible="{{mode === 'manual' || showTargetPicker}}"
         skill-kinds="{{skillKinds}}"
         skill-categories="{{skillCategories}}"
         skills="{{manualSkills}}"
@@ -161,13 +173,14 @@
         show-search="{{false}}"
         has-more="{{manualSkillHasMore}}"
         selection-label="{{mode === 'auto' ? '加入目標' : '選擇'}}"
-        title="{{mode === 'auto' ? '技能篩選' : '選擇戰鬥技能'}}"
-        hint="{{mode === 'auto' ? '選擇後加入目標' : '點擊技能查看詳情，選擇後篩選可用航海士'}}"
+        title="{{mode === 'auto' ? '選擇新增目標技能' : '選擇戰鬥技能'}}"
+        hint="{{mode === 'auto' ? '選擇後加入目前船的優化目標，預設 Lv.1' : '點擊技能查看詳情，選擇後篩選可用航海士'}}"
         empty-label="沒有符合的戰鬥技能"
         bind:kind-change="onSkillKindTap"
         bind:category-change="onSkillCategoryTap"
         bind:skill-tap="onSkillTap"
         bind:select="onSkillSelect"
+        bind:dismiss="onTargetPickerClose"
         bind:reach-end="onSkillListReachEnd"
       />
 
@@ -269,7 +282,13 @@
       >
         <view class="summary-panel">
           <view wx:for="{{skillSummary}}" wx:key="skillId" class="summary-row">
-            <image wx:if="{{assetReady && item.skillIconPath && !failedSkillImages[item.skillId]}}" class="summary-row__icon" src="{{item.skillIconPath}}" mode="aspectFit" binderror="onImageError" data-kind="skill" data-id="{{item.skillId}}" />
+            <skill-icon
+              class="summary-row__icon"
+              icon-path="{{item.skillIconPath}}"
+              skill-name="{{item.skillName}}"
+              category-name="技能"
+              asset-ready="{{assetReady}}"
+            />
             <view class="summary-row__copy">
               <text class="summary-row__name">{{item.skillName}}</text>
               <text class="summary-row__level">Lv.{{item.totalLevel}}{{item.targetLevel !== null ? ' / 目標 Lv.' + item.targetLevel : ''}}</text>
@@ -311,6 +330,7 @@
    <result-preview-sheet
      visible="{{proposalPreview !== null}}"
      preview="{{proposalPreview}}"
+      asset-ready="{{assetReady}}"
      can-undo="{{canUndoProposal}}"
      bind:cancel="onProposalCancel"
      bind:apply="onProposalApply"

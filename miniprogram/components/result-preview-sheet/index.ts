@@ -16,6 +16,10 @@ Component({
       type: Boolean,
       value: false,
     },
+    assetReady: {
+      type: Boolean,
+      value: false,
+    },
   },
 
   methods: {

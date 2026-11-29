@@ -4,6 +4,10 @@
   "watchPaths": [
     "miniprogram/subpkg-fleet/pages/index/",
     "miniprogram/components/fleet-calculation-panel/",
+    "miniprogram/components/result-preview-sheet/",
+    "miniprogram/components/skill-icon/",
+    "miniprogram/presenters/battle-fleet-presenter.ts",
+    "miniprogram/presenters/fleet-proposal-presenter.ts",
     "miniprogram/runtime/fleet-calculation.ts",
     "miniprogram/domain/fleet-solver-core.ts",
     "miniprogram/domain/battle-fleet-solver.ts"
@@ -13,8 +17,13 @@
   "steps": [
     { "action": "waitFor", "selector": ".fleet-context" },
     { "action": "scrollElement", "selector": ".fleet-scroll", "distance": 350 },
-    { "action": "tap", "selector": ".skill-picker-sheet__select" },
-    { "action": "waitFor", "selector": ".target-row__name" },
+    { "action": "tap", "selector": ".target-actions .ui-button--secondary" },
+    { "action": "waitFor", "selector": ".skill-picker-sheet--sheet" },
+    { "action": "tap", "selector": ".skill-picker-sheet--sheet .skill-picker-sheet__select" },
+    { "action": "waitFor", "selector": ".target-row__progress" },
+    { "action": "assertText", "selector": ".target-row__progress", "contains": "目前 Lv." },
+    { "action": "assertText", "selector": ".panel-heading__hint", "equals": "僅計算目前船" },
+    { "action": "screenshot", "name": "battle-target-current-levels" },
     { "action": "scrollElement", "selector": ".fleet-scroll", "distance": -350 },
     { "action": "tap", "selector": ".target-actions .ui-button--primary" },
     { "action": "waitFor", "selector": ".result-preview-sheet__title", "timeoutMs": 15000 },
