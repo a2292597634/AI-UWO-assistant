@@ -59,6 +59,7 @@ interface FleetPageConfig {
   onSheetDismiss(): void
   onReverseLookup(): void
   onAddTarget(): void
+  onTargetPickerClose(): void
   onTargetLevelBlur(event: WechatMiniprogram.Input): void
   onRemoveTarget(event: WechatMiniprogram.BaseEvent): void
   onRecalculate(): Promise<void>
@@ -219,15 +220,62 @@ describe('battle fleet page', () => {
     expect(page.data.assetLoadError).toBeNull()
   })
 
-  it('adds an auto target without changing another ship and recalculates explicitly', async () => {
+  it('opens the target picker without writing an empty target; cancel preserves target state', () => {
     const page = createPageInstance()
     page.onLoad()
     page.onModeTap({ currentTarget: { dataset: { mode: 'auto' } } } as never)
+    const before = structuredClone(page.data.targets)
+
     page.onAddTarget()
 
-    expect(page.data.targets).toHaveLength(2)
+    expect(page.data.showTargetPicker).toBe(true)
+    expect(page.data.targets).toEqual(before)
+
+    page.onTargetPickerClose()
+
+    expect(page.data.showTargetPicker).toBe(false)
+    expect(page.data.targets).toEqual(before)
+  })
+
+  it('does not carry a legacy empty slot level into a newly selected skill', () => {
+    const page = createPageInstance()
+    page.onLoad()
+    page.onModeTap({ currentTarget: { dataset: { mode: 'auto' } } } as never)
+    const placeholderId = (page.data.targets[0] as { id: string }).id
+    page.onTargetLevelBlur({
+      currentTarget: { dataset: { id: placeholderId } },
+      detail: { value: '7' },
+    } as never)
+    expect(page.data.targets[0]).toMatchObject({ skillId: null, targetLevel: 7 })
+
+    page.onAddTarget()
+    page.onTargetPickerClose()
+    expect(page.data.targets[0]).toMatchObject({ skillId: null, targetLevel: 7 })
+
+    page.onAddTarget()
+    page.onSkillSelect({ currentTarget: { dataset: { id: 'skill_skill400591' } } } as never)
+
+    expect(page.data.targets[0]).toMatchObject({
+      id: placeholderId,
+      skillId: 'skill_skill400591',
+      targetLevel: 1,
+    })
+  })
+
+  it('adds an auto target through the picker and closes the sheet after selection', async () => {
+    const page = createPageInstance()
+    page.onLoad()
+    page.onModeTap({ currentTarget: { dataset: { mode: 'auto' } } } as never)
+    const originalOtherShip = structuredClone(page.data.fleetOverview[1])
+    page.onAddTarget()
+    page.onSkillSelect({ currentTarget: { dataset: { id: 'skill-cannon' } } } as never)
+
+    expect(page.data.showTargetPicker).toBe(false)
+    expect(page.data.targets).toContainEqual(
+      expect.objectContaining({ skillId: 'skill-cannon', targetLevel: 1 }),
+    )
     await page.onRecalculate()
-    expect(page.data.fleetOverview).toHaveLength(7)
+    expect(page.data.fleetOverview[1]).toEqual(originalOtherShip)
   })
 
   it('stops adding targets after the per-ship limit', () => {
@@ -235,7 +283,9 @@ describe('battle fleet page', () => {
     page.onLoad()
     page.onModeTap({ currentTarget: { dataset: { mode: 'auto' } } } as never)
 
-    for (let index = page.data.targets.length; index < 20; index += 1) page.onAddTarget()
+    for (let index = 0; page.data.targets.length < 20; index += 1) {
+      page.onSkillSelect({ currentTarget: { dataset: { id: `limit-skill-${index}` } } } as never)
+    }
     expect(page.data.targets).toHaveLength(20)
     wxStub.showToast.mockClear()
 
@@ -254,6 +304,23 @@ describe('battle fleet page', () => {
 
     page.onSkillSelect({ currentTarget: { dataset: { id: 'skill-cannon' } } } as never)
     expect(page.data.targets[0]).toMatchObject({ skillId: 'skill-cannon', targetLevel: 1 })
+  })
+
+  it('temporarily closes the target picker for skill details and restores it on dismiss', () => {
+    const page = createPageInstance()
+    page.onLoad()
+    page.onModeTap({ currentTarget: { dataset: { mode: 'auto' } } } as never)
+    page.onAddTarget()
+
+    page.onSkillTap({ currentTarget: { dataset: { id: 'skill_skill400591' } } } as never)
+    expect(page.data.showTargetPicker).toBe(false)
+    expect(page.data.resumeTargetPickerAfterSkillSheet).toBe(true)
+
+    page.onSheetDismiss()
+
+    expect(page.data.sheetSkill).toBeNull()
+    expect(page.data.showTargetPicker).toBe(true)
+    expect(page.data.resumeTargetPickerAfterSkillSheet).toBe(false)
   })
 
   it('accepts shared component event details without changing existing handlers', () => {
@@ -464,6 +531,12 @@ const resultPreviewWxml = fs.readFileSync(
   path.resolve(__dirname, '../../miniprogram/components/result-preview-sheet/index.wxml'),
   'utf8',
 )
+const resultPreviewJson = JSON.parse(
+  fs.readFileSync(
+    path.resolve(__dirname, '../../miniprogram/components/result-preview-sheet/index.json'),
+    'utf8',
+  ),
+) as { usingComponents?: Record<string, string> }
 const resultPreviewWxss = fs.readFileSync(
   path.resolve(__dirname, '../../miniprogram/components/result-preview-sheet/index.wxss'),
   'utf8',
@@ -922,9 +995,11 @@ describe('battle fleet shared component wiring', () => {
   })
 
   it('keeps the battle skill picker title, guidance and filter semantics without manual search', () => {
-    expect(fleetWxml).toContain("title=\"{{mode === 'auto' ? '技能篩選' : '選擇戰鬥技能'}}\"")
     expect(fleetWxml).toContain(
-      "hint=\"{{mode === 'auto' ? '選擇後加入目標' : '點擊技能查看詳情，選擇後篩選可用航海士'}}\"",
+      "title=\"{{mode === 'auto' ? '選擇新增目標技能' : '選擇戰鬥技能'}}\"",
+    )
+    expect(fleetWxml).toContain(
+      "hint=\"{{mode === 'auto' ? '選擇後加入目前船的優化目標，預設 Lv.1' : '點擊技能查看詳情，選擇後篩選可用航海士'}}\"",
     )
     expect(fleetWxml).toContain('show-search="{{false}}"')
     expect(fleetWxml).not.toContain('search-text="{{skillSearchText}}"')
@@ -933,9 +1008,9 @@ describe('battle fleet shared component wiring', () => {
     expect(fleetWxml).toContain('empty-label="沒有符合的戰鬥技能"')
   })
 
-  it('keeps the inline battle skill picker for compact density styling', () => {
+  it('uses the inline picker for manual mode and a dismissible sheet for automatic targets', () => {
     expect(fleetWxml).toMatch(
-      /<skill-picker-sheet[\s\S]*presentation="inline"[\s\S]*selection-label="\{\{mode === 'auto' \? '加入目標' : '選擇'\}\}"/,
+      /<skill-picker-sheet[\s\S]*presentation="\{\{mode === 'auto' \? 'sheet' : 'inline'\}\}"[\s\S]*visible="\{\{mode === 'manual' \|\| showTargetPicker\}\}"[\s\S]*selection-label="\{\{mode === 'auto' \? '加入目標' : '選擇'\}\}"[\s\S]*bind:dismiss="onTargetPickerClose"/,
     )
     expect(fleetWxml).toContain('bind:select="onSkillSelect"')
   })
@@ -1039,6 +1114,13 @@ describe('battle fleet exclusion compact cards', () => {
 })
 
 describe('battle fleet proposal preview layout', () => {
+  it('renders a skill icon in each proposal target difference', () => {
+    expect(resultPreviewJson.usingComponents?.['skill-icon']).toBe('../skill-icon/index')
+    expect(resultPreviewWxml).toContain('<skill-icon')
+    expect(resultPreviewWxml).toContain('icon-path="{{item.skillIconPath}}"')
+    expect(fleetWxml).toMatch(/<result-preview-sheet[\s\S]*asset-ready="\{\{assetReady\}\}"/)
+  })
+
   it('contains the shared preview actions and undo state binding', () => {
     expect(fleetWxml).toContain('proposalPreview')
     expect(fleetWxml).toContain('onProposalCancel')
@@ -1074,12 +1156,18 @@ describe('battle fleet proposal preview layout', () => {
 })
 
 describe('battle fleet target controls', () => {
-  it('uses the skill picker as the only add entry and keeps target controls compact', () => {
+  it('shows current progress, skill icons and side-by-side target actions', () => {
     expect(fleetWxml).toContain('disabled="{{!canRecalculate || isCalculating}}"')
     expect(fleetWxml).toContain('<text class="panel-heading__hint">僅計算目前船</text>')
     expect(fleetWxml).toContain('尚無可重算目標')
     expect(fleetWxml).toContain('{{recalculateDisabledReason}}')
-    expect(fleetWxml).not.toContain('bindtap="onAddTarget"')
+    expect(fleetWxml).toContain('bindtap="onAddTarget"')
+    expect(fleetWxml).toContain('{{item.progressLabel}}')
+    expect(fleetWxml).toContain('{{item.progressLabel}}')
+    expect(fleetWxml).toContain("{{item.targetLevel === 0 ? '追蹤' : '目標'}}")
+    expect(fleetWxml).toContain('<skill-icon')
+    expect(fleetWxml).toContain('class="target-actions"')
+    expect(fleetJson.usingComponents?.['skill-icon']).toBe('../../../components/skill-icon/index')
     expect(fleetWxml).toMatch(
       /<block wx:for="\{\{targets\}\}" wx:key="id">\s*<view wx:if="\{\{item\.configured\}\}" class="target-row">/,
     )
@@ -1091,6 +1179,8 @@ describe('battle fleet target controls', () => {
       /\.target-row\s*\{[\s\S]*display:\s*flex[\s\S]*width:\s*100%[\s\S]*min-height:\s*64rpx[\s\S]*justify-content:\s*space-between/,
     )
     expect(fleetWxss).toMatch(/\.level-input\s*\{[\s\S]*min-height:\s*56rpx/)
+    expect(fleetWxss).toMatch(/\.target-actions\s*\{[\s\S]*display:\s*flex/)
+    expect(fleetWxss).toMatch(/\.target-actions \.ui-button\s*\{[\s\S]*min-height:\s*88rpx/)
     expect(fleetWxss).toMatch(/\.target-row__controls\s*\{[\s\S]*gap:\s*var\(--uwo-space-1\)/)
     expect(fleetWxss).toMatch(
       /\.target-row__controls\s*\{[\s\S]*flex:\s*0\s+0\s+auto[\s\S]*margin-left:\s*0[\s\S]*margin-right:\s*0/,

@@ -1,3 +1,6 @@
 {
-  "component": true
+  "component": true,
+  "usingComponents": {
+    "skill-icon": "../skill-icon/index"
+  }
 }

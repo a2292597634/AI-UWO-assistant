@@ -36,6 +36,31 @@ const adventureOfficers: AdventureFleetOfficer[] = ['officer-a', 'officer-c'].ma
 }))
 
 describe('adventure fleet presenter target state', () => {
+  it('aggregates each optimization target level across all configured ships', () => {
+    let state = addOfficerToShip(createFleetState(), 'ship-1', 'officer-a').state
+    state = addOfficerToShip(state, 'ship-2', 'officer-c').state
+    state = updateShipTargets(state, 'ship-1', [
+      { id: 'goal', skillId: 'skill-goal', targetLevel: 8 },
+    ]).state
+    const officers = adventureOfficers.map((officer, index) => ({
+      ...officer,
+      adventureSkills: [{ skillId: 'skill-goal', level: index === 0 ? 2 : 4, unlockLevel: 1 }],
+    }))
+
+    const page = buildAdventureFleetPageData(
+      state,
+      officers,
+      { 'skill-goal': skill('skill-goal') },
+      '',
+    )
+
+    expect(page.optimizationTargets?.[0]).toMatchObject({
+      skillId: 'skill-goal',
+      currentLevel: 6,
+      targetLevel: 8,
+    })
+  })
+
   it('keeps Lv.0 tracking targets, hides empty placeholders, and disables calculation', () => {
     const page = buildAdventureFleetPageData(
       buildStateWithTargets([

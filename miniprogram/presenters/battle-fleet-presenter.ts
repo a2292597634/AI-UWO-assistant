@@ -67,6 +67,8 @@ export interface BattleFleetTargetView {
   skillId: string | null
   skillName: string
   skillIconPath: string
+  currentLevel: number
+  progressLabel: string
   targetLevel: number
   configured: boolean
 }
@@ -214,18 +216,39 @@ const buildOfficerView = (
   }
 }
 
-const buildTargetViews = (ship: FleetShipState, skills: FleetSkillMap): BattleFleetTargetView[] =>
-  ship.targets.map((target) => {
+const buildTargetViews = (
+  ship: FleetShipState,
+  skills: FleetSkillMap,
+  summaries: readonly ShipSkillSummary[],
+): BattleFleetTargetView[] => {
+  const currentLevels = new Map(
+    summaries.map((summary) => [summary.skillId, summary.totalLevel] as const),
+  )
+  return ship.targets.map((target) => {
     const skill = target.skillId === null ? undefined : skills[target.skillId]
+    const currentLevel = target.skillId === null ? 0 : (currentLevels.get(target.skillId) ?? 0)
+    const progressLabel =
+      target.skillId === null
+        ? ''
+        : target.targetLevel === 0
+          ? `目前 Lv.${currentLevel} · 追蹤中，不參與計算`
+          : `目前 Lv.${currentLevel} / 目標 Lv.${target.targetLevel} · ${
+              currentLevel >= target.targetLevel
+                ? '已達成'
+                : `尚差 Lv.${target.targetLevel - currentLevel}`
+            }`
     return {
       id: target.id,
       skillId: target.skillId,
       skillName: skill?.n ?? '尚未選擇技能',
       skillIconPath: skill?.ip ?? '',
+      currentLevel,
+      progressLabel,
       targetLevel: target.targetLevel,
       configured: target.skillId !== null,
     }
   })
+}
 
 const statusForShip = (
   ship: FleetShipState,
@@ -310,7 +333,7 @@ export const buildBattleFleetPageData = (
         ]
       : []
   })
-  const targetViews = buildTargetViews(currentShip, skills)
+  const targetViews = buildTargetViews(currentShip, skills, currentSummary)
   const canRecalculate = getBattleOptimizationTargets(currentShip.targets).length > 0
   const lockedIds = new Set(currentShip.lockedOfficerIds)
   const displayOfficerIds = [

@@ -17,8 +17,17 @@
 
       <view class="result-preview-sheet__target-list">
         <view wx:for="{{preview.targetDiffs}}" wx:key="skillId" class="result-preview-sheet__target-row">
-          <text class="result-preview-sheet__target-name">{{item.skillName}}</text>
-          <text class="result-preview-sheet__target-level">目前 Lv.{{item.currentLevel}} → 預期 Lv.{{item.proposedLevel}} · 目標 Lv.{{item.targetLevel}}</text>
+          <skill-icon
+            class="result-preview-sheet__target-icon"
+            icon-path="{{item.skillIconPath}}"
+            skill-name="{{item.skillName}}"
+            category-name="技能"
+            asset-ready="{{assetReady}}"
+          />
+          <view class="result-preview-sheet__target-copy">
+            <text class="result-preview-sheet__target-name">{{item.skillName}}</text>
+            <text class="result-preview-sheet__target-level">目前 Lv.{{item.currentLevel}} → 預期 Lv.{{item.proposedLevel}} · 目標 Lv.{{item.targetLevel}}</text>
+          </view>
           <view class="result-preview-sheet__target-state ui-status {{item.reached ? 'ui-status--achieved' : 'ui-status--unmet'}}">
             <text class="ui-status__label">{{item.reached ? '已達成' : '差 Lv.' + item.difference}}</text>
           </view>
