@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { describe, expect, it } from 'vitest'
@@ -98,6 +98,39 @@ describe('miniprogram package size scanner', () => {
 
       // subpkg-a0/imgs/legacy.png should be disallowed
       expect(report.disallowedMedia).toContain('subpkg-a0/imgs/legacy.png')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('估算時排除打包設定中的檔案與目錄，保留同前綴的其他目錄', () => {
+    const root = createFixture()
+    try {
+      writeFileSync(
+        join(root, 'project.config.json'),
+        JSON.stringify({
+          miniprogramRoot: 'miniprogram/',
+          packOptions: {
+            ignore: [
+              { type: 'folder', value: 'subpkg-a0' },
+              { type: 'file', value: 'assets/business.png' },
+            ],
+          },
+        }),
+      )
+      mkdirSync(join(root, 'miniprogram', 'subpkg-a01'))
+      writeFileSync(join(root, 'miniprogram', 'subpkg-a01', 'similar.png'), Buffer.alloc(25))
+
+      const report = analyzeMiniProgramPackage({
+        projectRoot: root,
+        ...readMiniProgramConfig(root),
+      })
+
+      expect(report.disallowedMedia).toEqual(['subpkg-a01/similar.png'])
+      expect(report.mainPackageFiles).toBe(4)
+      expect(report.staticBytes).toBe(
+        1024 + 100 + 25 + statSync(join(root, 'miniprogram', 'app.json')).size,
+      )
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

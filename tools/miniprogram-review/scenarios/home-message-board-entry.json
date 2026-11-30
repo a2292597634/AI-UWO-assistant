@@ -1,7 +1,7 @@
 {
-  "name": "首頁留言板與回報並列入口",
+  "name": "首頁停用留言板並保留資料錯誤回報",
   "entry": "/pages/home/index",
-  "watchPaths": ["miniprogram/pages/home/", "miniprogram/subpkg-message-board/pages/board/"],
+  "watchPaths": ["miniprogram/pages/home/"],
   "state": "normal",
   "devices": ["iphone-small", "iphone-standard", "android-large"],
   "steps": [
@@ -10,7 +10,7 @@
       "condition": {
         "selector": "#home-message-board",
         "kind": "exists",
-        "exists": true
+        "exists": false
       }
     },
     {
@@ -20,43 +20,12 @@
     },
     {
       "action": "assertText",
-      "selector": ".module-grid--secondary",
-      "contains": "留言板"
+      "selector": ".feature-hub__secondary-label",
+      "equals": "資料回報"
     },
     {
       "action": "screenshot",
       "name": "home-support-entries"
-    },
-    {
-      "action": "tap",
-      "selector": "#home-message-board"
-    },
-    {
-      "action": "waitUntil",
-      "condition": {
-        "path": "/subpkg-message-board/pages/board/index",
-        "kind": "page"
-      }
-    },
-    {
-      "action": "assertText",
-      "selector": ".board-page__title",
-      "contains": "留言板"
-    },
-    {
-      "action": "screenshot",
-      "name": "message-board-entry-page"
-    },
-    {
-      "action": "tap",
-      "selector": ".message-board-page__home"
-    },
-    {
-      "action": "waitUntil",
-      "condition": {
-        "path": "/pages/home/index",
-        "kind": "page"
-      }
     },
     {
       "action": "tap",
@@ -68,6 +37,10 @@
         "path": "/pages/officer-editor/index",
         "kind": "page"
       }
+    },
+    {
+      "action": "assertVisible",
+      "selector": ".report-page"
     },
     {
       "action": "screenshot",

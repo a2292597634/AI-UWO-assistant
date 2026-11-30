@@ -63,15 +63,7 @@ Page({
         isNew: true,
       },
     ],
-    supportEntries: [
-      { ...errorReportEntry, hint: '回報航海士資料錯誤' },
-      {
-        id: 'message-board',
-        name: '留言板',
-        hint: '分享航海心得與建議',
-        route: '/subpkg-message-board/pages/board/index',
-      },
-    ],
+    supportEntries: [{ ...errorReportEntry, hint: '回報航海士資料錯誤' }],
   },
 
   onLoad() {

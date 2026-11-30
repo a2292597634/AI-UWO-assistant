@@ -35,7 +35,17 @@
   "appid": "wxd0bc7afdc9cd334a",
   "simulatorPluginLibVersion": {},
   "packOptions": {
-    "ignore": [],
+    "ignore": [
+      { "type": "folder", "value": "subpkg-message-board" },
+      { "type": "folder", "value": "domain/message-board" },
+      { "type": "file", "value": "contracts/message-board.ts" },
+      { "type": "file", "value": "controllers/message-board-compose-controller.ts" },
+      { "type": "file", "value": "controllers/message-board-list-controller.ts" },
+      { "type": "file", "value": "presenters/message-board-presenter.ts" },
+      { "type": "file", "value": "runtime/message-board-platform.ts" },
+      { "type": "file", "value": "runtime/message-board-service.ts" },
+      { "type": "file", "value": "assets/ui/message-board-default-avatar.png" }
+    ],
     "include": []
   },
   "watchOptions": {
