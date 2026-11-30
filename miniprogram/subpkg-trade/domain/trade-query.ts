@@ -1,17 +1,16 @@
 import type { RuntimeTradeGoodIndexEntry } from '../../contracts/runtime-data'
+import { normalizeSearchText } from '../../domain/search-text'
 
 export interface TradeQueryCriteria {
   searchText: string
   categoryId: string | null
 }
 
-const normalizedText = (value: string): string => value.trim().toLocaleLowerCase()
-
 export const queryTradeGoods = (
   entries: readonly RuntimeTradeGoodIndexEntry[],
   criteria: TradeQueryCriteria,
 ): RuntimeTradeGoodIndexEntry[] => {
-  const searchText = normalizedText(criteria.searchText)
+  const searchText = normalizeSearchText(criteria.searchText)
 
   return entries.filter((entry) => {
     if (criteria.categoryId !== null && entry.categoryId !== criteria.categoryId) {
@@ -23,7 +22,7 @@ export const queryTradeGoods = (
     }
 
     return [entry.name, ...entry.searchAliases].some((value) =>
-      normalizedText(value).includes(searchText),
+      normalizeSearchText(value).includes(searchText),
     )
   })
 }

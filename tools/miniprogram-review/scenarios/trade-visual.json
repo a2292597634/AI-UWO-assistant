@@ -4,6 +4,7 @@
   "watchPaths": [
     "miniprogram/subpkg-trade/pages/index/",
     "miniprogram/subpkg-trade/pages/detail/",
+    "miniprogram/subpkg-trade/domain/trade-query.ts",
     "miniprogram/subpkg-trade/presenters/trade-season-presenter.ts",
     "miniprogram/subpkg-trade/trade-category-icons.ts",
     "miniprogram/subpkg-trade/assets/category-icons/"
@@ -23,6 +24,13 @@
       "action": "screenshot",
       "name": "trade-top"
     },
+    { "action": "input", "selector": ".trade-search", "value": "干肉饼" },
+    {
+      "action": "waitUntil",
+      "condition": { "kind": "text", "selector": ".trade-result", "contains": "乾肉餅" }
+    },
+    { "action": "screenshot", "name": "trade-simplified-search" },
+    { "action": "clearInput", "selector": ".trade-search" },
     {
       "action": "input",
       "selector": ".trade-search",

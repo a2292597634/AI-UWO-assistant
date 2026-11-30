@@ -2,12 +2,44 @@ import { describe, expect, it } from 'vitest'
 import { createFleetState } from '../../miniprogram/domain/battle-fleet'
 import {
   deriveAdventureOfficers,
+  filterAdventureSkills,
   getAdventureOptimizationTargets,
   updateAdventureShipTargets,
 } from '../../miniprogram/domain/adventure-fleet'
 import type { RuntimeCatalogEntry } from '../../miniprogram/contracts/runtime-data'
 
 describe('adventure fleet target semantics', () => {
+  it('以簡體搜尋冒險技能並保留繁體名稱', () => {
+    const skills = {
+      navigation: {
+        id: 'navigation',
+        n: '航海術',
+        cat: 'adventure',
+        cn: '冒險',
+        ip: '',
+        d: '',
+        li: '',
+      },
+    }
+    const officer = {
+      id: 'officer-test',
+      name: '航海士',
+      jobName: '探險家',
+      rarityName: 'S',
+      portraitPath: '',
+      visualGradeId: 'grade_6',
+      typeId: 'type_class_1',
+      typeName: '冒險',
+      genderId: 'gender_f',
+      zone: null,
+      adventureSkills: [{ skillId: 'navigation', level: 1, unlockLevel: 1 }],
+    }
+
+    expect(filterAdventureSkills([officer], skills, '航海术')).toMatchObject([
+      { id: 'navigation', name: '航海術' },
+    ])
+  })
+
   it('冒險配隊接受每船 30 個目標但拒絕第 31 個', () => {
     const state = createFleetState()
     const targets = Array.from({ length: 30 }, (_, index) => ({

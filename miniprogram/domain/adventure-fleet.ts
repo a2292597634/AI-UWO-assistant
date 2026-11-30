@@ -13,6 +13,7 @@ import type {
   RuntimeSkill,
 } from '../contracts/runtime-data'
 import { updateShipTargets as updateBaseShipTargets } from './battle-fleet'
+import { normalizeSearchText } from './search-text'
 
 export { FLEET_SHIP_COUNT, SHIP_OFFICER_CAPACITY }
 
@@ -207,12 +208,12 @@ export const filterAdventureSkills = (
     }
   }
 
-  const search = searchText.trim().toLocaleLowerCase()
+  const search = normalizeSearchText(searchText)
   const options: AdventureSkillOption[] = []
   for (const [skillId, count] of officerCountBySkill) {
     const skill = skills[skillId]
     if (!skill) continue
-    if (search && !skill.n.toLocaleLowerCase().includes(search)) continue
+    if (search && !normalizeSearchText(skill.n).includes(search)) continue
     options.push({
       id: skillId,
       name: skill.n,

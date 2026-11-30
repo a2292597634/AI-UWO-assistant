@@ -374,6 +374,17 @@ describe('技能關係 kind 完整投影', () => {
     expect(filterSkillCheckList(rows, 'passive', [], '')[0]!.officerCount).toBe(2)
     expect(getOfficersForSkill(sid, catalog).map(({ officerId }) => officerId)).toHaveLength(3)
   })
+  it.each(['战鬥', '远程打击'])('以「%s」比對技能名稱或分類', (searchText) => {
+    const { sid, skills, catalog } = mixedFixture()
+    const rows = buildSkillCheckList(catalog, {
+      ...skills,
+      [sid]: { ...skills[sid]!, n: '遠程打擊', cn: '戰鬥' },
+    })
+
+    expect(filterSkillCheckList(rows, 'all', [], searchText)).toMatchObject([
+      { name: '遠程打擊', categoryName: '戰鬥' },
+    ])
+  })
   it('篩選回傳投影副本且保留category/text AND；all→passive→active 不改完整清單', () => {
     const { skills, catalog } = mixedFixture()
     const rows = buildSkillCheckList(catalog, skills)

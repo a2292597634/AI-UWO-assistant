@@ -1,3 +1,4 @@
+import { normalizeSearchText } from '../../../domain/search-text'
 import { WorldChart } from '../../chart'
 import { getMapDisplayPoint } from '../../chart-anchors'
 import {
@@ -149,8 +150,10 @@ Page({
 
   onSearch(event: WechatMiniprogram.Input) {
     const query = event.detail.value
-    const value = query.trim().toLowerCase()
-    const matches = value ? places.filter((place) => place.name.toLowerCase().includes(value)) : []
+    const value = normalizeSearchText(query)
+    const matches = value
+      ? places.filter((place) => normalizeSearchText(place.name).includes(value))
+      : []
     this.setData(
       {
         query,

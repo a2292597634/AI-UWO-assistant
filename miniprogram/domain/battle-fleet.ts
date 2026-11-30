@@ -16,6 +16,7 @@ import {
   SHIP_OFFICER_CAPACITY,
 } from '../contracts/battle-fleet'
 import type { RuntimeFleetSkillRelation } from '../contracts/runtime-data'
+import { normalizeSearchText } from './search-text'
 
 export { FLEET_SHIP_COUNT, SHIP_OFFICER_CAPACITY }
 
@@ -244,7 +245,7 @@ export const filterBattleSkills = (
     }
   }
 
-  const search = filters.searchText.trim().toLocaleLowerCase()
+  const search = normalizeSearchText(filters.searchText)
   return [...relationMap.entries()]
     .map(([id, relation]) => {
       const skill = skills[id]
@@ -264,7 +265,7 @@ export const filterBattleSkills = (
       if (!item) return false
       if (filters.kind !== 'all' && item.kind !== filters.kind) return false
       if (filters.categoryId && item.categoryId !== filters.categoryId) return false
-      if (search && !item.name.toLocaleLowerCase().includes(search)) return false
+      if (search && !normalizeSearchText(item.name).includes(search)) return false
       return true
     })
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))

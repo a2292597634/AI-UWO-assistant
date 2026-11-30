@@ -85,6 +85,28 @@ const emptyState: CatalogFilterState = {
 // ── Tests ──
 
 describe('queryCatalog', () => {
+  it.each(['达纳', '達纳', '達納'])('以「%s」搜尋時回傳繁體原名', (searchText) => {
+    const officer = makeEntry('001', { name: '達納·卡洛斯' })
+    const other = makeEntry('002', { name: '卡特琳娜' })
+
+    expect(queryCatalog([officer, other], makeSkills(), { ...emptyState, searchText })).toEqual([
+      officer,
+    ])
+  })
+
+  it('繁體查詢也能命中簡體別名，並與其他篩選條件並用', () => {
+    const officer = makeEntry('001', { searchAliases: ['红发船长'] })
+    const other = makeEntry('002', { rarityId: 'rarity_5', searchAliases: ['紅髮船長'] })
+
+    expect(
+      queryCatalog([officer, other], makeSkills(), {
+        ...emptyState,
+        searchText: '  紅髮船  ',
+        selectedRarities: ['rarity_4'],
+      }),
+    ).toEqual([officer])
+  })
+
   // ── No filters ──
 
   it('returns all records when no filter is active', () => {

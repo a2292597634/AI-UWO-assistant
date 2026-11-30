@@ -1,6 +1,10 @@
 {
   "name": "錯誤回報更換航海士",
   "entry": "/pages/officer-editor/index",
+  "watchPaths": [
+    "miniprogram/pages/officer-editor/",
+    "miniprogram/presenters/officer-error-report-presenter.ts"
+  ],
   "state": "normal",
   "devices": ["iphone-small", "iphone-standard", "android-large"],
   "steps": [
@@ -11,7 +15,7 @@
     {
       "action": "input",
       "selector": ".officer-picker__search",
-      "value": "達納"
+      "value": "达纳"
     },
     {
       "action": "waitFor",

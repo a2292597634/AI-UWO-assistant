@@ -202,6 +202,18 @@ describe('航海士錯誤回報 Presenter', () => {
     expect(searchOfficerReportOptions(options, '克里', 2)).toEqual(matches.slice(0, 2))
   })
 
+  it('簡體查詢優先命中繁體姓名前綴，再排列別名命中', () => {
+    const options = buildOfficerReportOptions([
+      { ...catalogEntry, name: '達納·卡洛斯' },
+      { ...aliasOnlyCatalogEntry, searchAliases: ['达纳'] },
+    ])
+
+    expect(searchOfficerReportOptions(options, '达纳').map(({ name }) => name)).toEqual([
+      '達納·卡洛斯',
+      '阿蘭',
+    ])
+  })
+
   it('身份卡結合目錄展示資料與維護國籍、語言等級', () => {
     expect(presentOfficerReportIdentity(catalogEntry, maintenanceData, dictionaries)).toEqual({
       id: 'officer_1',
