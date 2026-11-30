@@ -52,9 +52,12 @@ afterEach(() => vi.useRealTimers())
 describe('waitUntil 相容性與有界等待', () => {
   it('全部保存場景可載入且包含十五份條件等待場景', () => {
     const directory = resolve('tools/miniprogram-review/scenarios')
-    const scenarios = readdirSync(directory)
-      .filter((name) => name.endsWith('.json'))
-      .map((name) => loadScenario(resolve(directory, name)))
+    const disabledDirectory = resolve('tools/miniprogram-review/disabled-scenarios/message-board')
+    const scenarios = [directory, disabledDirectory].flatMap((scenarioDirectory) =>
+      readdirSync(scenarioDirectory)
+        .filter((name) => name.endsWith('.json'))
+        .map((name) => loadScenario(resolve(scenarioDirectory, name))),
+    )
     expect(
       scenarios.filter((scenario) =>
         scenario.steps.some((step) => String(step.action) === 'waitUntil'),

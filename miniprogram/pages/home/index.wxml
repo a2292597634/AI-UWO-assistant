@@ -48,7 +48,7 @@
     </view>
 
     <view class="feature-hub__secondary">
-      <text class="feature-hub__secondary-label">交流與回報</text>
+      <text class="feature-hub__secondary-label">資料回報</text>
       <view class="module-grid module-grid--secondary">
         <block wx:for="{{supportEntries}}" wx:key="id">
           <view

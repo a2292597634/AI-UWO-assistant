@@ -1,5 +1,5 @@
 {
-  "name": "新增留言板路由後的既有葉頁相容性",
+  "name": "資料回報、兌換設定與詳情頁路由相容性",
   "entry": "/pages/home/index",
   "watchPaths": [
     "miniprogram/pages/officer-editor/",

@@ -35,11 +35,6 @@
       "root": "subpkg-fleet",
       "name": "fleet",
       "pages": ["pages/index/index"]
-    },
-    {
-      "root": "subpkg-message-board",
-      "name": "message-board",
-      "pages": ["pages/board/index", "pages/compose/index", "pages/mine/index", "pages/admin/index"]
     }
   ],
   "window": {

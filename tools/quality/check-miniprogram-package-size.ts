@@ -168,17 +168,25 @@ export function analyzeMiniProgramPackage(input: {
   const miniprogramDir = join(input.projectRoot, input.miniprogramRoot)
   const subpackagePrefixes = input.subpackageRoots.map((r) => r + '/')
 
-  const { files, mediaFiles } = walkDir(miniprogramDir, miniprogramDir)
-
-  const mainPackageFiles = files.filter(
-    (f) => !subpackagePrefixes.some((prefix) => f.path.startsWith(prefix)),
-  )
-
   const projectConfig = JSON.parse(
     readFileSync(join(input.projectRoot, 'project.config.json'), 'utf8'),
   ) as {
     setting?: { minified?: boolean }
+    packOptions?: { ignore?: Array<{ type: string; value: string }>; include?: unknown[] }
   }
+  // 目前只估算精確檔案與目錄規則。有強制加入設定時保守計入檔案。
+  const ignore = projectConfig.packOptions?.include?.length
+    ? []
+    : (projectConfig.packOptions?.ignore ?? [])
+  const isMainPackageFile = ({ path }: FileEntry): boolean =>
+    !subpackagePrefixes.some((prefix) => path.startsWith(prefix)) &&
+    !ignore.some(({ type, value }) => {
+      if (type === 'file') return path === value
+      return type === 'folder' && path.startsWith(value.replace(/\/$/, '') + '/')
+    })
+  const { files, mediaFiles } = walkDir(miniprogramDir, miniprogramDir)
+  const mainPackageFiles = files.filter(isMainPackageFile)
+
   const privateConfigPath = join(input.projectRoot, 'project.private.config.json')
   const privateConfig = existsSync(privateConfigPath)
     ? (JSON.parse(readFileSync(privateConfigPath, 'utf8')) as { setting?: { minified?: boolean } })
@@ -235,9 +243,7 @@ export function analyzeMiniProgramPackage(input: {
     }
   })
 
-  const mainPackageMedia = mediaFiles.filter(
-    (f) => !subpackagePrefixes.some((prefix) => f.path.startsWith(prefix)),
-  )
+  const mainPackageMedia = mediaFiles.filter(isMainPackageFile)
 
   const staticBytes = staticFiles.reduce((sum, f) => sum + f.bytes, 0)
   const compiledTsBytes = compiledFiles.reduce((sum, f) => sum + f.bytes, 0)
