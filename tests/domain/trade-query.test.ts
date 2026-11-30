@@ -40,6 +40,14 @@ describe('queryTradeGoods', () => {
     expect(queryTradeGoods(entries, { searchText: 'WINE', categoryId: null })).toEqual([entries[0]])
   })
 
+  it('以簡體和混寫搜尋貿易品原名及別名', () => {
+    const good = { ...entries[0]!, name: '馬尼拉麻', searchAliases: ['呂宋麻'] }
+
+    expect(queryTradeGoods([good], { searchText: '马尼拉', categoryId: '06' })).toEqual([good])
+    expect(queryTradeGoods([good], { searchText: '吕宋麻', categoryId: null })).toEqual([good])
+    expect(queryTradeGoods([good], { searchText: '马尼拉', categoryId: '15' })).toEqual([])
+  })
+
   it('combines category and text filters without hiding barter goods', () => {
     expect(queryTradeGoods(entries, { searchText: '', categoryId: '15' })).toEqual([entries[1]])
     expect(queryTradeGoods(entries, { searchText: '胡椒', categoryId: null })).toEqual([entries[1]])

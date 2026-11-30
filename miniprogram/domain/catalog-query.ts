@@ -8,6 +8,7 @@
 
 import type { RuntimeCatalogEntry, RuntimeSkill } from '../contracts/runtime-data'
 import type { CatalogFilterState } from '../contracts/filter-state'
+import { normalizeSearchText } from './search-text'
 
 /**
  * Filter catalog entries by all active filter state.
@@ -78,19 +79,13 @@ export function queryCatalog<T extends RuntimeCatalogEntry>(
   }
 
   // Name search (AND with other filters)
-  const search = (state.searchText ?? '').trim()
+  const search = normalizeSearchText(state.searchText ?? '')
   if (search) {
-    const q = search.toLowerCase()
-    result = result.filter((o) => {
-      // Match name
-      if ((o.name ?? '').toLowerCase().indexOf(q) >= 0) return true
-      // Match search aliases
-      const aliases = o.searchAliases ?? []
-      for (let i = 0; i < aliases.length; i++) {
-        if (aliases[i]!.toLowerCase().indexOf(q) >= 0) return true
-      }
-      return false
-    })
+    result = result.filter(
+      (o) =>
+        normalizeSearchText(o.name ?? '').includes(search) ||
+        (o.searchAliases ?? []).some((alias) => normalizeSearchText(alias).includes(search)),
+    )
   }
 
   return result as T[]

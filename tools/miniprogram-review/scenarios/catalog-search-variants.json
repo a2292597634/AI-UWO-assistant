@@ -1,0 +1,37 @@
+{
+  "name": "名冊與技能簡繁混合搜尋",
+  "entry": "/pages/catalog/index",
+  "watchPaths": [
+    "miniprogram/domain/search-text.ts",
+    "miniprogram/domain/catalog-query.ts",
+    "miniprogram/presenters/catalog-presenter.ts"
+  ],
+  "state": "normal",
+  "devices": ["iphone-small", "iphone-standard", "android-large"],
+  "steps": [
+    { "action": "input", "selector": ".catalog-page__search-input", "value": "达纳" },
+    {
+      "action": "waitUntil",
+      "condition": { "kind": "text", "selector": ".catalog-page__officer-row", "contains": "達納" }
+    },
+    { "action": "screenshot", "name": "catalog-simplified-officer" },
+    { "action": "tap", "selector": ".catalog-page__search-clear" },
+    { "action": "input", "selector": ".catalog-page__search-input", "value": "達纳" },
+    {
+      "action": "waitUntil",
+      "condition": { "kind": "text", "selector": ".catalog-page__officer-row", "contains": "達納" }
+    },
+    { "action": "screenshot", "name": "catalog-mixed-officer" },
+    { "action": "tap", "selector": ".catalog-page__mode-tab[data-mode='skill']" },
+    { "action": "input", "selector": ".catalog-page__search-input", "value": "必死攻击" },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".catalog-page__skill-row-name",
+        "equals": "必死攻擊"
+      }
+    },
+    { "action": "screenshot", "name": "catalog-simplified-skill" }
+  ]
+}

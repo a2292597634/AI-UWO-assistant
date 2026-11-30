@@ -11,6 +11,7 @@ import type {
   RuntimeSkill,
 } from '../contracts/runtime-data'
 import type { CatalogFilterState } from '../contracts/filter-state'
+import { normalizeSearchText } from '../domain/search-text'
 import { buildOfficerVisuals } from './officer-visuals'
 import type { OfficerVisualPaths } from './officer-visuals'
 
@@ -267,10 +268,12 @@ export function filterSkillCheckList(
     result = result.filter((s) => catSet.has(s.categoryId))
   }
 
-  if (searchText.trim().length > 0) {
-    const lower = searchText.trim().toLowerCase()
+  const search = normalizeSearchText(searchText)
+  if (search) {
     result = result.filter(
-      (s) => s.name.toLowerCase().includes(lower) || s.categoryName.toLowerCase().includes(lower),
+      (s) =>
+        normalizeSearchText(s.name).includes(search) ||
+        normalizeSearchText(s.categoryName).includes(search),
     )
   }
 

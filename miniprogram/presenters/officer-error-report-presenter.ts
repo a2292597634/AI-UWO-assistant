@@ -8,6 +8,7 @@ import type {
   OfficerErrorReportValidationError,
 } from '../contracts/officer-error-report'
 import type { RuntimeCatalogEntry, RuntimeDictionaryItem } from '../contracts/runtime-data'
+import { normalizeSearchText } from '../domain/search-text'
 import { buildOfficerVisuals } from './officer-visuals'
 import type { OfficerVisualPaths } from './officer-visuals'
 
@@ -92,20 +93,14 @@ export const searchOfficerReportOptions = (
   query: string,
   limit = 20,
 ): OfficerReportOfficerOption[] => {
-  const normalized = query.normalize('NFKC').trim().toLocaleLowerCase()
+  const normalized = normalizeSearchText(query)
   if (!normalized) return []
 
   return options
-    .filter((option) =>
-      option.searchableText.normalize('NFKC').toLocaleLowerCase().includes(normalized),
-    )
+    .filter((option) => normalizeSearchText(option.searchableText).includes(normalized))
     .sort((left, right) => {
-      const leftRank = left.name.normalize('NFKC').toLocaleLowerCase().startsWith(normalized)
-        ? 0
-        : 1
-      const rightRank = right.name.normalize('NFKC').toLocaleLowerCase().startsWith(normalized)
-        ? 0
-        : 1
+      const leftRank = normalizeSearchText(left.name).startsWith(normalized) ? 0 : 1
+      const rightRank = normalizeSearchText(right.name).startsWith(normalized) ? 0 : 1
       return leftRank - rightRank || left.name.localeCompare(right.name, 'zh-Hant')
     })
     .slice(0, limit)

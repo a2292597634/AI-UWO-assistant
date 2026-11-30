@@ -54,6 +54,7 @@ import {
   MAP_ICON_ATLAS_ROWS,
 } from './build-world-map-icon-locations'
 import type { WorldMapData } from '../../miniprogram/subpkg-world-map/map-data'
+import { buildSearchVariants } from './build-search-variants'
 
 const CANONICAL_DIR = 'data/master'
 const PUBLISHED_MANIFEST_PATH =
@@ -165,6 +166,29 @@ export const buildGeneratedOutputs = (stageRoot: string): void => {
   console.log(`  Asset roots: ${assetDependencies.roots.length}`)
 
   mkdirSync(OUTPUT_DIR, { recursive: true })
+  const searchVariants = buildSearchVariants([
+    ...officers.map(({ name }) => name),
+    ...skills.map(({ name }) => name),
+    ...Object.values(dictionaries).flatMap((group) => group.map(({ name }) => name)),
+    ...tradeDataset.tradeGoods.flatMap(({ name, searchAliases }) => [
+      name,
+      ...(searchAliases ?? []),
+    ]),
+    ...worldMapPlaces.map(({ name }) => name),
+  ])
+  writeFileSync(
+    join(OUTPUT_DIR, 'search-variants.js'),
+    [
+      '// 字形資料源自 OpenCC，Apache-2.0（subpkg-trade/OPENCC-LICENSE.txt）。',
+      `exports.sourceDeltas = ${JSON.stringify(searchVariants.sourceDeltas)}`,
+      `exports.targetCharacters = ${JSON.stringify(searchVariants.targetCharacters)}`,
+      '',
+    ].join('\n'),
+  )
+  writeFileSync(
+    join(OUTPUT_DIR, 'search-variants.d.ts'),
+    '// 工具生成，禁止手動修改。\nexport declare const sourceDeltas: string\nexport declare const targetCharacters: string\n',
+  )
   const gameServers = buildGameServerOutputs(readJson(`${CANONICAL_DIR}/game-servers.json`))
   writeFileSync(join(OUTPUT_DIR, 'game-servers.js'), gameServers.runtimeJs)
   writeFileSync(join(OUTPUT_DIR, 'game-servers.d.ts'), gameServers.runtimeTypes)

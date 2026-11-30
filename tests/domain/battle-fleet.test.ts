@@ -306,6 +306,16 @@ describe('battle fleet state', () => {
 })
 
 describe('battle skill query', () => {
+  it('以簡體「主炮强化」命中繁體技能「主砲強化」', () => {
+    const result = filterBattleSkills(sampleOfficers, sampleSkills, {
+      kind: 'active',
+      categoryId: null,
+      searchText: '主炮强化',
+    })
+
+    expect(result.map((item) => item.name)).toEqual(['主砲強化'])
+  })
+
   it('filters only battle active/passive skills through three levels', () => {
     const result = filterBattleSkills(sampleOfficers, sampleSkills, {
       kind: 'passive',
