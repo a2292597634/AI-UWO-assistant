@@ -30,7 +30,7 @@
     },
     {
       "action": "assertText",
-      "selector": ".disclosure-section__hint",
+      "selector": ".disclosure-section__body-hint",
       "equals": "Lv.0 僅顯示累計；設為 Lv.1–Lv.10 後移至上方並參與計算"
     },
     { "action": "assertText", "selector": ".tracking-column-header__level", "equals": "等級" },

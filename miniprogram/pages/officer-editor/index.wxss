@@ -25,7 +25,6 @@
 .report-header__title,
 .report-header__hint,
 .report-header__entry-title,
-.report-header__entry-hint,
 .officer-candidate__name,
 .officer-candidate__meta,
 .officer-identity__name,
@@ -68,20 +67,11 @@
   text-align: left;
 }
 
-.report-header__entry-copy {
+.report-header__entry-title {
   min-width: 0;
   flex: 1;
-}
-
-.report-header__entry-title {
   font-size: var(--uwo-font-size-body);
   font-weight: 600;
-}
-
-.report-header__entry-hint {
-  margin-top: var(--uwo-space-1);
-  color: var(--uwo-color-text-secondary);
-  font-size: var(--uwo-font-size-minimum-action);
 }
 
 .report-header__entry-arrow {
@@ -149,6 +139,10 @@
   overflow: hidden;
   border: 2rpx solid var(--uwo-color-border-subtle);
   border-radius: var(--uwo-radius-control);
+}
+
+.officer-candidates--scroll {
+  height: min(360rpx, 30vh);
 }
 
 .officer-candidate {

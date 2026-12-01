@@ -80,14 +80,15 @@
 
 .fleet-context {
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 34%;
   flex-direction: column;
-  align-items: stretch;
-  gap: var(--uwo-space-2);
-  padding: var(--uwo-space-4) var(--uwo-space-6);
+  justify-content: center;
+  gap: var(--uwo-space-1);
+  padding-right: var(--uwo-space-2);
+  border-right: 1rpx solid var(--uwo-color-border-subtle);
   color: var(--uwo-color-text-primary);
-  background: var(--uwo-color-surface);
-  border-bottom: 1rpx solid var(--uwo-color-border-subtle);
 }
 
 .fleet-context__copy {
@@ -308,6 +309,10 @@
   font-size: var(--uwo-font-size-supporting);
   line-height: 1.4;
   overflow-wrap: anywhere;
+}
+
+.tracking-list--bounded {
+  height: min(360rpx, 30vh);
 }
 
 .tracking-row {

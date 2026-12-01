@@ -154,7 +154,7 @@
 .module-grid__name {
   margin-top: var(--uwo-space-2);
   color: var(--uwo-color-text-primary);
-  font-size: var(--uwo-font-size-body);
+  font-size: var(--uwo-font-size-emphasis);
   font-weight: 600;
   line-height: 1.4;
   text-align: center;
@@ -175,7 +175,6 @@
 
 .module-grid--secondary {
   margin-top: var(--uwo-space-2);
-  column-gap: var(--uwo-space-4);
 }
 
 .module-grid__item--secondary {
@@ -183,8 +182,8 @@
   justify-content: flex-start;
   align-items: center;
   gap: var(--uwo-space-3);
-  width: calc(50% - var(--uwo-space-2));
-  min-height: 112rpx;
+  width: 100%;
+  min-height: max(88rpx, 44px);
   padding: var(--uwo-space-2) var(--uwo-space-4);
   border: 2rpx solid var(--uwo-color-border-subtle);
   border-radius: var(--uwo-radius-card);
@@ -193,8 +192,10 @@
 
 .module-grid__secondary-copy {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--uwo-space-1) var(--uwo-space-4);
   min-width: 0;
   flex: 1;
 }
@@ -210,14 +211,12 @@
 
 .module-grid__item--secondary .module-grid__name {
   margin-top: 0;
-  font-size: var(--uwo-font-size-emphasis);
   text-align: left;
 }
 
 .module-grid__hint {
-  margin-top: var(--uwo-space-1);
   color: var(--uwo-color-text-secondary);
-  font-size: var(--uwo-font-size-minimum-action);
+  font-size: var(--uwo-font-size-supporting);
   line-height: 1.4;
   overflow-wrap: anywhere;
 }

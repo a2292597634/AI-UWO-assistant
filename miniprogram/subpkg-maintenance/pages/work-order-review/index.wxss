@@ -28,22 +28,31 @@
   white-space: nowrap;
 }
 .status-tabs__inner {
-  display: inline-flex;
+  display: flex;
+  width: 100%;
   gap: var(--uwo-space-2);
   padding: 0 var(--uwo-space-4) var(--uwo-space-4);
 }
 .status-tab {
-  min-height: 72rpx;
-  padding: 0 var(--uwo-space-4);
+  display: flex;
+  flex: 1 0 auto;
+  min-width: 44px;
+  min-height: max(88rpx, 44px);
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--uwo-space-2);
+  font-size: var(--uwo-font-size-supporting);
   color: var(--uwo-color-text-secondary);
   background: var(--uwo-color-surface);
   border: 2rpx solid var(--uwo-color-border-subtle);
   border-radius: var(--uwo-radius-pill);
-  line-height: 72rpx;
+  line-height: 1.4;
 }
 .status-tab--active {
-  color: var(--uwo-color-accent-text);
-  border-color: var(--uwo-color-accent-brass);
+  color: var(--uwo-color-surface);
+  background: var(--uwo-color-ink);
+  border-color: var(--uwo-color-ink);
+  font-weight: 600;
 }
 .review-message,
 .ui-status,
@@ -57,7 +66,7 @@
 }
 .review-card {
   margin: 0 var(--uwo-space-4) var(--uwo-space-4);
-  padding: var(--uwo-space-5);
+  padding: var(--uwo-space-4);
   background: var(--uwo-color-surface);
   border: 2rpx solid var(--uwo-color-border-subtle);
   border-radius: var(--uwo-radius-card);
@@ -142,8 +151,8 @@
 .review-actions {
   position: sticky;
   bottom: 0;
-  padding: var(--uwo-space-5) var(--uwo-space-4)
-    calc(var(--uwo-space-5) + env(safe-area-inset-bottom));
+  padding: var(--uwo-space-4) var(--uwo-space-4)
+    calc(var(--uwo-space-4) + env(safe-area-inset-bottom));
   background: var(--uwo-color-surface);
   border-top: 2rpx solid var(--uwo-color-border-strong);
 }

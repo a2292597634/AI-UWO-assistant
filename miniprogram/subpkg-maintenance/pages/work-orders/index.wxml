@@ -4,10 +4,10 @@
       <text class="reports-header__title ui-display-title">我的回報</text>
       <text class="reports-header__hint">查看資料錯誤的確認與修正進度。</text>
     </view>
-    <button class="ui-button ui-button--primary header-button" bindtap="onNewReport">新增回報</button>
+    <button wx:if="{{rows.length || loadError}}" class="ui-button ui-button--primary header-button" bindtap="onNewReport">新增回報</button>
   </view>
 
-  <view class="status-legend" aria-label="回報狀態">
+  <view wx:if="{{rows.length}}" class="status-legend" aria-label="回報狀態">
     <text>待確認</text><text>需要補充</text><text>已採納</text><text>已修正</text><text>不採納</text>
   </view>
 
@@ -15,7 +15,10 @@
   <view wx:if="{{loading}}" class="reports-message">正在載入回報…</view>
   <view wx:if="{{loadError}}" class="ui-status ui-status--error">{{loadError}}</view>
   <button wx:if="{{loadError}}" class="ui-button ui-button--secondary retry-button" bindtap="onRetry" disabled="{{loading}}">重試載入</button>
-  <view wx:if="{{!loading && !loadError && !rows.length}}" class="reports-empty">目前尚無錯誤回報。</view>
+  <view wx:if="{{!loading && !loadError && !rows.length}}" class="reports-empty">
+    <text>目前尚無錯誤回報。</text>
+    <button class="ui-button ui-button--primary header-button" bindtap="onNewReport">新增回報</button>
+  </view>
 
   <view wx:for="{{rows}}" wx:key="reportId" class="report-card">
     <view class="report-card__heading">

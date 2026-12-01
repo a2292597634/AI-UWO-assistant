@@ -28,7 +28,7 @@
 }
 
 .coupon-settings__intro,
-.coupon-settings__empty-copy,
+.coupon-settings__form-hint,
 .coupon-settings__profile-meta,
 .coupon-settings__profile-state,
 .coupon-settings__confirm-copy {
@@ -43,7 +43,6 @@
   color: var(--uwo-color-surface-muted);
 }
 
-.coupon-settings__empty,
 .coupon-settings__list,
 .coupon-settings__form,
 .coupon-settings__confirm {
@@ -54,13 +53,6 @@
   border-radius: var(--uwo-radius-card);
 }
 
-.coupon-settings__empty {
-  display: flex;
-  flex-direction: column;
-  gap: var(--uwo-space-2);
-}
-
-.coupon-settings__empty-title,
 .coupon-settings__section-title,
 .coupon-settings__confirm-title {
   color: var(--uwo-color-text-primary);
@@ -68,8 +60,9 @@
   font-weight: 700;
 }
 
-.coupon-settings__empty-copy {
-  color: var(--uwo-color-text-secondary);
+.coupon-settings__form-hint {
+  display: block;
+  margin-top: var(--uwo-space-1);
 }
 
 .coupon-settings__profile {
@@ -140,12 +133,18 @@
 
 .coupon-settings__field {
   display: flex;
-  flex-direction: column;
-  gap: var(--uwo-space-2);
+  align-items: center;
+  gap: var(--uwo-space-4);
   margin-bottom: var(--uwo-space-4);
 }
 
+.coupon-settings__control {
+  flex: 1;
+  min-width: 0;
+}
+
 .coupon-settings__label {
+  flex: 0 0 5em;
   color: var(--uwo-color-text-secondary);
   font-size: var(--uwo-font-size-supporting);
   font-weight: 600;
@@ -167,6 +166,22 @@
 
 .coupon-settings__picker--empty {
   color: var(--uwo-color-text-secondary);
+}
+
+.coupon-settings__picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--uwo-space-3);
+}
+
+.coupon-settings__picker::after {
+  content: '';
+  flex: 0 0 var(--uwo-space-3);
+  height: var(--uwo-space-3);
+  border-right: 2rpx solid var(--uwo-color-border-strong);
+  border-bottom: 2rpx solid var(--uwo-color-border-strong);
+  transform: rotate(45deg);
 }
 
 .coupon-settings__form-actions,

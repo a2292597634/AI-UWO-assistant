@@ -48,6 +48,10 @@ Component({
       type: String,
       value: 'idle',
     },
+    integratedHeader: {
+      type: Boolean,
+      value: false,
+    },
     prominentShare: {
       type: Boolean,
       value: false,

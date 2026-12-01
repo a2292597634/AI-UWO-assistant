@@ -655,3 +655,23 @@
   padding-top: var(--uwo-space-2);
   border-top: 1rpx solid var(--uwo-color-border-subtle);
 }
+
+.config-bar.config-bar--integrated {
+  margin: 0;
+  padding: var(--uwo-space-2) var(--uwo-space-4);
+  border: 0;
+  border-bottom: 1rpx solid var(--uwo-color-border-subtle);
+  border-radius: 0;
+}
+
+.config-bar--integrated::before {
+  display: none;
+}
+
+.config-bar--integrated .config-bar__toggle-chevron {
+  transform: rotate(45deg);
+}
+
+.config-bar--integrated .config-bar__toggle-chevron--expanded {
+  transform: rotate(225deg);
+}

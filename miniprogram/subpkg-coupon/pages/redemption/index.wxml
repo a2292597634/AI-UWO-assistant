@@ -1,6 +1,5 @@
 <view class="coupon-redemption-page">
   <view class="coupon-redemption__header">
-    <text class="coupon-redemption__eyebrow">航海助手</text>
     <text class="coupon-redemption__title ui-display-title">兌換碼</text>
     <text class="coupon-redemption__intro">輸入一次兌換碼，即可為已勾選的玩家提交。獎勵將發送至遊戲內信箱。</text>
   </view>
@@ -36,9 +35,11 @@
       </view>
 
       <view wx:else class="coupon-redemption__empty">
-        <text class="coupon-redemption__empty-title">尚未新增玩家設定</text>
-        <text class="coupon-redemption__empty-copy">先保存伺服器與遊戲內暱稱，兌換時即可勾選。</text>
-        <button class="ui-button ui-button--primary coupon-redemption__button" bindtap="onOpenSettings">新增玩家設定</button>
+        <view class="coupon-redemption__empty-info">
+          <text class="coupon-redemption__empty-title">尚未新增玩家設定</text>
+          <text class="coupon-redemption__empty-copy">先設定伺服器與遊戲內暱稱。</text>
+        </view>
+        <button class="ui-button ui-button--secondary coupon-redemption__compact-button coupon-redemption__button" bindtap="onOpenSettings">新增玩家</button>
       </view>
 
       <view class="coupon-redemption__form">
@@ -46,7 +47,7 @@
         <input
           class="coupon-redemption__input"
           value="{{couponNo}}"
-          placeholder="請輸入含連字號的兌換碼"
+          placeholder="輸入或貼上兌換碼"
           maxlength="50"
           bindinput="onCouponInput"
         />

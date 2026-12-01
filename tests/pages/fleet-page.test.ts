@@ -617,9 +617,8 @@ describe('battle fleet share entry', () => {
   it('冒險與戰鬥配隊頁共用突出分享配置摘要', () => {
     expect(fleetWxml).toContain('prominent-share="{{true}}"')
     expect(fleetWxml).toContain('style="display: block; flex: 0 0 auto;"')
-    expect(fleetWxml).toMatch(/<config-bar[\s\S]*bind:share="onShareFleet"[\s\S]*\/>/)
-    expect(fleetWxml.indexOf('<view class="fleet-context">')).toBeLessThan(
-      fleetWxml.indexOf('<config-bar'),
+    expect(fleetWxml).toMatch(
+      /<config-bar[^>]*integrated-header="{{true}}"[^>]*bind:share="onShareFleet"[^>]*>\s*<view class="fleet-context">[\s\S]*?<\/config-bar>/,
     )
     expect(fleetWxml).toContain('class="fleet-context"')
     expect(fleetWxml).toContain('class="ship-tabs"')

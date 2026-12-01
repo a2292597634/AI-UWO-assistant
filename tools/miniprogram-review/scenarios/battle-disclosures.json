@@ -1,0 +1,150 @@
+{
+  "name": "戰鬥配置與分組獨立開合",
+  "entry": "/subpkg-fleet/pages/index/index",
+  "watchPaths": [
+    "miniprogram/subpkg-fleet/pages/index/",
+    "miniprogram/components/config-bar/",
+    "miniprogram/components/disclosure-section/"
+  ],
+  "state": "normal",
+  "devices": ["iphone-standard"],
+  "steps": [
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": "xpath://button[contains(@aria-label, \"展開全艦隊排除名單\")]",
+        "exists": true
+      }
+    },
+    {
+      "action": "screenshot",
+      "name": "collapsed"
+    },
+    {
+      "action": "tap",
+      "selector": "xpath://button[contains(@class, \"config-bar__config-toggle\")]"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": "xpath://button[contains(@aria-label, \"收起我的配置\")]",
+        "exists": true
+      }
+    },
+    {
+      "action": "tap",
+      "selector": "xpath://button[contains(@class, \"config-bar__config-toggle\")]"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": "xpath://button[contains(@aria-label, \"展開我的配置\")]",
+        "exists": true
+      }
+    },
+    {
+      "action": "tap",
+      "selector": "xpath://button[contains(@aria-label, \"展開本船排除名單\")]"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": "xpath://button[contains(@aria-label, \"收起本船排除名單\")]",
+        "exists": true
+      }
+    },
+    {
+      "action": "tap",
+      "selector": "xpath://button[contains(@aria-label, \"展開全艦隊排除名單\")]"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": "xpath://button[contains(@aria-label, \"收起全艦隊排除名單\")]",
+        "exists": true
+      }
+    },
+    {
+      "action": "tap",
+      "selector": "xpath://button[contains(@aria-label, \"展開1號船 技能累計\")]"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": "xpath://button[contains(@aria-label, \"收起1號船 技能累計\")]",
+        "exists": true
+      }
+    },
+    {
+      "action": "scrollElement",
+      "selector": ".fleet-scroll",
+      "distance": 1000
+    },
+    {
+      "action": "screenshot",
+      "name": "expanded"
+    },
+    {
+      "action": "tap",
+      "selector": "xpath://button[contains(@aria-label, \"收起全艦隊排除名單\")]"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": "xpath://button[contains(@aria-label, \"展開全艦隊排除名單\")]",
+        "exists": true
+      }
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": "xpath://button[contains(@aria-label, \"收起本船排除名單\")]",
+        "exists": true
+      }
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": "xpath://button[contains(@aria-label, \"收起1號船 技能累計\")]",
+        "exists": true
+      }
+    },
+    {
+      "action": "tap",
+      "selector": "xpath://button[contains(@aria-label, \"收起1號船 技能累計\")]"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": "xpath://button[contains(@aria-label, \"展開1號船 技能累計\")]",
+        "exists": true
+      }
+    },
+    {
+      "action": "tap",
+      "selector": "xpath://button[contains(@aria-label, \"收起本船排除名單\")]"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": "xpath://button[contains(@aria-label, \"展開本船排除名單\")]",
+        "exists": true
+      }
+    },
+    {
+      "action": "screenshot",
+      "name": "collapsed-again"
+    }
+  ]
+}

@@ -1,15 +1,4 @@
 <view class="fleet-page">
-  <view class="fleet-context">
-    <view class="fleet-context__copy">
-      <text class="fleet-context__eyebrow">戰鬥配隊</text>
-      <text class="fleet-context__title">{{currentShip.label}}</text>
-    </view>
-    <view class="fleet-context__count-wrap">
-      <text class="fleet-context__count">已配置 {{occupiedCount}} / {{fleetCapacity}} 個位置</text>
-      <text wx:if="{{needsReview}}" class="fleet-context__review">需要重新檢查</text>
-    </view>
-  </view>
-
   <config-bar
     style="display: block; flex: 0 0 auto;"
     config-name="{{configName}}"
@@ -24,6 +13,7 @@
     expanded="{{expanded}}"
     share-status="{{shareStatus}}"
     prominent-share="{{true}}"
+    integrated-header="{{true}}"
     bind:toggle="onConfigToggle"
     bind:login="onConfigLogin"
     bind:save="onConfigSave"
@@ -36,7 +26,18 @@
     bind:classify="onConfigClassify"
     bind:retry="onConfigRetry"
     bind:share="onShareFleet"
-  />
+  >
+    <view class="fleet-context">
+      <view class="fleet-context__copy">
+        <text class="fleet-context__eyebrow">戰鬥配隊</text>
+        <text class="fleet-context__title">{{currentShip.label}}</text>
+      </view>
+      <view class="fleet-context__count-wrap">
+        <text class="fleet-context__count">已配置 {{occupiedCount}} / {{fleetCapacity}} 個位置</text>
+        <text wx:if="{{needsReview}}" class="fleet-context__review">需要重新檢查</text>
+      </view>
+    </view>
+  </config-bar>
 
   <config-name-modal
     visible="{{showNameModal}}"
@@ -78,6 +79,8 @@
           wx:for="{{shipTabs}}"
           wx:key="id"
           class="ship-tab {{item.isCurrent ? 'ship-tab--active' : ''}}"
+          role="button"
+          aria-label="{{item.label}}，已配置 {{item.count}} / 11 個位置{{item.isCurrent ? '，目前選取' : ''}}"
           bindtap="onShipTabTap"
           data-id="{{item.id}}"
         >
@@ -212,12 +215,13 @@
 
       <disclosure-section
         title="本船排除名單"
-        hint="解除後下次重算才會出現"
-        count-label="{{currentShipExcludedOfficers ? currentShipExcludedOfficers.length : 0}}"
+        hint="{{currentShipExcludedOfficers.length ? '解除後下次重算才會出現' : '目前沒有本船排除。從目前結果移出的航海士會顯示在這裡。'}}"
+        count-label="{{currentShipExcludedOfficers ? currentShipExcludedOfficers.length : 0}} 位"
+        full-row="{{true}}"
         default-expanded="{{false}}"
         compact="{{true}}"
       >
-        <view class="officer-exclusion-grid">
+        <view wx:if="{{currentShipExcludedOfficers.length}}" class="officer-exclusion-grid">
           <view wx:for="{{currentShipExcludedOfficers}}" wx:key="id" class="officer-exclusion-card">
             <view class="officer-exclusion-card__visuals">
               <view class="officer-exclusion-card__portrait-wrap">
@@ -233,22 +237,18 @@
             <text class="officer-exclusion-card__name">{{item.name}}</text>
           </view>
         </view>
-        <empty-state
-          wx:if="{{currentShipExcludedOfficers && currentShipExcludedOfficers.length === 0}}"
-          title="目前沒有本船排除"
-          description="從目前結果移出的航海士會顯示在此處"
-        />
       </disclosure-section>
 
       <disclosure-section
         wx:if="{{mode === 'auto'}}"
         title="全艦隊排除名單"
-        hint="解除後下次重算才會出現"
-        count-label="{{bannedOfficers.length}}"
+        hint="{{bannedOfficers.length ? '解除後下次重算才會出現' : '目前沒有全艦隊排除的航海士。'}}"
+        count-label="{{bannedOfficers.length}} 位"
+        full-row="{{true}}"
         default-expanded="{{false}}"
         compact="{{true}}"
       >
-        <view class="ban-panel">
+        <view wx:if="{{bannedOfficers.length}}" class="ban-panel">
           <view class="officer-exclusion-grid">
             <view wx:for="{{bannedOfficers}}" wx:key="id" class="officer-exclusion-card">
               <view class="officer-exclusion-card__visuals">
@@ -265,22 +265,18 @@
               <text class="officer-exclusion-card__name">{{item.name}}</text>
             </view>
           </view>
-          <empty-state
-            wx:if="{{bannedOfficers.length === 0}}"
-            title="目前沒有排除航海士"
-            description="排除後的航海士會顯示在此處"
-          />
         </view>
       </disclosure-section>
 
       <disclosure-section
         title="{{currentShip.label}} 技能累計"
-        hint="使用真實累計值 · 不封頂"
-        count-label="{{skillSummary.length}}"
+        hint="{{skillSummary.length ? '使用真實累計值 · 不封頂' : '尚未配置戰鬥技能。選擇技能與航海士後即可查看累計。'}}"
+        count-label="{{skillSummary.length}} 項"
+        full-row="{{true}}"
         default-expanded="{{false}}"
         compact="{{true}}"
       >
-        <view class="summary-panel">
+        <view wx:if="{{skillSummary.length}}" class="summary-panel">
           <view wx:for="{{skillSummary}}" wx:key="skillId" class="summary-row">
             <skill-icon
               class="summary-row__icon"
@@ -301,11 +297,6 @@
               </view>
             </scroll-view>
           </view>
-          <empty-state
-            wx:if="{{skillSummary.length === 0}}"
-            title="尚未配置戰鬥技能"
-            description="選擇技能與航海士後，此處會顯示目前船的技能累計"
-          />
         </view>
       </disclosure-section>
 

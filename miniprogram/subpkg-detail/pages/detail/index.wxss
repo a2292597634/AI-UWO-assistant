@@ -195,9 +195,9 @@
 .skill-card {
   display: flex;
   align-items: center;
-  min-height: 112rpx;
+  min-height: 44px;
   margin-bottom: 0;
-  padding: var(--uwo-space-4) 0;
+  padding: var(--uwo-space-2) 0;
   background: transparent;
   border-bottom: 1rpx solid var(--uwo-color-border-subtle);
 }
@@ -272,9 +272,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  margin-top: var(--uwo-space-2);
+  margin-top: var(--uwo-space-1);
   gap: var(--uwo-space-1) 0;
-  font-size: var(--uwo-font-size-minimum-action);
+  font-size: var(--uwo-font-size-supporting);
 }
 
 .skill-current {
@@ -292,7 +292,6 @@
   align-items: center;
   justify-content: center;
   width: 96rpx;
-  min-height: 88rpx;
   margin-left: var(--uwo-space-3);
   flex-shrink: 0;
   color: var(--uwo-color-accent-text);

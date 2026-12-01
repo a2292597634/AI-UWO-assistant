@@ -1,8 +1,9 @@
-<view class="config-bar {{expanded ? 'config-bar--expanded' : ''}} {{prominentShare ? 'config-bar--prominent-share' : ''}}">
+<view class="config-bar {{integratedHeader ? 'config-bar--integrated' : ''}} {{expanded ? 'config-bar--expanded' : ''}} {{prominentShare ? 'config-bar--prominent-share' : ''}}">
   <view
     wx:if="{{prominentShare}}"
     class="config-bar__summary config-bar__summary--prominent"
   >
+    <slot wx:if="{{integratedHeader}}" />
     <button
       class="config-bar__config-toggle"
       catchtap="onToggle"

@@ -91,9 +91,13 @@
           aria-label="上一個六小時時段"
           >‹</view
         >
-        <text class="matrix-segment-control__index"
-          >第 {{segmentIndex + 1}} / {{segmentCount}} 段</text
-        >
+        <view class="matrix-segment-control__summary">
+          <view wx:if="{{matrix}}" class="matrix-segment-control__time-range">
+            <text>{{matrix.segmentStartLabel}}</text>
+            <text>— {{matrix.segmentEndLabel}}</text>
+          </view>
+          <text class="matrix-segment-control__index">第 {{segmentIndex + 1}} / {{segmentCount}} 段</text>
+        </view>
         <view
           class="matrix-segment-control__arrow matrix-segment-control__arrow--next {{segmentIndex >= segmentCount - 1 ? 'matrix-segment-control__arrow--disabled' : ''}}"
           bindtap="onSegmentTap"
@@ -104,9 +108,6 @@
           >›</view
         >
       </view>
-      <text wx:if="{{matrix}}" class="matrix-segment-control__time-range"
-        >{{matrix.segmentStartLabel}} — {{matrix.segmentEndLabel}}</text
-      >
     </view>
 
     <view wx:if="{{pageError}}" class="major-events-error" role="alert">

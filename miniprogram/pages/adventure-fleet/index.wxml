@@ -1,15 +1,4 @@
 <view class="fleet-page">
-  <view class="fleet-context">
-    <view class="fleet-context__copy">
-      <text class="fleet-context__eyebrow">冒險配隊</text>
-      <text class="fleet-context__title">全艦隊冒險配置</text>
-    </view>
-    <view class="fleet-context__count-wrap">
-      <text class="fleet-context__count">已配置 {{occupiedCount}} / {{fleetCapacity}} 個位置</text>
-      <text wx:if="{{needsReview}}" class="fleet-context__review">需要重新檢查</text>
-    </view>
-  </view>
-
   <config-bar
     style="display: block; flex: 0 0 auto;"
     config-name="{{configName}}"
@@ -24,6 +13,7 @@
     expanded="{{expanded}}"
     share-status="{{shareStatus}}"
     prominent-share="{{true}}"
+    integrated-header="{{true}}"
     bind:toggle="onConfigToggle"
     bind:login="onConfigLogin"
     bind:save="onConfigSave"
@@ -36,7 +26,17 @@
     bind:classify="onConfigClassify"
     bind:retry="onConfigRetry"
     bind:share="onShareFleet"
-  />
+  >
+    <view class="fleet-context">
+      <view class="fleet-context__copy">
+        <text class="fleet-context__title">全艦隊冒險配置</text>
+      </view>
+      <view class="fleet-context__count-wrap">
+        <text class="fleet-context__count">已配置 {{occupiedCount}} / {{fleetCapacity}} 個位置</text>
+        <text wx:if="{{needsReview}}" class="fleet-context__review">需要重新檢查</text>
+      </view>
+    </view>
+  </config-bar>
 
   <config-name-modal
     visible="{{showNameModal}}"
@@ -137,30 +137,33 @@
       <disclosure-section
         title="技能目標等級設定"
         hint="Lv.0 僅顯示累計；設為 Lv.1–Lv.10 後移至上方並參與計算"
-        count-label="{{trackingTargets ? trackingTargets.length : 0}}"
+        count-label="{{trackingTargets ? trackingTargets.length : 0}} 項"
+        full-row="{{true}}"
         default-expanded="{{true}}"
       >
         <view wx:if="{{trackingTargets && trackingTargets.length > 0}}" class="tracking-column-header" aria-hidden="true">
           <text class="tracking-column-header__level">等級</text>
           <view class="tracking-column-header__action-spacer"></view>
         </view>
-        <view wx:for="{{trackingTargets}}" wx:key="id" class="tracking-row" bindtap="onTargetSkillTap" data-skill-id="{{item.skillId}}">
-          <skill-icon
-            class="tracking-row__icon"
-            icon-path="{{item.skillIconPath}}"
-            skill-name="{{item.skillName}}"
-            category-name="技能"
-            asset-ready="{{assetReady}}"
-          />
-          <view class="tracking-row__copy">
-            <text class="tracking-row__name">{{item.skillName}}</text>
-            <text class="tracking-row__current-level">目前 Lv.{{item.currentLevel}}</text>
+        <scroll-view wx:if="{{trackingTargets.length}}" scroll-y class="tracking-list {{trackingTargets.length > 3 ? 'tracking-list--bounded' : ''}}">
+          <view wx:for="{{trackingTargets}}" wx:key="id" class="tracking-row" bindtap="onTargetSkillTap" data-skill-id="{{item.skillId}}">
+            <skill-icon
+              class="tracking-row__icon"
+              icon-path="{{item.skillIconPath}}"
+              skill-name="{{item.skillName}}"
+              category-name="技能"
+              asset-ready="{{assetReady}}"
+            />
+            <view class="tracking-row__copy">
+              <text class="tracking-row__name">{{item.skillName}}</text>
+              <text class="tracking-row__current-level">目前 Lv.{{item.currentLevel}}</text>
+            </view>
+            <view class="tracking-row__right">
+              <input class="level-input" type="number" maxlength="2" value="{{item.targetLevel}}" bindblur="onTargetLevelBlur" catchtap="onNoop" data-id="{{item.id}}" />
+              <button class="ui-button ui-button--secondary target-row__remove" catchtap="onRemoveTarget" data-id="{{item.id}}">刪除目標</button>
+            </view>
           </view>
-          <view class="tracking-row__right">
-            <input class="level-input" type="number" maxlength="2" value="{{item.targetLevel}}" bindblur="onTargetLevelBlur" catchtap="onNoop" data-id="{{item.id}}" />
-            <button class="ui-button ui-button--secondary target-row__remove" catchtap="onRemoveTarget" data-id="{{item.id}}">刪除目標</button>
-          </view>
-        </view>
+        </scroll-view>
         <empty-state
           wx:if="{{trackingTargets && trackingTargets.length === 0}}"
           title="目前沒有 Lv.0 技能"
@@ -234,7 +237,8 @@
     <disclosure-section
       title="全艦隊排除名單"
       hint="解除後下次重算才會出現"
-      count-label="{{bannedOfficers.length}}"
+      count-label="{{bannedOfficers.length}} 位"
+      full-row="{{true}}"
       default-expanded="{{false}}"
     >
       <view class="ban-panel">
@@ -261,7 +265,8 @@
     <disclosure-section
       title="全艦隊冒險技能累計"
       hint="使用真實累計值 · 不封頂"
-      count-label="{{skillSummary.length}}"
+      count-label="{{skillSummary.length}} 項"
+      full-row="{{true}}"
       default-expanded="{{false}}"
     >
       <view class="summary-panel">

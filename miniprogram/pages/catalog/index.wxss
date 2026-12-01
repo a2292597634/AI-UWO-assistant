@@ -121,11 +121,12 @@
 .catalog-page__officer-row {
   display: flex;
   min-height: 144rpx;
-  margin-bottom: var(--uwo-space-2);
   padding: var(--uwo-space-2);
-  border: 1rpx solid var(--uwo-color-border-subtle);
-  border-radius: var(--uwo-radius-card);
   background: var(--uwo-color-surface);
+}
+
+.catalog-page__officer-row + .catalog-page__officer-row {
+  border-top: 1rpx solid var(--uwo-color-border-subtle);
 }
 
 .catalog-page__officer-portrait {

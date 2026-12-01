@@ -56,7 +56,7 @@
             class="module-grid__item module-grid__item--secondary"
             hover-class="module-grid__item--pressed"
             role="button"
-            aria-label="{{item.name}}"
+            aria-label="{{item.name}}，{{item.hint}}"
             bindtap="onModuleTap"
             data-route="{{item.route}}"
           >

@@ -5,17 +5,12 @@
     <text class="coupon-settings__intro">已保存 {{profiles.length}} / {{maxProfiles}} 位玩家。設定只保存在此裝置。</text>
   </view>
 
-  <view wx:if="{{isEmpty}}" class="coupon-settings__empty">
-    <text class="coupon-settings__empty-title">尚未新增玩家設定</text>
-    <text class="coupon-settings__empty-copy">保存伺服器與遊戲內暱稱，下次兌換時可直接選用。</text>
-  </view>
-
-  <view wx:else class="coupon-settings__list">
+  <view wx:if="{{!isEmpty}}" class="coupon-settings__list">
     <block wx:for="{{profiles}}" wx:key="id">
       <view class="coupon-settings__profile {{item.isActive ? 'coupon-settings__profile--active' : ''}}">
         <view class="coupon-settings__profile-copy">
           <text class="coupon-settings__profile-name">{{item.name}}</text>
-          <text class="coupon-settings__profile-meta">{{item.serverName}} ・ {{item.userNo}}</text>
+          <text class="coupon-settings__profile-meta">{{item.serverName}}</text>
           <text wx:if="{{item.isActive}}" class="coupon-settings__profile-state">目前使用中</text>
         </view>
         <view class="coupon-settings__profile-actions coupon-settings__profile-actions--row">
@@ -30,16 +25,17 @@
   <view class="coupon-settings__form">
     <view class="coupon-settings__section-heading">
       <text class="coupon-settings__section-title">{{editingId ? '編輯玩家設定' : '新增玩家設定'}}</text>
+      <text wx:if="{{isEmpty}}" class="coupon-settings__form-hint">保存後即可在兌換碼頁選用。</text>
     </view>
     <view class="coupon-settings__field">
       <text class="coupon-settings__label">伺服器</text>
-      <picker mode="selector" range="{{gameServers}}" range-key="name" value="{{gameServerIndex}}" bindchange="onServerChange">
+      <picker mode="selector" class="coupon-settings__control" range="{{gameServers}}" range-key="name" value="{{gameServerIndex}}" bindchange="onServerChange" aria-label="選擇伺服器">
         <view class="coupon-settings__picker {{form.gameServerId ? '' : 'coupon-settings__picker--empty'}}">{{gameServerName || '選擇伺服器'}}</view>
       </picker>
     </view>
     <view class="coupon-settings__field">
       <text class="coupon-settings__label">遊戲內暱稱</text>
-      <input class="coupon-settings__input" value="{{form.userNo}}" placeholder="請輸入遊戲內暱稱" bindinput="onUserNoInput" maxlength="100" />
+      <input class="coupon-settings__input coupon-settings__control" value="{{form.userNo}}" placeholder="請輸入遊戲內暱稱" aria-label="遊戲內暱稱" bindinput="onUserNoInput" maxlength="100" />
     </view>
     <view class="coupon-settings__form-actions">
       <button class="ui-button ui-button--primary coupon-settings__button" bindtap="onSaveProfile">{{editingId ? '保存修改' : '保存設定'}}</button>
