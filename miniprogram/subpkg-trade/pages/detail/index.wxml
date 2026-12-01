@@ -40,8 +40,8 @@
             <text>{{title.rankLabel}}</text>
           </view>
           <view class="trade-detail__summary">
-            <text class="trade-detail__summary-item trade-detail__summary-item--peak">旺 {{title.peakLabel}}</text>
-            <text class="trade-detail__summary-item trade-detail__summary-item--low">淡 {{title.lowLabel}}</text>
+            <text class="trade-detail__summary-item trade-detail__summary-item--peak">旺季 {{title.peakLabel}}</text>
+            <text class="trade-detail__summary-item trade-detail__summary-item--low">淡季 {{title.lowLabel}}</text>
           </view>
         </view>
       </view>

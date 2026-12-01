@@ -206,12 +206,17 @@
 }
 
 .map-results {
+  --map-result-row-height: max(88rpx, 44px);
   border-top: 2rpx solid var(--uwo-color-border-subtle);
+}
+
+.map-results__list {
+  max-height: 33vh;
 }
 
 .map-results__heading {
   display: block;
-  padding: var(--uwo-space-4) var(--uwo-space-6);
+  padding: var(--uwo-space-2) var(--uwo-space-6);
   color: var(--uwo-color-text-secondary);
   font-size: var(--uwo-font-size-supporting);
 }
@@ -235,6 +240,17 @@
   display: block;
   color: var(--uwo-color-text-secondary);
   font-size: var(--uwo-font-size-supporting);
+}
+
+.map-results .map-results__row {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--uwo-space-1) var(--uwo-space-4);
+  width: 100%;
+  min-height: var(--map-result-row-height);
+  overflow-wrap: anywhere;
 }
 
 .map-sheet {

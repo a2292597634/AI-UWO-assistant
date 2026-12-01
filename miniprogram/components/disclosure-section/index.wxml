@@ -1,5 +1,11 @@
 <view class="disclosure-section disclosure-section--{{expanded ? 'expanded' : 'collapsed'}} {{compact ? 'disclosure-section--compact' : ''}}">
-  <view class="disclosure-section__header">
+  <button wx:if="{{fullRow}}" class="disclosure-section__row" bindtap="onToggle"
+    aria-expanded="{{expanded}}" aria-label="{{expanded ? '收起' : '展開'}}{{title}}，{{countLabel}}">
+    <text class="disclosure-section__title">{{title}}</text>
+    <text class="disclosure-section__count">{{countLabel}}</text>
+    <view class="disclosure-section__indicator" aria-hidden="true"></view>
+  </button>
+  <view wx:else class="disclosure-section__header">
     <view class="disclosure-section__copy">
       <text class="disclosure-section__title">{{title}}</text>
       <text wx:if="{{hint}}" class="disclosure-section__hint">{{hint}}</text>
@@ -30,6 +36,7 @@
     </view>
   </view>
   <view wx:if="{{expanded}}" class="disclosure-section__body">
+    <text wx:if="{{fullRow && hint}}" class="disclosure-section__body-hint">{{hint}}</text>
     <slot />
   </view>
 </view>

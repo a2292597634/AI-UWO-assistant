@@ -7,7 +7,7 @@
       confirm-type="search"
       bindinput="onSearchInput"
     />
-    <text wx:if="{{searchText.length > 0}}" class="trade-search__clear" bindtap="onSearchClear">清除</text>
+    <text wx:if="{{searchText.length > 0}}" class="trade-search__clear" bindtap="onSearchClear" role="button" aria-label="清除搜尋">清除</text>
   </view>
 
   <scroll-view class="trade-filters" scroll-x enhanced show-scrollbar="{{false}}" aria-label="貿易品分類">
@@ -80,8 +80,8 @@
             <text>{{item.salesLabel}}</text>
           </view>
           <view class="trade-result__seasons">
-            <text class="trade-result__season trade-result__season--peak">旺 {{item.peakLabel}}</text>
-            <text class="trade-result__season trade-result__season--low">淡 {{item.lowLabel}}</text>
+            <text class="trade-result__season trade-result__season--peak">旺季 {{item.peakLabel}}</text>
+            <text class="trade-result__season trade-result__season--low">淡季 {{item.lowLabel}}</text>
           </view>
         </view>
       </view>

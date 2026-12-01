@@ -63,6 +63,7 @@
 .trade-page__result-count {
   color: var(--uwo-color-text-secondary);
   font-size: var(--uwo-font-size-supporting);
+  font-variant-numeric: tabular-nums;
 }
 
 .trade-filters {
@@ -78,14 +79,14 @@
 
 .trade-filter {
   display: flex;
-  flex: 0 0 128rpx;
-  width: 128rpx;
+  flex: 0 0 auto;
+  min-width: max(88rpx, 44px);
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: var(--uwo-space-1);
-  min-height: 88rpx;
-  padding: var(--uwo-space-1);
+  min-height: max(88rpx, 44px);
+  padding: var(--uwo-space-1) var(--uwo-space-2);
   border: 1rpx solid var(--uwo-color-border-subtle);
   border-radius: var(--uwo-radius-control);
   background: var(--uwo-color-surface);
@@ -120,11 +121,12 @@
   display: flex;
   align-items: center;
   gap: var(--uwo-space-2);
-  margin-bottom: var(--uwo-space-2);
   padding: var(--uwo-space-2);
-  border: 1rpx solid var(--uwo-color-border-subtle);
-  border-radius: var(--uwo-radius-card);
   background: var(--uwo-color-surface);
+}
+
+.trade-result + .trade-result {
+  border-top: 1rpx solid var(--uwo-color-border-subtle);
 }
 
 .trade-result:active {

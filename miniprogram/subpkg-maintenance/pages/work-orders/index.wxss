@@ -32,8 +32,10 @@
   overflow-wrap: anywhere;
 }
 
-.header-button {
-  min-width: 176rpx;
+.reports-page .header-button {
+  flex: none;
+  width: auto;
+  min-width: 88rpx;
   min-height: 88rpx;
   margin: 0;
 }
@@ -61,18 +63,25 @@
 .reports-message,
 .reports-empty,
 .ui-status {
-  margin: var(--uwo-space-5) var(--uwo-space-4);
+  margin: var(--uwo-space-4) var(--uwo-space-4);
 }
 
 .reports-empty {
-  padding: var(--uwo-space-8) 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--uwo-space-4);
+  padding: var(--uwo-space-4);
+  border-radius: var(--uwo-radius-card);
+  background: var(--uwo-color-surface);
   color: var(--uwo-color-text-secondary);
   text-align: center;
 }
 
 .report-card {
   margin: 0 var(--uwo-space-4) var(--uwo-space-4);
-  padding: var(--uwo-space-5);
+  padding: var(--uwo-space-4);
   background: var(--uwo-color-surface);
   border: 2rpx solid var(--uwo-color-border-subtle);
   border-radius: var(--uwo-radius-card);
@@ -101,6 +110,11 @@
   font-size: var(--uwo-font-size-supporting);
 }
 
+.report-card__status--needsInfo {
+  color: var(--uwo-color-surface);
+  background: var(--uwo-color-warning);
+}
+
 .report-block,
 .review-reply {
   margin-top: var(--uwo-space-4);
@@ -125,7 +139,7 @@
 
 .supplement-button {
   min-height: 88rpx;
-  margin-top: var(--uwo-space-5);
+  margin-top: var(--uwo-space-4);
 }
 
 .supplement-mask {
@@ -134,15 +148,23 @@
   inset: 0;
   display: flex;
   align-items: flex-end;
-  background: var(--uwo-color-overlay);
+}
+
+.supplement-mask::before {
+  position: absolute;
+  inset: 0;
+  background: var(--uwo-color-ink);
+  opacity: 0.36;
+  content: '';
 }
 
 .supplement-sheet {
+  position: relative;
   box-sizing: border-box;
   width: 100%;
   max-height: 88vh;
-  padding: var(--uwo-space-5) var(--uwo-space-4)
-    calc(var(--uwo-space-5) + env(safe-area-inset-bottom));
+  padding: var(--uwo-space-4) var(--uwo-space-4)
+    calc(var(--uwo-space-4) + env(safe-area-inset-bottom));
   overflow-y: auto;
   background: var(--uwo-color-surface);
   border-radius: var(--uwo-radius-card) var(--uwo-radius-card) 0 0;

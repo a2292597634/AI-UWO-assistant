@@ -690,9 +690,8 @@ describe('adventure fleet share entry', () => {
   it('冒險配隊與戰鬥配隊共用突出配置卡', () => {
     expect(adventureWxml).toContain('prominent-share="{{true}}"')
     expect(adventureWxml).toContain('style="display: block; flex: 0 0 auto;"')
-    expect(adventureWxml).toMatch(/<config-bar[\s\S]*bind:share="onShareFleet"[\s\S]*\/>/)
-    expect(adventureWxml.indexOf('<view class="fleet-context">')).toBeLessThan(
-      adventureWxml.indexOf('<config-bar'),
+    expect(adventureWxml).toMatch(
+      /<config-bar[^>]*integrated-header="{{true}}"[^>]*bind:share="onShareFleet"[^>]*>\s*<view class="fleet-context">[\s\S]*?<\/config-bar>/,
     )
     expect(adventureWxml).toContain('wx:if="{{needsReview}}"')
     expect(adventureWxml).toContain('需要重新檢查')

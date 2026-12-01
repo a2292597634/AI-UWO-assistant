@@ -68,7 +68,7 @@
         wx:if="{{matches.length}}"
         scroll-y
         class="map-results__list"
-        style="height: {{matches.length < 4 ? matches.length * 104 + 'rpx' : '33vh'}}"
+        style="height: calc({{matches.length}} * var(--map-result-row-height));"
       >
         <button
           wx:for="{{matches}}"

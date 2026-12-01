@@ -63,7 +63,7 @@ Page({
         isNew: true,
       },
     ],
-    supportEntries: [{ ...errorReportEntry, hint: '回報航海士資料錯誤' }],
+    supportEntries: [{ ...errorReportEntry, hint: '校正航海士資料，查看處理進度' }],
   },
 
   onLoad() {

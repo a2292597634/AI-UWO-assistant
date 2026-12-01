@@ -38,7 +38,8 @@
         "kind": "text",
         "selector": ".skill-picker-sheet--sheet .skill-picker-sheet__name",
         "contains": "採集"
-      }
+      },
+      "timeoutMs": 15000
     },
     {
       "action": "screenshot",

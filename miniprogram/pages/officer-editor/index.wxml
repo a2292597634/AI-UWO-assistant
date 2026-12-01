@@ -21,10 +21,7 @@
         <text class="report-header__title ui-display-title">回報航海士資料錯誤</text>
         <text class="report-header__hint">選擇錯誤類型並填寫兩項說明，即可快速完成回報。</text>
         <button class="report-header__entry" bindtap="onMyReportsTap">
-          <view class="report-header__entry-copy">
-            <text class="report-header__entry-title">查看我的回報與處理進度</text>
-            <text class="report-header__entry-hint">查看已提交的回報與最新處理狀態</text>
-          </view>
+          <text class="report-header__entry-title">查看我的回報與處理進度</text>
           <text class="report-header__entry-arrow" aria-hidden="true">›</text>
         </button>
       </view>
@@ -42,7 +39,7 @@
             placeholder="搜尋航海士姓名、ID 或別名"
             bindinput="onOfficerSearchInput"
           />
-          <view wx:if="{{officerCandidates.length > 0}}" class="officer-candidates">
+          <scroll-view wx:if="{{officerCandidates.length > 0}}" scroll-y class="officer-candidates {{officerCandidates.length > 3 ? 'officer-candidates--scroll' : ''}}">
             <view
               wx:for="{{officerCandidates}}"
               wx:key="id"
@@ -85,7 +82,8 @@
                 <text class="officer-candidate__meta">{{item.meta}}</text>
               </view>
             </view>
-          </view>
+          </scroll-view>
+          <text wx:elif="{{officerQuery && !identityLoading}}" class="officer-picker__status" role="status">找不到符合的航海士，請試試姓名、ID 或別名。</text>
           <text wx:if="{{identityLoading}}" class="officer-picker__status">正在讀取航海士資料…</text>
         </view>
 

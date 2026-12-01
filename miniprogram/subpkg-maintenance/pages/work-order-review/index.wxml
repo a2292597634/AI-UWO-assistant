@@ -4,7 +4,7 @@
     <text class="review-header__hint">此處只記錄處理結果，不會直接修改正式名鑑資料。</text>
   </view>
   <scroll-view class="status-tabs" scroll-x enhanced show-scrollbar="{{false}}"><view class="status-tabs__inner">
-    <view wx:for="{{statusTabs}}" wx:key="id" data-status="{{item.id}}" bindtap="onStatusTap" class="status-tab {{activeStatus === item.id ? 'status-tab--active' : ''}}">{{item.label}}</view>
+    <view wx:for="{{statusTabs}}" wx:key="id" data-status="{{item.id}}" bindtap="onStatusTap" role="button" aria-label="{{item.label}}{{activeStatus === item.id ? '，已選取' : ''}}" class="status-tab {{activeStatus === item.id ? 'status-tab--active' : ''}}">{{item.label}}</view>
   </view></scroll-view>
   <view wx:if="{{loading}}" class="review-message">正在載入回報…</view>
   <view wx:if="{{loadError}}" class="ui-status ui-status--error">{{loadError}}</view>
@@ -19,8 +19,8 @@
       <text wx:if="{{evidence.text}}" class="review-evidence__text">{{evidence.text}}</text>
       <view wx:if="{{evidence.sourceUrl}}" class="review-block"><text class="review-block__label">來源網址</text><text class="review-block__value" selectable>{{evidence.sourceUrl}}</text></view>
       <view wx:if="{{evidence.screenshotFileIds.length}}" class="review-evidence__images">
-        <view wx:for="{{evidence.screenshotFileIds}}" wx:for-item="fileId" wx:for-index="imageIndex" wx:key="*this" class="review-evidence__image-item">
-          <image class="review-evidence__image" src="{{fileId}}" mode="aspectFit" data-report-id="{{item.reportId}}" data-file-id="{{fileId}}" catchtap="onPreviewEvidence" binderror="onEvidenceImageError" />
+        <view wx:for="{{evidence.screenshotFileIds}}" wx:for-item="fileId" wx:for-index="imageIndex" wx:key="*this" class="review-evidence__image-item" role="button" aria-label="預覽截圖 {{imageIndex + 1}}" data-report-id="{{item.reportId}}" data-file-id="{{fileId}}" catchtap="onPreviewEvidence">
+          <image class="review-evidence__image" src="{{fileId}}" mode="aspectFit" data-file-id="{{fileId}}" binderror="onEvidenceImageError" />
           <text wx:if="{{evidenceImageErrors[fileId]}}" class="review-evidence__error">截圖 {{imageIndex + 1}} 載入失敗，點擊重試預覽</text>
           <text wx:else class="review-evidence__caption">截圖 {{imageIndex + 1}} · 點擊預覽</text>
         </view>

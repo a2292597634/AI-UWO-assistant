@@ -13,14 +13,7 @@
   background: var(--uwo-color-ink);
 }
 
-.coupon-redemption__eyebrow {
-  color: var(--uwo-color-accent-brass);
-  font-size: var(--uwo-font-size-supporting);
-  letter-spacing: 2rpx;
-}
-
 .coupon-redemption__title {
-  margin-top: var(--uwo-space-2);
   color: var(--uwo-color-surface);
   font-size: var(--uwo-font-size-page-title);
   font-weight: 700;
@@ -103,12 +96,21 @@
 
 .coupon-redemption__empty {
   display: flex;
-  flex-direction: column;
-  gap: var(--uwo-space-2);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uwo-space-3);
 }
 
-.coupon-redemption__empty-copy {
-  margin-bottom: var(--uwo-space-2);
+.coupon-redemption__empty-info {
+  display: flex;
+  flex: 1 1 240rpx;
+  flex-direction: column;
+  gap: var(--uwo-space-1);
+}
+
+.coupon-redemption__empty .coupon-redemption__button {
+  width: auto;
+  margin: 0;
 }
 
 .coupon-redemption__compact-button {
@@ -189,7 +191,7 @@
   max-width: 640rpx;
 }
 
-.coupon-redemption__submit {
+.coupon-redemption__actions .coupon-redemption__submit {
   width: 100%;
   max-width: 640rpx;
   min-height: 88rpx;
