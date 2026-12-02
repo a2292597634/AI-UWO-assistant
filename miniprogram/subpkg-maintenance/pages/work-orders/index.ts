@@ -59,6 +59,9 @@ Page({
     supplementText: '',
     supplementSourceUrl: '',
     supplementTempPaths: [] as string[],
+    supplementContentError: '',
+    supplementSourceError: '',
+    focusedSupplementField: '',
     submittingSupplement: false,
   },
 
@@ -115,11 +118,15 @@ Page({
   },
 
   onOpenSupplement(event: WechatMiniprogram.BaseEvent) {
+    if (this.data.submittingSupplement) return
     const reportId = String(event.currentTarget.dataset['id'] ?? '')
     const row = this.data.rows.find((item) => item.reportId === reportId)
     if (!row?.canSupplement) return
     this.setData({
       supplementReportId: reportId,
+      supplementContentError: '',
+      supplementSourceError: '',
+      focusedSupplementField: '',
       supplementText: '',
       supplementSourceUrl: '',
       supplementTempPaths: [],
@@ -127,20 +134,35 @@ Page({
   },
 
   onCloseSupplement() {
-    this.setData({ supplementReportId: '', supplementTempPaths: [] })
+    if (this.data.submittingSupplement) return
+    this.setData({ supplementReportId: '', supplementTempPaths: [], focusedSupplementField: '' })
   },
 
   noop() {},
 
   onSupplementInput(event: WechatMiniprogram.Input) {
-    this.setData({ supplementText: event.detail.value })
+    if (this.data.submittingSupplement) return
+    this.setData({ supplementText: event.detail.value, supplementContentError: '' })
   },
 
   onSupplementSourceInput(event: WechatMiniprogram.Input) {
-    this.setData({ supplementSourceUrl: event.detail.value })
+    if (this.data.submittingSupplement) return
+    this.setData({
+      supplementSourceUrl: event.detail.value,
+      supplementSourceError: '',
+      supplementContentError: '',
+    })
+  },
+
+  onSupplementFieldBlur(event: WechatMiniprogram.BaseEvent) {
+    if (this.data.focusedSupplementField === event.currentTarget.dataset['field']) {
+      this.setData({ focusedSupplementField: '' })
+    }
   },
 
   async onChooseSupplementScreenshots() {
+    if (this.data.submittingSupplement) return
+    const reportId = this.data.supplementReportId
     const remaining = 3 - this.data.supplementTempPaths.length
     if (remaining <= 0) return
     const result = await wx.chooseMedia({
@@ -148,7 +170,14 @@ Page({
       mediaType: ['image'],
       sourceType: ['album', 'camera'],
     })
+    if (
+      !result.tempFiles.length ||
+      this.data.submittingSupplement ||
+      this.data.supplementReportId !== reportId
+    )
+      return
     this.setData({
+      supplementContentError: '',
       supplementTempPaths: this.data.supplementTempPaths.concat(
         result.tempFiles.map(({ tempFilePath }) => tempFilePath),
       ),
@@ -156,6 +185,7 @@ Page({
   },
 
   onRemoveSupplementScreenshot(event: WechatMiniprogram.BaseEvent) {
+    if (this.data.submittingSupplement) return
     const index = Number(event.currentTarget.dataset['index'])
     this.setData({
       supplementTempPaths: this.data.supplementTempPaths.filter(
@@ -171,13 +201,24 @@ Page({
     const hasContent =
       text.length > 0 || sourceUrl.length > 0 || this.data.supplementTempPaths.length > 0
     if (!hasContent) {
-      wx.showToast({ title: '請填寫補充內容、來源網址或提供截圖', icon: 'none' })
+      this.setData({
+        supplementContentError: '請填寫補充內容、貼上來源網址或添加截圖。',
+        focusedSupplementField: 'text',
+      })
+      return
+    }
+    // 與服務端的選填來源網址規則一致。
+    if (sourceUrl && !/^https?:\/\/\S+$/i.test(sourceUrl)) {
+      this.setData({
+        supplementSourceError: '請貼上使用 HTTP 或 HTTPS 的完整網址。',
+        focusedSupplementField: 'sourceUrl',
+      })
       return
     }
     const current = this.data.rows.find(({ reportId }) => reportId === this.data.supplementReportId)
     if (!current?.canSupplement) return
 
-    this.setData({ submittingSupplement: true })
+    this.setData({ submittingSupplement: true, focusedSupplementField: '' })
     wx.showLoading({ title: '正在提交', mask: true })
     try {
       const service = getOfficerErrorReportService()

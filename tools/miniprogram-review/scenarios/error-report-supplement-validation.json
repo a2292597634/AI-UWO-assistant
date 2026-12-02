@@ -1,0 +1,77 @@
+{
+  "name": "回報補充的欄位與群組錯誤",
+  "entry": "/subpkg-maintenance/pages/work-orders/index",
+  "fixture": "error-report-mine",
+  "watchPaths": ["miniprogram/subpkg-maintenance/pages/work-orders/"],
+  "state": "error",
+  "devices": ["iphone-standard"],
+  "steps": [
+    {
+      "action": "waitFor",
+      "selector": ".supplement-button"
+    },
+    {
+      "action": "tap",
+      "selector": ".supplement-button"
+    },
+    {
+      "action": "waitFor",
+      "selector": "#supplement-source"
+    },
+    {
+      "action": "tap",
+      "selector": ".supplement-actions .ui-button--primary"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": "#supplement-content-error",
+        "exists": true
+      }
+    },
+    {
+      "action": "screenshot",
+      "name": "report-supplement-inline-error"
+    },
+    {
+      "action": "input",
+      "selector": "#supplement-source",
+      "value": "invalid-url"
+    },
+    {
+      "action": "tap",
+      "selector": ".supplement-actions .ui-button--primary"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": "#supplement-source-error",
+        "exists": true
+      }
+    },
+    {
+      "action": "assertExists",
+      "selector": "#supplement-content-error",
+      "exists": false
+    },
+    {
+      "action": "screenshot",
+      "name": "report-supplement-url-error"
+    },
+    {
+      "action": "input",
+      "selector": "#supplement-source",
+      "value": "https://example.invalid/evidence"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": "#supplement-source-error",
+        "exists": false
+      }
+    }
+  ]
+}

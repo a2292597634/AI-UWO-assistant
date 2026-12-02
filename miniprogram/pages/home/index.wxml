@@ -5,6 +5,7 @@
       class="harbor-hero__image"
       src="/assets/ui/home-harbor.jpg"
       mode="aspectFill"
+      aria-hidden="true"
       binderror="onBannerError"
     />
     <view class="harbor-hero__scrim"></view>
@@ -22,7 +23,7 @@
         id="home-{{item.id}}"
         class="module-grid__item"
         hover-class="module-grid__item--pressed"
-        role="button"
+        aria-role="link"
         aria-label="{{item.isNew ? item.name + '，新功能' : item.name}}"
         bindtap="onModuleTap"
         data-route="{{item.route}}"
@@ -33,13 +34,14 @@
             class="module-grid__icon {{item.id === 'battle-fleet' || item.id === 'adventure-fleet' ? 'module-grid__icon--large' : ''}}"
             src="{{item.iconPath}}"
             mode="aspectFit"
+            aria-hidden="true"
             binderror="onModuleIconError"
             data-index="{{index}}"
           />
           <view
             wx:else
             class="module-grid__icon-fallback"
-            aria-label="功能圖標載入失敗"
+            aria-hidden="true"
           ></view>
           <text wx:if="{{item.isNew}}" class="module-grid__new" aria-hidden="true">NEW</text>
         </view>
@@ -55,7 +57,7 @@
             id="home-{{item.id}}"
             class="module-grid__item module-grid__item--secondary"
             hover-class="module-grid__item--pressed"
-            role="button"
+            aria-role="link"
             aria-label="{{item.name}}，{{item.hint}}"
             bindtap="onModuleTap"
             data-route="{{item.route}}"

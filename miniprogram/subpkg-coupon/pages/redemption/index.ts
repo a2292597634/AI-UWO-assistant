@@ -1,5 +1,6 @@
 import {
   COUPON_BATCH_SIZE,
+  MAX_COUPON_CODE_LENGTH,
   couponPlayerKey,
   getServerName,
   validateCouponRedemptionInput,
@@ -44,6 +45,9 @@ Page({
   activeProfileId: null as string | null,
   data: {
     couponNo: DEFAULT_COUPON_CODE,
+    couponError: '',
+    playerError: '',
+    focusCoupon: false,
     players: [] as PlayerOption[],
     selectedCount: 0,
     submitDisabled: true,
@@ -100,13 +104,19 @@ Page({
           (profile.id === store.activeProfileId &&
             previous.some((old) => old.id === profile.id && old.checked)),
     }))
-    this.setData({ isSubmitting: false })
+    this.setData({ isSubmitting: false, couponError: '', focusCoupon: false })
     this.updateSelection(players)
   },
 
   updateSelection(players: PlayerOption[]) {
     const selectedCount = players.filter(({ checked }) => checked).length
-    this.setData({ players, selectedCount, submitDisabled: selectedCount === 0, ...emptyResults() })
+    this.setData({
+      players,
+      selectedCount,
+      playerError: '',
+      submitDisabled: selectedCount === 0,
+      ...emptyResults(),
+    })
   },
 
   onSelectionChange(event: WechatMiniprogram.CustomEvent<{ value: string[] }>) {
@@ -128,7 +138,11 @@ Page({
 
   onCouponInput(event: WechatMiniprogram.Input) {
     if (this.data.isSubmitting) return
-    this.setData({ couponNo: event.detail.value })
+    this.setData({ couponNo: event.detail.value, couponError: '' })
+  },
+
+  onCouponBlur() {
+    this.setData({ focusCoupon: false })
   },
 
   onOpenSettings() {
@@ -143,8 +157,18 @@ Page({
 
     const couponNo = this.data.couponNo
     const validation = validateCouponRedemptionInput({ ...profiles[0], couponNo })
+    if (validation.code === 'coupon-required' || validation.code === 'coupon-too-long') {
+      this.setData({
+        couponError:
+          validation.code === 'coupon-required'
+            ? '請輸入或貼上兌換碼。'
+            : `請將兌換碼縮短至 ${MAX_COUPON_CODE_LENGTH} 個字元以內。`,
+        focusCoupon: true,
+      })
+      return
+    }
     if (validation.code !== 'valid') {
-      wx.showToast({ title: validation.message, icon: 'none' })
+      this.setData({ playerError: '請到玩家設定確認伺服器與遊戲內暱稱。' })
       return
     }
 
@@ -160,6 +184,9 @@ Page({
       results: [...results],
       processingEnd: COUPON_BATCH_SIZE,
       isSubmitting: true,
+      couponError: '',
+      playerError: '',
+      focusCoupon: false,
       submitDisabled: true,
     })
 

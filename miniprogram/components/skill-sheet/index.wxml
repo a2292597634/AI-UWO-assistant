@@ -1,5 +1,5 @@
 <view wx:if="{{skill}}" class="skill-sheet-mask" bindtap="onDismiss">
-  <scroll-view class="skill-sheet" scroll-y catchtap="stopPropagation">
+  <scroll-view class="skill-sheet" scroll-y catchtap="stopPropagation" aria-role="dialog" aria-label="{{skill.name}}技能詳情">
     <view class="skill-sheet__handle"></view>
     <view class="skill-sheet__header">
       <image class="skill-sheet__icon" src="{{skill.iconPath}}" mode="aspectFit" />
@@ -11,14 +11,14 @@
           <text class="skill-sheet__category">{{skill.category}}</text>
         </view>
       </view>
-      <view
+      <button
         class="skill-sheet__close"
         bindtap="onDismiss"
-        role="button"
+        hover-class="skill-sheet__action--pressed"
         aria-label="關閉技能詳情"
       >
         <text>關閉</text>
-      </view>
+      </button>
     </view>
 
     <text class="skill-sheet__description">{{skill.description}}</text>
@@ -34,8 +34,8 @@
       </view>
     </view>
 
-    <view class="skill-sheet__lookup" bindtap="onReverseLookup">
+    <button class="skill-sheet__lookup" bindtap="onReverseLookup" hover-class="skill-sheet__action--pressed">
       <text>查看擁有此技能的航海士</text>
-    </view>
+    </button>
   </scroll-view>
 </view>

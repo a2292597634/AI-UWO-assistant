@@ -145,6 +145,7 @@ interface SubmissionPage {
   }
   setData(update: Record<string, unknown>): void
   onSubmit(): Promise<void>
+  onSourceUrlInput(event: { detail: { value: string } }): void
   onErrorTypeTap(event: { currentTarget: { dataset: { id: string } } }): void
   onDescriptionInput(event: { detail: { value: string } }): void
   onCorrectionInput(event: { detail: { value: string } }): void
@@ -191,6 +192,13 @@ it('上傳期間真實編輯事件不改變已校驗的提交正文與圖片快�
         else Object.assign(page.data, { [key]: value })
       }
     }
+    await page.onSubmit()
+    expect(page.data).toMatchObject({
+      errorAnchor: 'field-officerId',
+      focusedField: 'officerId',
+      fieldErrors: { officerId: '請選擇航海士' },
+    })
+    expect(uploaded).toEqual([])
     page.data.draft = {
       officerId: 'officer_A',
       errorTypes: ['skill'],
@@ -200,6 +208,17 @@ it('上傳期間真實編輯事件不改變已校驗的提交正文與圖片快�
       screenshotFileIds: [],
       supplement: '',
     }
+    page.onSourceUrlInput({ detail: { value: 'invalid-url' } })
+    await page.onSubmit()
+    expect(page.data).toMatchObject({
+      errorAnchor: 'field-sourceUrl',
+      evidenceExpanded: true,
+      focusedField: 'sourceUrl',
+      fieldErrors: { sourceUrl: '請貼上使用 HTTP 或 HTTPS 的完整網址。' },
+    })
+    expect(uploaded).toEqual([])
+    page.onSourceUrlInput({ detail: { value: '' } })
+    expect(page.data).toHaveProperty('fieldErrors', {})
     page.data.screenshotTempPaths = ['/tmp/a.png']
     const submitting = page.onSubmit()
     page.onDescriptionInput({ detail: { value: '等待時的新正文' } })

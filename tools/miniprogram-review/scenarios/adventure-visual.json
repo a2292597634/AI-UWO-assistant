@@ -10,6 +10,7 @@
     "miniprogram/components/entity-search-picker/",
     "miniprogram/components/skill-picker-sheet/",
     "miniprogram/components/config-conflict-modal/",
+    "miniprogram/components/config-name-modal/",
     "miniprogram/presenters/skill-sheet.ts",
     "miniprogram/presenters/adventure-fleet-presenter.ts",
     "miniprogram/domain/adventure-fleet.ts",

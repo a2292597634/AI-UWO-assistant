@@ -1,6 +1,6 @@
 <block wx:if="{{visible}}">
-  <view class="config-conflict-modal__mask" bindtap="onCancel"></view>
-  <view class="config-conflict-modal__dialog" catchtap="onNoop" role="dialog" aria-label="配置衝突">
+  <view class="config-conflict-modal__mask" bindtap="onCancel" aria-hidden="true"></view>
+  <view class="config-conflict-modal__dialog" catchtap="onNoop" aria-role="dialog" aria-label="配置衝突">
     <view class="config-conflict-modal__header">
       <text class="config-conflict-modal__title">配置衝突</text>
     </view>

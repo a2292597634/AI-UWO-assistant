@@ -33,7 +33,9 @@
   justify-content: center;
   min-width: 88rpx;
   min-height: 88rpx;
-  margin-left: var(--uwo-space-2);
+  margin: 0 0 0 var(--uwo-space-2);
+  padding: 0;
+  background: transparent;
   color: var(--uwo-color-accent-text);
   font-size: var(--uwo-font-size-minimum-action);
   text-align: center;
@@ -86,6 +88,7 @@
   justify-content: center;
   gap: var(--uwo-space-1);
   min-height: max(88rpx, 44px);
+  margin: 0;
   padding: var(--uwo-space-1) var(--uwo-space-2);
   border: 1rpx solid var(--uwo-color-border-subtle);
   border-radius: var(--uwo-radius-control);
@@ -102,6 +105,11 @@
   height: 36rpx;
 }
 
+.trade-page button.trade-filter,
+.trade-page button.trade-search__clear {
+  width: auto !important;
+}
+
 .trade-filter__label {
   line-height: 1.2;
   white-space: nowrap;
@@ -113,8 +121,25 @@
   color: var(--uwo-color-surface);
 }
 
+.trade-control--pressed {
+  opacity: 0.88;
+  transform: translateY(2rpx);
+}
+
+.trade-filter:focus,
+.trade-search__clear:focus {
+  outline: 4rpx solid var(--uwo-color-accent-brass);
+  outline-offset: -4rpx;
+}
+
 .trade-results {
-  padding: 0 var(--uwo-space-6) var(--uwo-space-8);
+  padding: 0 var(--uwo-space-6) calc(var(--uwo-space-8) + env(safe-area-inset-bottom));
+}
+
+.trade-results__more,
+.trade-empty__retry {
+  display: flex;
+  margin: var(--uwo-space-4) auto 0;
 }
 
 .trade-result {
@@ -176,6 +201,7 @@
   font-size: var(--uwo-font-size-emphasis);
   font-weight: 700;
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .trade-result__rank {

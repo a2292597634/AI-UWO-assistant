@@ -1,4 +1,4 @@
-<scroll-view class="report-page" scroll-y enhanced show-scrollbar="{{false}}">
+<scroll-view class="report-page" scroll-y enhanced show-scrollbar="{{false}}" scroll-into-view="{{errorAnchor}}">
   <view wx:if="{{submittedReportId}}" class="report-complete">
     <view class="report-complete__mark ui-status ui-status--achieved">
       <text class="ui-status__label">回報已提交</text>
@@ -29,10 +29,17 @@
       <view id="field-officerId" class="officer-section">
         <view wx:if="{{selectingOfficer}}" class="officer-picker">
           <view class="officer-picker__heading">
-            <text class="officer-picker__title">選擇航海士</text>
+            <label class="officer-picker__title" for="report-officer-query">選擇航海士</label>
             <text class="officer-picker__meta">必填</text>
           </view>
           <input
+            id="report-officer-query"
+            name="officerQuery"
+            aria-label="搜尋航海士"
+            aria-describedby="{{fieldErrors.officerId ? 'report-officer-error' : ''}}"
+            data-field="officerId"
+            focus="{{focusedField === 'officerId'}}"
+            bindblur="onFieldBlur"
             class="officer-picker__search"
             value="{{officerQuery}}"
             type="text"
@@ -83,7 +90,7 @@
               </view>
             </view>
           </scroll-view>
-          <text wx:elif="{{officerQuery && !identityLoading}}" class="officer-picker__status" role="status">找不到符合的航海士，請試試姓名、ID 或別名。</text>
+          <text wx:elif="{{officerQuery && !identityLoading}}" class="officer-picker__status" aria-role="status">找不到符合的航海士，請試試姓名、ID 或別名。</text>
           <text wx:if="{{identityLoading}}" class="officer-picker__status">正在讀取航海士資料…</text>
         </view>
 
@@ -125,7 +132,7 @@
           </view>
           <button class="officer-identity__change" bindtap="onChangeOfficer" aria-label="更換航海士">更換</button>
         </view>
-        <text wx:if="{{fieldErrors.officerId}}" class="field-error">錯誤：{{fieldErrors.officerId}}</text>
+        <text wx:if="{{fieldErrors.officerId}}" class="field-error" id="report-officer-error" aria-role="alert" aria-live="polite">錯誤：{{fieldErrors.officerId}}</text>
       </view>
 
       <view class="report-form">
@@ -144,37 +151,53 @@
               aria-pressed="{{item.selected}}"
             >{{item.name}}</button>
           </view>
-          <text wx:if="{{fieldErrors.errorTypes}}" class="field-error">錯誤：{{fieldErrors.errorTypes}}</text>
+          <text wx:if="{{fieldErrors.errorTypes}}" class="field-error" aria-role="alert" aria-live="polite">錯誤：{{fieldErrors.errorTypes}}</text>
         </view>
 
         <view id="field-description" class="report-form__field">
           <view class="field-heading">
-            <text class="field-heading__title">錯誤說明</text>
+            <label class="field-heading__title" for="report-description">錯誤說明</label>
             <text class="field-heading__meta">{{descriptionCount}} / 500</text>
           </view>
           <textarea
             class="form-textarea"
+            id="report-description"
+            name="description"
+            aria-label="錯誤說明"
+            aria-invalid="{{!!fieldErrors.description}}"
+            aria-describedby="{{fieldErrors.description ? 'report-description-error' : ''}}"
+            data-field="description"
+            focus="{{focusedField === 'description'}}"
+            bindblur="onFieldBlur"
             value="{{draft.description}}"
             maxlength="500"
             placeholder="請說明哪項資料有誤，以及目前顯示的內容"
             bindinput="onDescriptionInput"
           ></textarea>
-          <text wx:if="{{fieldErrors.description}}" class="field-error">錯誤：{{fieldErrors.description}}</text>
+          <text wx:if="{{fieldErrors.description}}" class="field-error" id="report-description-error" aria-role="alert" aria-live="polite">錯誤：{{fieldErrors.description}}</text>
         </view>
 
         <view id="field-suggestedCorrection" class="report-form__field">
           <view class="field-heading">
-            <text class="field-heading__title">建議的正確內容</text>
+            <label class="field-heading__title" for="report-correction">建議的正確內容</label>
             <text class="field-heading__meta">{{correctionCount}} / 500</text>
           </view>
           <textarea
             class="form-textarea"
+            id="report-correction"
+            name="suggestedCorrection"
+            aria-label="建議的正確內容"
+            aria-invalid="{{!!fieldErrors.suggestedCorrection}}"
+            aria-describedby="{{fieldErrors.suggestedCorrection ? 'report-correction-error' : ''}}"
+            data-field="suggestedCorrection"
+            focus="{{focusedField === 'suggestedCorrection'}}"
+            bindblur="onFieldBlur"
             value="{{draft.suggestedCorrection}}"
             maxlength="500"
             placeholder="請填寫你認為正確的資料內容"
             bindinput="onCorrectionInput"
           ></textarea>
-          <text wx:if="{{fieldErrors.suggestedCorrection}}" class="field-error">錯誤：{{fieldErrors.suggestedCorrection}}</text>
+          <text wx:if="{{fieldErrors.suggestedCorrection}}" class="field-error" id="report-correction-error" aria-role="alert" aria-live="polite">錯誤：{{fieldErrors.suggestedCorrection}}</text>
         </view>
 
         <view id="field-sourceUrl" class="report-form__field">
@@ -211,20 +234,28 @@
           <view wx:if="{{evidenceExpanded}}" class="evidence-fields">
             <view class="evidence-fields__group">
               <view class="field-heading">
-                <text class="field-heading__title">來源網址</text>
+                <label class="field-heading__title" for="report-source-url">來源網址</label>
                 <text class="field-heading__meta">選填</text>
               </view>
               <input
                 class="form-control"
+                id="report-source-url"
+                name="sourceUrl"
+                aria-label="來源網址（選填）"
+                aria-invalid="{{!!fieldErrors.sourceUrl}}"
+                aria-describedby="{{fieldErrors.sourceUrl ? 'report-source-url-error' : ''}}"
+                data-field="sourceUrl"
+                focus="{{focusedField === 'sourceUrl'}}"
+                bindblur="onFieldBlur"
                 value="{{draft.sourceUrl}}"
                 type="text"
                 placeholder="貼上來源網頁地址"
                 bindinput="onSourceUrlInput"
               />
-              <text wx:if="{{fieldErrors.sourceUrl}}" class="field-error">錯誤：{{fieldErrors.sourceUrl}}</text>
+              <text wx:if="{{fieldErrors.sourceUrl}}" class="field-error" id="report-source-url-error" aria-role="alert" aria-live="polite">錯誤：{{fieldErrors.sourceUrl}}</text>
             </view>
 
-            <view class="evidence-fields__group">
+            <view id="field-screenshotFileIds" class="evidence-fields__group">
               <view class="field-heading">
                 <text class="field-heading__title">證據截圖</text>
                 <text class="field-heading__meta">選填 · 最多 3 張</text>
@@ -245,6 +276,7 @@
                   bindtap="onChooseScreenshots"
                 >添加截圖</button>
               </view>
+              <text wx:if="{{fieldErrors.screenshotFileIds}}" class="field-error" aria-role="alert" aria-live="polite">錯誤：{{fieldErrors.screenshotFileIds}}</text>
             </view>
           </view>
         </view>

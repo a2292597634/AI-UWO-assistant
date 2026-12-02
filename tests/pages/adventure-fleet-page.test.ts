@@ -380,6 +380,53 @@ describe('adventure fleet page safety guard', () => {
     expect(page.data.configStatus).toBe('new')
   })
 
+  it.each(['', '   ', '-1', '11', '1.5', '0x', '1e1', '文字'])(
+    '拒絕無效的目標等級 %j 並保留原值',
+    (value) => {
+      const page = createPageInstance()
+      page.onLoad()
+      const { id } = page.data.targets[0]!
+      page.onTargetLevelBlur({
+        currentTarget: { dataset: { id } },
+        detail: { value: '4' },
+      } as never)
+      const previousTargets = structuredClone(page.data.targets)
+      const previousConfigStatus = page.data.configStatus
+      wxStub.showToast.mockClear()
+
+      page.onTargetLevelBlur({ currentTarget: { dataset: { id } }, detail: { value } } as never)
+
+      expect(page.data.targets).toEqual(previousTargets)
+      expect(page.data.optimizationTargets).toContainEqual(
+        expect.objectContaining({ id, targetLevel: 4 }),
+      )
+      expect(page.data.configStatus).toBe(previousConfigStatus)
+      expect(wxStub.showToast).toHaveBeenCalledWith(
+        expect.objectContaining({ title: '目標等級必須是 Lv.0 至 Lv.10' }),
+      )
+    },
+  )
+
+  it.each(['1', '10', '0'])('接受目標等級 %s 並歸入對應區域', (value) => {
+    const page = createPageInstance()
+    page.onLoad()
+    const { id } = page.data.targets[0]!
+    page.onTargetLevelBlur({ currentTarget: { dataset: { id } }, detail: { value: '4' } } as never)
+    wxStub.showToast.mockClear()
+
+    page.onTargetLevelBlur({ currentTarget: { dataset: { id } }, detail: { value } } as never)
+
+    const target = expect.objectContaining({ id, targetLevel: Number(value) })
+    if (value === '0') {
+      expect(page.data.trackingTargets).toContainEqual(target)
+      expect(page.data.optimizationTargets).not.toContainEqual(expect.objectContaining({ id }))
+    } else {
+      expect(page.data.optimizationTargets).toContainEqual(target)
+      expect(page.data.trackingTargets).not.toContainEqual(expect.objectContaining({ id }))
+    }
+    expect(wxStub.showToast).not.toHaveBeenCalled()
+  })
+
   it('冒險頁恢復預設隊伍後不會被誤判為未保存', () => {
     const page = createPageInstance()
     page.onLoad()

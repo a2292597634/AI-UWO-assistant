@@ -45,6 +45,7 @@ interface TestPage {
   checkAdminPermission(): Promise<void>
   onOpenSupplement(event: WechatMiniprogram.BaseEvent): void
   onSupplementInput(event: WechatMiniprogram.Input): void
+  onSupplementSourceInput(event: WechatMiniprogram.Input): void
   onSubmitSupplement(): Promise<void>
   onAdminReview(): void
 }
@@ -137,9 +138,30 @@ describe('我的錯誤回報', () => {
     expect(appendSupplement).not.toHaveBeenCalled()
     expect(uploadScreenshots).not.toHaveBeenCalled()
     expect(page.data.supplementReportId).toBe('report_needsInfo')
-    expect(wx.showToast).toHaveBeenCalledWith(
-      expect.objectContaining({ title: '請填寫補充內容、來源網址或提供截圖' }),
-    )
+    expect(page.data).toMatchObject({
+      supplementContentError: '請填寫補充內容、貼上來源網址或添加截圖。',
+    })
+    page.onSupplementInput({ detail: { value: '證據文字' } } as never)
+    expect(page.data).toMatchObject({ supplementContentError: '' })
+  })
+
+  it('網址不合法時在欄位提示，修正後才可上傳，送出期間不可重複提交', async () => {
+    listMine.mockResolvedValue([report('needsInfo')])
+    const page = await loadPage()
+    await page.loadReports()
+    page.onOpenSupplement({ currentTarget: { dataset: { id: 'report_needsInfo' } } } as never)
+    page.onSupplementSourceInput({ detail: { value: 'invalid-url' } } as never)
+    await page.onSubmitSupplement()
+    expect(uploadScreenshots).not.toHaveBeenCalled()
+    expect(page.data).toMatchObject({
+      supplementSourceError: '請貼上使用 HTTP 或 HTTPS 的完整網址。',
+    })
+    page.onSupplementSourceInput({ detail: { value: 'https://example.invalid/source' } } as never)
+    expect(page.data).toMatchObject({ supplementSourceError: '' })
+    uploadScreenshots.mockResolvedValue([])
+    appendSupplement.mockResolvedValue(report('pending', { reportId: 'report_needsInfo' }))
+    await Promise.all([page.onSubmitSupplement(), page.onSubmitSupplement()])
+    expect(appendSupplement).toHaveBeenCalledOnce()
   })
 
   it('服務端拒絕無效補充時保留草稿與 needsInfo 狀態', async () => {
@@ -149,10 +171,10 @@ describe('我的錯誤回報', () => {
     const page = await loadPage()
     await page.loadReports()
     page.onOpenSupplement({ currentTarget: { dataset: { id: 'report_needsInfo' } } } as never)
-    page.setData({ supplementText: '文字', supplementSourceUrl: 'not-a-url' })
+    page.setData({ supplementText: '文字', supplementSourceUrl: 'https://example.invalid/source' })
     await page.onSubmitSupplement()
     expect(page.data.rows[0]?.status).toBe('needsInfo')
-    expect(page.data.supplementSourceUrl).toBe('not-a-url')
+    expect(page.data.supplementSourceUrl).toBe('https://example.invalid/source')
     expect(page.data.supplementReportId).toBe('report_needsInfo')
     expect(page.data.submittingSupplement).toBe(false)
     expect(wx.showToast).toHaveBeenCalledWith({ title: '補充資料格式無效', icon: 'none' })

@@ -118,8 +118,8 @@
             <text wx:if="{{item.skillDescription}}" class="target-row__desc">{{item.skillDescription}}</text>
           </view>
           <view class="target-row__right">
-            <input class="level-input" type="number" maxlength="2" value="{{item.targetLevel}}" bindblur="onTargetLevelBlur" catchtap="onNoop" data-id="{{item.id}}" />
-            <button class="ui-button ui-button--secondary target-row__remove" catchtap="onRemoveTarget" data-id="{{item.id}}">刪除目標</button>
+            <input class="level-input" type="number" maxlength="2" value="{{item.targetLevel}}" bindblur="onTargetLevelBlur" catchtap="onNoop" data-id="{{item.id}}" aria-label="{{item.skillName}}的優化目標等級，輸入 0 改為僅追蹤" />
+            <button class="ui-button ui-button--secondary target-row__remove" catchtap="onRemoveTarget" data-id="{{item.id}}" aria-label="刪除{{item.skillName}}目標">刪除目標</button>
           </view>
         </view>
         <empty-state
@@ -159,8 +159,8 @@
               <text class="tracking-row__current-level">目前 Lv.{{item.currentLevel}}</text>
             </view>
             <view class="tracking-row__right">
-              <input class="level-input" type="number" maxlength="2" value="{{item.targetLevel}}" bindblur="onTargetLevelBlur" catchtap="onNoop" data-id="{{item.id}}" />
-              <button class="ui-button ui-button--secondary target-row__remove" catchtap="onRemoveTarget" data-id="{{item.id}}">刪除目標</button>
+              <input class="level-input" type="number" maxlength="2" value="{{item.targetLevel}}" bindblur="onTargetLevelBlur" catchtap="onNoop" data-id="{{item.id}}" aria-label="{{item.skillName}}的追蹤目標等級，輸入 1 至 10 可參與配隊計算" />
+              <button class="ui-button ui-button--secondary target-row__remove" catchtap="onRemoveTarget" data-id="{{item.id}}" aria-label="刪除{{item.skillName}}目標">刪除目標</button>
             </view>
           </view>
         </scroll-view>

@@ -46,7 +46,13 @@
   color: var(--uwo-color-text-secondary);
 }
 
-.mode-tabs__item:active {
+.mode-tabs__item:not([disabled]):active,
+.mode-tabs__item--pressed:not([disabled]) {
   transform: translateY(2rpx);
   opacity: 0.88;
+}
+
+.mode-tabs__item:focus {
+  outline: 4rpx solid var(--uwo-color-accent-brass);
+  outline-offset: 4rpx;
 }

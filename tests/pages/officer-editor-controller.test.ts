@@ -4,7 +4,6 @@ const getMaintenanceOfficer = vi.hoisted(() => vi.fn())
 const getMaintenanceDictionaries = vi.hoisted(() => vi.fn())
 const uploadScreenshots = vi.hoisted(() => vi.fn())
 const createReport = vi.hoisted(() => vi.fn())
-const pageScrollTo = vi.hoisted(() => vi.fn())
 const redirectTo = vi.hoisted(() => vi.fn())
 
 const catalogEntry = {
@@ -89,6 +88,8 @@ interface TestPage {
     selectingOfficer: boolean
     failedOfficerLayers: Record<string, true>
     fieldErrors: Record<string, string>
+    errorAnchor: string
+    focusedField: string
     descriptionCount: number
     correctionCount: number
     evidenceExpanded: boolean
@@ -108,7 +109,7 @@ interface TestPage {
     submittedReportId: string
     returnToOfficerId: string
   }
-  setData(update: Record<string, unknown>): void
+  setData(update: Record<string, unknown>, callback?: () => void): void
   onLoad(query?: Record<string, string | undefined>): Promise<void>
   onOfficerSearchInput(event: WechatMiniprogram.Input): void
   onOfficerCandidateTap(event: WechatMiniprogram.BaseEvent): Promise<void>
@@ -135,7 +136,6 @@ const setByPath = (target: Record<string, unknown>, path: string, value: unknown
 const loadPage = async (): Promise<TestPage> => {
   let page: TestPage | undefined
   vi.stubGlobal('wx', {
-    pageScrollTo,
     redirectTo,
     navigateTo: vi.fn(),
     chooseMedia: vi.fn(),
@@ -145,8 +145,9 @@ const loadPage = async (): Promise<TestPage> => {
     page = {
       ...definition,
       data: structuredClone(definition.data),
-      setData(update) {
+      setData(update, callback) {
         Object.entries(update).forEach(([path, value]) => setByPath(this.data, path, value))
+        callback?.()
       },
     }
   })
@@ -297,7 +298,41 @@ describe('航海士資料錯誤回報 Controller', () => {
       errorTypes: '請至少選擇一種錯誤類型',
       description: '請填寫錯誤說明',
     })
-    expect(pageScrollTo).toHaveBeenCalledWith({ selector: '#field-errorTypes', duration: 240 })
+    expect(page.data.errorAnchor).toBe('field-errorTypes')
+    expect(page.data.focusedField).toBe('errorTypes')
+    expect(createReport).not.toHaveBeenCalled()
+  })
+
+  it('再次提交相同錯誤時重新定位錯誤類型', async () => {
+    const page = await loadPage()
+    await page.onLoad({ officerId: 'officer_1' })
+    await page.onSubmit()
+    const update = vi.spyOn(page, 'setData')
+
+    await page.onSubmit()
+
+    expect(update).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ errorAnchor: '' }),
+      expect.any(Function),
+    )
+    expect(update).toHaveBeenNthCalledWith(2, { errorAnchor: 'field-errorTypes' })
+  })
+
+  it('待上傳截圖超過三張時在證據區顯示錯誤', async () => {
+    const page = await loadPage()
+    await page.onLoad({ officerId: 'officer_1' })
+    page.onErrorTypeTap(tap('text'))
+    page.onDescriptionInput(input('請核對技能敘述'))
+    page.onCorrectionInput(input('請改正技能名稱'))
+    page.data.screenshotTempPaths = ['a.png', 'b.png', 'c.png', 'd.png']
+
+    await page.onSubmit()
+
+    expect(page.data.errorAnchor).toBe('field-screenshotFileIds')
+    expect(page.data.evidenceExpanded).toBe(true)
+    expect(page.data.fieldErrors.screenshotFileIds).toBe('請移除多餘的截圖，最多保留 3 張。')
+    expect(uploadScreenshots).not.toHaveBeenCalled()
     expect(createReport).not.toHaveBeenCalled()
   })
 

@@ -29,13 +29,19 @@
     </view>
     <view class="coupon-settings__field">
       <text class="coupon-settings__label">伺服器</text>
-      <picker mode="selector" class="coupon-settings__control" range="{{gameServers}}" range-key="name" value="{{gameServerIndex}}" bindchange="onServerChange" aria-label="選擇伺服器">
-        <view class="coupon-settings__picker {{form.gameServerId ? '' : 'coupon-settings__picker--empty'}}">{{gameServerName || '選擇伺服器'}}</view>
-      </picker>
+      <view class="coupon-settings__control">
+        <picker mode="selector" range="{{gameServers}}" range-key="name" value="{{gameServerIndex}}" bindchange="onServerChange" aria-label="伺服器" aria-invalid="{{!!serverError}}" aria-describedby="{{serverError ? 'coupon-server-error' : ''}}">
+          <view class="coupon-settings__picker {{form.gameServerId ? '' : 'coupon-settings__picker--empty'}}">{{gameServerName || '選擇伺服器'}}</view>
+        </picker>
+        <text wx:if="{{serverError}}" id="coupon-server-error" class="form-error" aria-role="alert" aria-live="polite">{{serverError}}</text>
+      </view>
     </view>
     <view class="coupon-settings__field">
-      <text class="coupon-settings__label">遊戲內暱稱</text>
-      <input class="coupon-settings__input coupon-settings__control" value="{{form.userNo}}" placeholder="請輸入遊戲內暱稱" aria-label="遊戲內暱稱" bindinput="onUserNoInput" maxlength="100" />
+      <label class="coupon-settings__label" for="coupon-user-no">遊戲內暱稱</label>
+      <view class="coupon-settings__control">
+        <input id="coupon-user-no" name="userNo" focus="{{focusUserNo}}" bindblur="onUserNoBlur" aria-invalid="{{!!userNoError}}" aria-describedby="{{userNoError ? 'coupon-user-no-error' : ''}}" class="coupon-settings__input" value="{{form.userNo}}" placeholder="請輸入遊戲內暱稱" aria-label="遊戲內暱稱" bindinput="onUserNoInput" maxlength="100" />
+        <text wx:if="{{userNoError}}" id="coupon-user-no-error" class="form-error" aria-role="alert" aria-live="polite">{{userNoError}}</text>
+      </view>
     </view>
     <view class="coupon-settings__form-actions">
       <button class="ui-button ui-button--primary coupon-settings__button" bindtap="onSaveProfile">{{editingId ? '保存修改' : '保存設定'}}</button>
@@ -43,7 +49,7 @@
     </view>
   </view>
 
-  <view wx:if="{{deleteTargetId}}" class="coupon-settings__confirm" role="dialog">
+  <view wx:if="{{deleteTargetId}}" class="coupon-settings__confirm" aria-role="dialog">
     <text class="coupon-settings__confirm-title">刪除玩家設定？</text>
     <text class="coupon-settings__confirm-copy">確定要刪除「{{deleteTargetName}}」嗎？刪除後無法復原。</text>
     <view class="coupon-settings__confirm-actions">

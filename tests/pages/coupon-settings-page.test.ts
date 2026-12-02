@@ -15,6 +15,7 @@ interface SettingsPageConfig {
   data: SettingsPageData
   onLoad(): void
   onServerChange(event: WechatMiniprogram.PickerChange): void
+  onUserNoInput(event: WechatMiniprogram.Input): void
   onSaveProfile(): void
   onRequestDeleteProfile(event: WechatMiniprogram.BaseEvent): void
   onConfirmDeleteProfile(): void
@@ -75,6 +76,15 @@ describe('兌換設定頁', () => {
 
     expect(page.data.isEmpty).toBe(true)
     expect(page.data.profiles).toEqual([])
+  })
+
+  it('沒有暱稱時阻止保存，輸入後清除欄位錯誤', () => {
+    const page = createPageInstance()
+    page.onSaveProfile()
+    expect(wxStub.setStorageSync).not.toHaveBeenCalled()
+    expect(page.data).toMatchObject({ userNoError: '請輸入遊戲內暱稱。' })
+    page.onUserNoInput({ detail: { value: '航海家小明' } } as never)
+    expect(page.data).toMatchObject({ userNoError: '' })
   })
 
   it('保存設定後寫入本機 storage', () => {

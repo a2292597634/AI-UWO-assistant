@@ -31,8 +31,14 @@
   </view>
   <view wx:if="{{selectedReportId}}" class="review-actions">
     <text class="review-actions__title">處理此回報</text>
-    <textarea class="review-textarea" value="{{reviewReply}}" maxlength="500" placeholder="管理員回覆；要求補充或不採納時必填" bindinput="onReviewReplyInput"></textarea>
-    <input wx:if="{{activeStatus === 'accepted'}}" class="review-input" value="{{datasetVersion}}" placeholder="修正資料版本（標記已修正時必填）" bindinput="onDatasetVersionInput" />
+    <label class="review-field-label" for="review-reply">管理員回覆</label>
+    <textarea id="review-reply" name="reviewReply" class="review-textarea" value="{{reviewReply}}" maxlength="500" placeholder="要求補充或不採納時必填" aria-label="管理員回覆" aria-invalid="{{!!reviewReplyError}}" aria-describedby="{{reviewReplyError ? 'review-reply-error' : ''}}" data-field="reviewReply" focus="{{focusedField === 'reviewReply'}}" bindblur="onFieldBlur" disabled="{{actionLoading}}" bindinput="onReviewReplyInput"></textarea>
+    <text wx:if="{{reviewReplyError}}" id="review-reply-error" class="form-error" aria-role="alert" aria-live="polite">{{reviewReplyError}}</text>
+    <block wx:if="{{activeStatus === 'accepted'}}">
+      <label class="review-field-label" for="review-dataset-version">修正資料版本</label>
+      <input id="review-dataset-version" name="datasetVersion" class="review-input" value="{{datasetVersion}}" placeholder="標記已修正時必填" aria-label="修正資料版本" aria-invalid="{{!!datasetVersionError}}" aria-describedby="{{datasetVersionError ? 'review-dataset-version-error' : ''}}" data-field="datasetVersion" focus="{{focusedField === 'datasetVersion'}}" bindblur="onFieldBlur" disabled="{{actionLoading}}" bindinput="onDatasetVersionInput" />
+      <text wx:if="{{datasetVersionError}}" id="review-dataset-version-error" class="form-error" aria-role="alert" aria-live="polite">{{datasetVersionError}}</text>
+    </block>
     <view class="review-actions__buttons">
       <button wx:if="{{activeStatus === 'pending' || activeStatus === 'needsInfo'}}" class="ui-button ui-button--secondary review-actions__request-info" disabled="{{actionLoading}}" bindtap="onRequestInfo">要求補充</button>
       <button wx:if="{{activeStatus === 'pending' || activeStatus === 'needsInfo'}}" class="ui-button ui-button--primary" disabled="{{actionLoading}}" bindtap="onAccept">採納</button>

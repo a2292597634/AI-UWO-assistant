@@ -281,7 +281,9 @@ describe('管理員錯誤回報審核', () => {
     await page.onReject()
     expect(service.requestInfo).not.toHaveBeenCalled()
     expect(service.reject).not.toHaveBeenCalled()
+    expect(page.data).toMatchObject({ reviewReplyError: '請填寫不採納的原因。' })
     page.onReviewReplyInput({ detail: { value: '請補上來源畫面' } } as never)
+    expect(page.data).toMatchObject({ reviewReplyError: '' })
     service.requestInfo.mockResolvedValue(report('needsInfo'))
     await page.onRequestInfo()
     expect(service.requestInfo).toHaveBeenCalledWith(
@@ -336,7 +338,9 @@ describe('管理員錯誤回報審核', () => {
     page.onSelectReport({ currentTarget: { dataset: { id: 'report_1' } } } as never)
     await page.onMarkFixed()
     expect(service.markFixed).not.toHaveBeenCalled()
+    expect(page.data).toMatchObject({ datasetVersionError: '請輸入包含這次修正的資料版本。' })
     page.onDatasetVersionInput({ detail: { value: '2026-09-13' } } as never)
+    expect(page.data).toMatchObject({ datasetVersionError: '' })
     let resolveAction: ((value: unknown) => void) | undefined
     service.markFixed.mockReturnValue(new Promise((resolve) => (resolveAction = resolve)))
     const action = page.onMarkFixed()

@@ -356,18 +356,8 @@
 }
 
 .trade-detail__retry {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   min-width: 144rpx;
-  min-height: 88rpx;
-  margin-top: var(--uwo-space-4);
-  padding: 0 var(--uwo-space-4);
-  border-radius: var(--uwo-radius-control);
-  background: var(--uwo-color-ink);
-  color: var(--uwo-color-surface);
-  font-size: var(--uwo-font-size-body);
-  font-weight: 600;
+  margin: var(--uwo-space-4) 0 0;
 }
 
 @media (max-width: 360px) {

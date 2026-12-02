@@ -234,6 +234,28 @@ describe('catalog Page instance isolation', () => {
     expect(page.data.visibleRows[0]!.assetReady).toBe(true)
   })
 
+  it('recovers when catalog loading fails twice without changing the selected mode', async () => {
+    const failure = () => {
+      throw new Error('catalog unavailable')
+    }
+    vi.spyOn(mainStore, 'getCatalog')
+      .mockImplementationOnce(failure)
+      .mockImplementationOnce(failure)
+    const page = createPageInstance()
+
+    await loadCatalogPage(page)
+    expect(page.data.assetLoadError).toBeTruthy()
+    expect(page.data.visibleRows).toHaveLength(0)
+    page.onModeTap({ currentTarget: { dataset: { mode: 'skill' } } } as never)
+    await page.retryAssetLoading()
+    expect(page.data.assetLoadError).toBeTruthy()
+
+    await page.retryAssetLoading()
+    expect(page.data.assetLoadError).toBeNull()
+    expect(page.data.activeMode).toBe('skill')
+    expect(page.data.skillCheckRows.length).toBeGreaterThan(0)
+  })
+
   it('renders CDN-backed rows during the initial lifecycle without package navigation', async () => {
     const page = createPageInstance()
     await loadCatalogPage(page)
@@ -471,11 +493,23 @@ describe('catalog touch target markup contracts', () => {
 
   it('renders exactly two content modes and one search input per mode', () => {
     expect(catalogWxml).toContain('class="catalog-page__mode-tabs"')
-    expect([...catalogWxml.matchAll(/data-mode="(?:officer|skill)"/g)]).toHaveLength(2)
-    expect(catalogWxml.match(/placeholder="搜尋航海士名稱/g)?.length ?? 0).toBe(1)
-    expect(catalogWxml.match(/placeholder="搜尋技能名稱/g)?.length ?? 0).toBe(1)
+    expect([...catalogWxml.matchAll(/<button\b[^>]*data-mode="(?:officer|skill)"/g)]).toHaveLength(
+      2,
+    )
+    const inputs = [...catalogWxml.matchAll(/<input\b[^>]*>/g)].map(([input]) => input)
+    expect(inputs).toHaveLength(2)
+    expect(inputs[0]).toContain('aria-label="搜尋航海士名稱"')
+    expect(inputs[1]).toContain('aria-label="搜尋技能名稱"')
+    expect(inputs.every((input) => input.includes('confirm-type="search"'))).toBe(true)
+    expect([...catalogWxml.matchAll(/<button\b[^\n]*bindtap="onSearchClear"/g)]).toHaveLength(2)
     expect(catalogWxml).not.toContain('技能清單')
     expect(catalogWxml).not.toContain('skill-check-panel')
+  })
+
+  it('exposes a shared catalog load failure with a native retry action', () => {
+    expect(catalogWxml).toMatch(/wx:if="{{assetLoading}}"/)
+    expect(catalogWxml).toMatch(/wx:elif="{{assetLoadError}}"/)
+    expect(catalogWxml).toMatch(/<button\b[^>]*bindtap="retryAssetLoading"/)
   })
 
   it('places officer filters inside one page-local filter bottom sheet', () => {
@@ -499,22 +533,22 @@ describe('catalog touch target markup contracts', () => {
 
   it('provides accessible state semantics for retained multi-select filters', () => {
     expect(catalogWxml).toContain(
-      'role="button" aria-label="{{item.accessibilityLabel}}" aria-checked="{{draftSelectedRarityMap[item.id] ? \'true\' : \'false\'}}"',
+      'aria-role="checkbox" aria-label="{{item.accessibilityLabel}}" aria-checked="{{draftSelectedRarityMap[item.id] ? \'true\' : \'false\'}}"',
     )
     expect(catalogWxml).toContain(
-      'role="button" aria-label="{{item.accessibilityLabel}}" aria-checked="{{draftSelectedTypeMap[item.id] ? \'true\' : \'false\'}}"',
+      'aria-role="checkbox" aria-label="{{item.accessibilityLabel}}" aria-checked="{{draftSelectedTypeMap[item.id] ? \'true\' : \'false\'}}"',
     )
     expect(catalogWxml).toContain(
-      'role="button" aria-label="{{item.accessibilityLabel}}" aria-checked="{{draftSelectedGenderMap[item.id] ? \'true\' : \'false\'}}"',
+      'aria-role="checkbox" aria-label="{{item.accessibilityLabel}}" aria-checked="{{draftSelectedGenderMap[item.id] ? \'true\' : \'false\'}}"',
     )
     expect(catalogWxml).toContain(
-      'role="button" aria-label="{{item.name}}" aria-checked="{{draftSelectedLanguageMap[item.id] ? \'true\' : \'false\'}}"',
+      'aria-role="checkbox" aria-label="{{item.name}}" aria-checked="{{draftSelectedLanguageMap[item.id] ? \'true\' : \'false\'}}"',
     )
     expect(catalogWxml).toContain(
-      'role="button" aria-label="{{item.name}}" aria-checked="{{draftSelectedSkillCategoryMap[item.id] ? \'true\' : \'false\'}}"',
+      'aria-role="checkbox" aria-label="{{item.name}}" aria-checked="{{draftSelectedSkillCategoryMap[item.id] ? \'true\' : \'false\'}}"',
     )
     expect(catalogWxml).toContain(
-      'role="button" aria-label="{{item.name}}" aria-checked="{{draftSkillCheckCategoryMap[item.id] ? \'true\' : \'false\'}}"',
+      'aria-role="checkbox" aria-label="{{item.name}}" aria-checked="{{draftSkillCheckCategoryMap[item.id] ? \'true\' : \'false\'}}"',
     )
   })
 
@@ -576,10 +610,10 @@ describe('catalog touch target markup contracts', () => {
       /class="catalog-page__skill-hit-target"[^>]*catchtap="onSkillIconTap"/,
     )
     expect(catalogWxml).toContain(
-      'role="button" aria-label="查看技能詳情：{{item.activeSkillNames[sid] || \'技能\'}}"',
+      'aria-role="button" aria-label="查看技能詳情：{{item.activeSkillNames[sid] || \'技能\'}}"',
     )
     expect(catalogWxml).toContain(
-      'role="button" aria-label="查看技能詳情：{{item.passiveSkillNames[sid] || \'技能\'}}"',
+      'aria-role="button" aria-label="查看技能詳情：{{item.passiveSkillNames[sid] || \'技能\'}}"',
     )
     expect(cssRule('.catalog-page__skill-hit-target')).toMatch(/min-width:\s*88rpx;/)
     expect(cssRule('.catalog-page__skill-hit-target')).toMatch(/width:\s*88rpx;/)

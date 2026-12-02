@@ -21,9 +21,9 @@
           <button class="ui-button ui-button--secondary coupon-redemption__compact-button coupon-redemption__change" bindtap="onOpenSettings">玩家設定</button>
         </view>
         <scroll-view class="coupon-redemption__player-list" scroll-y="{{true}}">
-          <checkbox-group bindchange="onSelectionChange">
+          <checkbox-group name="players" aria-label="選擇兌換玩家" bindchange="onSelectionChange">
             <label wx:for="{{players}}" wx:key="id" class="coupon-redemption__player" data-id="{{item.id}}">
-              <checkbox value="{{item.id}}" checked="{{item.checked}}" />
+              <checkbox value="{{item.id}}" checked="{{item.checked}}" aria-label="{{item.name}}，{{item.serverName}}" />
               <view class="coupon-redemption__profile-copy">
                 <text class="coupon-redemption__profile-name">{{item.name}}</text>
                 <text class="coupon-redemption__profile-meta">{{item.serverName}}</text>
@@ -31,6 +31,7 @@
             </label>
           </checkbox-group>
         </scroll-view>
+        <text wx:if="{{playerError}}" class="form-error" aria-role="alert" aria-live="polite">{{playerError}}</text>
         <button wx:if="{{players.length > 1}}" class="ui-button ui-button--secondary coupon-redemption__compact-button coupon-redemption__select-all" bindtap="onToggleAll">{{selectedCount === players.length ? '取消全選' : '全選'}}</button>
       </view>
 
@@ -43,15 +44,23 @@
       </view>
 
       <view class="coupon-redemption__form">
-        <text class="coupon-redemption__label">兌換碼</text>
+        <label class="coupon-redemption__label" for="coupon-code">兌換碼</label>
         <input
+          id="coupon-code"
+          name="couponNo"
+          aria-label="兌換碼"
+          aria-invalid="{{!!couponError}}"
+          aria-describedby="{{couponError ? 'coupon-code-error' : 'coupon-code-hint'}}"
+          focus="{{focusCoupon}}"
+          bindblur="onCouponBlur"
           class="coupon-redemption__input"
           value="{{couponNo}}"
           placeholder="輸入或貼上兌換碼"
           maxlength="50"
           bindinput="onCouponInput"
         />
-        <text class="coupon-redemption__hint">兌換碼只會用於本次提交，不會保存。</text>
+        <text wx:if="{{couponError}}" id="coupon-code-error" class="form-error" aria-role="alert" aria-live="polite">{{couponError}}</text>
+        <text id="coupon-code-hint" class="coupon-redemption__hint">兌換碼只會用於本次提交，不會保存。</text>
       </view>
     </block>
   </view>

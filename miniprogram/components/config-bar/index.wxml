@@ -79,6 +79,7 @@
       <button
         class="config-bar__toggle"
         catchtap="onToggle"
+        hover-class="config-bar__toggle--pressed"
         aria-expanded="{{expanded}}"
         aria-label="{{expanded ? '收起我的配置' : '展開我的配置'}}"
       >

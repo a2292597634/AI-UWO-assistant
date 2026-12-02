@@ -1,6 +1,6 @@
 <block wx:if="{{visible}}">
-  <view class="config-name-modal__mask" bindtap="onCancel"></view>
-  <view class="config-name-modal__dialog" catchtap="onNoop" role="dialog" aria-label="{{title}}">
+  <view class="config-name-modal__mask" bindtap="onCancel" aria-hidden="true"></view>
+  <view class="config-name-modal__dialog" catchtap="onNoop" aria-role="dialog" aria-label="{{title}}">
     <view class="config-name-modal__header">
       <text class="config-name-modal__title">{{title}}</text>
     </view>
@@ -11,6 +11,7 @@
         maxlength="30"
         confirm-type="done"
         placeholder="請輸入配置名稱"
+        aria-label="配置名稱"
         bindinput="onInput"
         bindconfirm="onConfirm"
       />

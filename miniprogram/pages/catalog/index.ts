@@ -56,7 +56,6 @@ interface CatalogPageState {
   _skills: Record<string, RuntimeSkill>
   _filterState: CatalogFilterState
   _loadOptions: Record<string, string | undefined>
-  _assetRetryCount: number
   _draftFilterState: CatalogFilterState | null
   _draftSkillCheckKind: SkillCheckKind | null
   _draftSkillCheckCategories: string[] | null
@@ -82,7 +81,6 @@ const getPageState = (page: object): CatalogPageState => {
       _skills: {},
       _filterState: createEmptyFilterState(),
       _loadOptions: {},
-      _assetRetryCount: 0,
       _draftFilterState: null,
       _draftSkillCheckKind: null,
       _draftSkillCheckCategories: null,
@@ -290,10 +288,10 @@ const initializeCatalogPage = (
         skillCheckHasMore: state._filteredSkillList.length > state._skillCheckVisible,
         ...maps,
       })
-    } catch (error) {
+    } catch {
       page.setData({
         assetLoading: false,
-        assetLoadError: `圖片資料初始化失敗：${String(error)}`,
+        assetLoadError: '名冊資料暫時無法載入，請再試一次。',
       })
     }
   })()
@@ -374,8 +372,7 @@ Page({
 
   retryAssetLoading() {
     const state = getPageState(this)
-    if (state._assetRetryCount >= 1) return Promise.resolve()
-    state._assetRetryCount += 1
+    if (this.data.assetLoading || !this.data.assetLoadError) return Promise.resolve()
     return initializeCatalogPage(this, state._loadOptions)
   },
 

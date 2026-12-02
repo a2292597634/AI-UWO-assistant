@@ -1,24 +1,32 @@
 <view class="catalog-page">
-  <view class="catalog-page__mode-tabs">
-    <view class="catalog-page__mode-tab {{activeMode === 'officer' ? 'catalog-page__mode-tab--active' : ''}}" bindtap="onModeTap" data-mode="officer">航海士</view>
-    <view class="catalog-page__mode-tab {{activeMode === 'skill' ? 'catalog-page__mode-tab--active' : ''}}" bindtap="onModeTap" data-mode="skill">技能</view>
+  <view class="catalog-page__mode-tabs" aria-role="tablist" aria-label="名冊查詢類型">
+    <button class="catalog-page__mode-tab {{activeMode === 'officer' ? 'catalog-page__mode-tab--active' : ''}}" bindtap="onModeTap" data-mode="officer" hover-class="catalog-page__control--pressed" aria-role="tab" aria-selected="{{activeMode === 'officer'}}">航海士</button>
+    <button class="catalog-page__mode-tab {{activeMode === 'skill' ? 'catalog-page__mode-tab--active' : ''}}" bindtap="onModeTap" data-mode="skill" hover-class="catalog-page__control--pressed" aria-role="tab" aria-selected="{{activeMode === 'skill'}}">技能</button>
   </view>
 
-  <view wx:if="{{activeMode === 'officer'}}" class="catalog-page__mode-content">
+  <view wx:if="{{assetLoading}}" class="catalog-page__empty">
+    <text class="catalog-page__empty-title" aria-role="status">載入名冊資料…</text>
+  </view>
+  <view wx:elif="{{assetLoadError}}" class="catalog-page__empty">
+    <text class="catalog-page__load-error" aria-role="alert">{{assetLoadError}}</text>
+    <button class="ui-button ui-button--secondary catalog-page__retry" hover-class="ui-button--pressed" bindtap="retryAssetLoading">重試</button>
+  </view>
+
+  <view wx:elif="{{activeMode === 'officer'}}" class="catalog-page__mode-content">
     <view class="catalog-page__search">
-      <input class="catalog-page__search-input" placeholder="搜尋航海士名稱..." value="{{searchText}}" bindinput="onCatalogSearchInput" />
-      <text wx:if="{{searchText.length > 0}}" class="catalog-page__search-clear" bindtap="onSearchClear" role="button" aria-label="清除搜尋">清除</text>
-      <button class="ui-button ui-button--secondary catalog-page__filter-trigger" bindtap="openFilterSheet" aria-label="{{hasActiveFilters ? '篩選（已套用）' : '篩選'}}">篩選{{hasActiveFilters ? ' ✓' : ''}}</button>
+      <input class="catalog-page__search-input" placeholder="搜尋航海士名稱…" aria-label="搜尋航海士名稱" confirm-type="search" value="{{searchText}}" bindinput="onCatalogSearchInput" />
+      <button wx:if="{{searchText.length > 0}}" class="catalog-page__search-clear" bindtap="onSearchClear" aria-label="清除搜尋" hover-class="catalog-page__control--pressed">清除</button>
+      <button class="ui-button ui-button--secondary catalog-page__filter-trigger" hover-class="ui-button--pressed" bindtap="openFilterSheet" aria-label="{{hasActiveFilters ? '篩選（已套用）' : '篩選'}}">篩選{{hasActiveFilters ? ' ✓' : ''}}</button>
     </view>
 
     <view class="catalog-page__result-bar">
-      <text class="catalog-page__result-count">{{filterCount}} 位航海士</text>
-      <text wx:if="{{hasActiveFilters}}" class="catalog-page__clear-trigger" bindtap="clearFilters" role="button">清除篩選</text>
+      <text class="catalog-page__result-count" aria-role="status" aria-live="polite">{{filterCount}} 位航海士</text>
+      <button wx:if="{{hasActiveFilters}}" class="catalog-page__clear-trigger" bindtap="clearFilters" hover-class="catalog-page__control--pressed">清除篩選</button>
     </view>
 
     <scroll-view class="catalog-page__list" scroll-y bindscrolltolower="loadMore" lower-threshold="200">
       <view wx:for="{{visibleRows}}" wx:key="id" class="catalog-page__officer-row" bindtap="onOfficerTap" data-id="{{item.id}}">
-        <view class="catalog-page__officer-portrait">
+        <view class="catalog-page__officer-portrait" aria-role="link" aria-label="查看{{item.name}}的航海士詳情" catchtap="onOfficerTap" data-id="{{item.id}}">
           <image wx:if="{{item.visuals.framePath && !item.frameFail}}" src="{{item.visuals.framePath}}" mode="aspectFill" class="catalog-page__officer-portrait-layer catalog-page__officer-portrait-layer--frame" binderror="onPortraitLayerError" data-index="{{index}}" data-layer="frameFail" />
           <image wx:if="{{item.assetReady && !item.portraitFail}}" src="{{item.portraitPath}}" mode="aspectFill" class="catalog-page__officer-portrait-layer catalog-page__officer-avatar" binderror="onPortraitError" data-index="{{index}}" />
           <view class="catalog-page__officer-portrait-layer catalog-page__officer-portrait-fallback" wx:else>
@@ -38,7 +46,7 @@
           <scroll-view class="catalog-page__officer-skills" scroll-x="true" enable-flex>
             <view class="catalog-page__officer-skills-content">
               <view class="catalog-page__skill-group" wx:if="{{item.activeSkills.length > 0}}">
-                <view wx:for="{{item.activeSkills}}" wx:key="*this" wx:for-item="sid" wx:for-index="si" class="catalog-page__skill-hit-target" wx:if="{{si < 3}}" role="button" aria-label="查看技能詳情：{{item.activeSkillNames[sid] || '技能'}}" catchtap="onSkillIconTap" data-skill-id="{{sid}}" data-kind="active">
+                <view wx:for="{{item.activeSkills}}" wx:key="*this" wx:for-item="sid" wx:for-index="si" class="catalog-page__skill-hit-target" wx:if="{{si < 3}}" aria-role="button" aria-label="查看技能詳情：{{item.activeSkillNames[sid] || '技能'}}" catchtap="onSkillIconTap" data-skill-id="{{sid}}" data-kind="active">
                   <skill-icon
                     icon-path="{{item.activeSkillIcons[sid]}}"
                     skill-name="{{item.activeSkillNames[sid]}}"
@@ -52,7 +60,7 @@
               </view>
               <view class="catalog-page__skill-group" wx:if="{{item.passiveSkills.length > 0}}">
                 <view class="catalog-page__skill-divider" wx:if="{{item.activeSkills.length > 0}}"></view>
-                <view wx:for="{{item.passiveSkills}}" wx:key="*this" wx:for-item="sid" wx:for-index="si" class="catalog-page__skill-hit-target" wx:if="{{si < 3}}" role="button" aria-label="查看技能詳情：{{item.passiveSkillNames[sid] || '技能'}}" catchtap="onSkillIconTap" data-skill-id="{{sid}}" data-kind="passive">
+                <view wx:for="{{item.passiveSkills}}" wx:key="*this" wx:for-item="sid" wx:for-index="si" class="catalog-page__skill-hit-target" wx:if="{{si < 3}}" aria-role="button" aria-label="查看技能詳情：{{item.passiveSkillNames[sid] || '技能'}}" catchtap="onSkillIconTap" data-skill-id="{{sid}}" data-kind="passive">
                   <skill-icon
                     icon-path="{{item.passiveSkillIcons[sid]}}"
                     skill-name="{{item.passiveSkillNames[sid]}}"
@@ -70,27 +78,27 @@
       </view>
       <view wx:if="{{visibleRows.length === 0}}" class="catalog-page__empty">
         <text class="catalog-page__empty-title">沒有符合條件的航海士</text>
-        <view wx:if="{{hasActiveFilters}}" class="catalog-page__empty-clear" bindtap="clearFilters">清除篩選</view>
+        <button wx:if="{{hasActiveFilters}}" class="catalog-page__empty-clear" bindtap="clearFilters" hover-class="catalog-page__control--pressed">清除篩選</button>
       </view>
-      <view wx:elif="{{hasMore}}" class="catalog-page__load-more">載入更多...</view>
+      <view wx:elif="{{hasMore}}" class="catalog-page__load-more">載入更多…</view>
     </scroll-view>
   </view>
 
-  <view wx:if="{{activeMode === 'skill'}}" class="catalog-page__mode-content">
+  <view wx:else class="catalog-page__mode-content">
     <view class="catalog-page__search">
-      <input class="catalog-page__search-input" placeholder="搜尋技能名稱..." value="{{skillCheckSearchText}}" bindinput="onCatalogSearchInput" />
-      <text wx:if="{{skillCheckSearchText.length > 0}}" class="catalog-page__search-clear" bindtap="onSearchClear" role="button" aria-label="清除搜尋">清除</text>
-      <button class="ui-button ui-button--secondary catalog-page__filter-trigger" bindtap="openFilterSheet">篩選</button>
+      <input class="catalog-page__search-input" placeholder="搜尋技能名稱…" aria-label="搜尋技能名稱" confirm-type="search" value="{{skillCheckSearchText}}" bindinput="onCatalogSearchInput" />
+      <button wx:if="{{skillCheckSearchText.length > 0}}" class="catalog-page__search-clear" bindtap="onSearchClear" aria-label="清除搜尋" hover-class="catalog-page__control--pressed">清除</button>
+      <button class="ui-button ui-button--secondary catalog-page__filter-trigger" hover-class="ui-button--pressed" bindtap="openFilterSheet">篩選</button>
     </view>
 
     <view class="catalog-page__result-bar">
-      <text class="catalog-page__result-count">{{skillCheckTotal}} 項技能</text>
+      <text class="catalog-page__result-count" aria-role="status" aria-live="polite">{{skillCheckTotal}} 項技能</text>
     </view>
 
     <scroll-view class="catalog-page__list" scroll-y bindscrolltolower="skillCheckLoadMore" lower-threshold="200">
       <view wx:for="{{skillCheckRows}}" wx:key="skillId">
-        <view class="catalog-page__skill-row" bindtap="onSkillCheckTap" data-skill-id="{{item.skillId}}">
-          <image class="catalog-page__skill-row-icon" src="{{item.iconPath}}" mode="aspectFit" />
+        <view class="catalog-page__skill-row" aria-role="button" aria-expanded="{{expandedSkillMap[item.skillId] || false}}" bindtap="onSkillCheckTap" data-skill-id="{{item.skillId}}">
+          <image class="catalog-page__skill-row-icon" aria-hidden="true" src="{{item.iconPath}}" mode="aspectFit" />
           <view class="catalog-page__skill-row-info">
             <text class="catalog-page__skill-row-name">{{item.name}}</text>
             <text class="catalog-page__skill-row-category">{{item.categoryName}}</text>
@@ -103,7 +111,7 @@
         <view wx:if="{{expandedSkillMap[item.skillId]}}" class="catalog-page__skill-expanded">
           <view class="catalog-page__skill-expanded-heading">持有此技能的航海士（{{expandedOfficers.length}} 位）</view>
           <view class="catalog-page__skill-expanded-list">
-            <view wx:for="{{expandedOfficers}}" wx:for-item="officer" wx:key="officerId" class="catalog-page__expanded-officer" bindtap="onExpandedOfficerTap" data-id="{{officer.officerId}}">
+            <view wx:for="{{expandedOfficers}}" wx:for-item="officer" wx:key="officerId" class="catalog-page__expanded-officer" aria-role="link" bindtap="onExpandedOfficerTap" data-id="{{officer.officerId}}">
               <view class="catalog-page__expanded-officer-visuals">
                 <image wx:if="{{expandedOfficerAssetReady && officer.visuals.framePath}}" class="catalog-page__expanded-officer-frame" src="{{officer.visuals.framePath}}" mode="aspectFill" />
                 <image wx:if="{{expandedOfficerAssetReady}}" class="catalog-page__expanded-officer-portrait" src="{{officer.portraitPath}}" mode="aspectFill" />
@@ -118,7 +126,7 @@
       <view wx:if="{{skillCheckRows.length === 0}}" class="catalog-page__empty">
         <text class="catalog-page__empty-title">沒有符合條件的技能</text>
       </view>
-      <view wx:elif="{{skillCheckHasMore}}" class="catalog-page__load-more">載入更多...</view>
+      <view wx:elif="{{skillCheckHasMore}}" class="catalog-page__load-more">載入更多…</view>
     </scroll-view>
   </view>
 
@@ -135,49 +143,49 @@
       <view class="catalog-page__filter-section">
         <text class="catalog-page__filter-section-title">稀有度</text>
         <view class="catalog-page__filter-options catalog-page__filter-options--icons">
-          <view wx:for="{{rarities}}" wx:key="id" class="catalog-page__filter-icon-option {{draftSelectedRarityMap[item.id] ? 'catalog-page__filter-icon-option--active' : ''}}" role="button" aria-label="{{item.accessibilityLabel}}" aria-checked="{{draftSelectedRarityMap[item.id] ? 'true' : 'false'}}" bindtap="toggleDraftFilter" data-field="selectedRarities" data-id="{{item.id}}">
+          <button wx:for="{{rarities}}" wx:key="id" class="catalog-page__filter-icon-option {{draftSelectedRarityMap[item.id] ? 'catalog-page__filter-icon-option--active' : ''}}" aria-role="checkbox" aria-label="{{item.accessibilityLabel}}" aria-checked="{{draftSelectedRarityMap[item.id] ? 'true' : 'false'}}" bindtap="toggleDraftFilter" data-field="selectedRarities" data-id="{{item.id}}" hover-class="catalog-page__control--pressed">
             <image class="catalog-page__filter-icon catalog-page__filter-icon--rarity" src="{{item.iconPath}}" mode="aspectFit" />
             <text class="catalog-page__filter-icon-label">{{item.name}}</text>
-          </view>
+          </button>
         </view>
       </view>
 
       <view class="catalog-page__filter-section">
         <text class="catalog-page__filter-section-title">類型</text>
         <view class="catalog-page__filter-options catalog-page__filter-options--icons">
-          <view wx:for="{{types}}" wx:key="id" class="catalog-page__filter-icon-option {{draftSelectedTypeMap[item.id] ? 'catalog-page__filter-icon-option--active' : ''}}" role="button" aria-label="{{item.accessibilityLabel}}" aria-checked="{{draftSelectedTypeMap[item.id] ? 'true' : 'false'}}" bindtap="toggleDraftFilter" data-field="selectedTypes" data-id="{{item.id}}">
+          <button wx:for="{{types}}" wx:key="id" class="catalog-page__filter-icon-option {{draftSelectedTypeMap[item.id] ? 'catalog-page__filter-icon-option--active' : ''}}" aria-role="checkbox" aria-label="{{item.accessibilityLabel}}" aria-checked="{{draftSelectedTypeMap[item.id] ? 'true' : 'false'}}" bindtap="toggleDraftFilter" data-field="selectedTypes" data-id="{{item.id}}" hover-class="catalog-page__control--pressed">
             <image class="catalog-page__filter-icon catalog-page__filter-icon--type" src="{{item.iconPath}}" mode="aspectFit" />
             <text class="catalog-page__filter-icon-label">{{item.name}}</text>
-          </view>
+          </button>
         </view>
       </view>
 
       <view class="catalog-page__filter-section">
         <text class="catalog-page__filter-section-title">性別</text>
         <view class="catalog-page__filter-options catalog-page__filter-options--icons">
-          <view wx:for="{{genders}}" wx:key="id" class="catalog-page__filter-icon-option {{draftSelectedGenderMap[item.id] ? 'catalog-page__filter-icon-option--active' : ''}}" role="button" aria-label="{{item.accessibilityLabel}}" aria-checked="{{draftSelectedGenderMap[item.id] ? 'true' : 'false'}}" bindtap="toggleDraftFilter" data-field="selectedGenders" data-id="{{item.id}}">
+          <button wx:for="{{genders}}" wx:key="id" class="catalog-page__filter-icon-option {{draftSelectedGenderMap[item.id] ? 'catalog-page__filter-icon-option--active' : ''}}" aria-role="checkbox" aria-label="{{item.accessibilityLabel}}" aria-checked="{{draftSelectedGenderMap[item.id] ? 'true' : 'false'}}" bindtap="toggleDraftFilter" data-field="selectedGenders" data-id="{{item.id}}" hover-class="catalog-page__control--pressed">
             <image class="catalog-page__filter-icon catalog-page__filter-icon--gender" src="{{item.iconPath}}" mode="aspectFit" />
             <text class="catalog-page__filter-icon-label">{{item.name}}</text>
-          </view>
+          </button>
         </view>
       </view>
 
       <view class="catalog-page__filter-section">
         <text class="catalog-page__filter-section-title">語言</text>
         <view class="catalog-page__filter-options">
-          <view wx:for="{{languages}}" wx:key="id" class="catalog-page__chip {{draftSelectedLanguageMap[item.id] ? 'catalog-page__chip--active' : ''}}" role="button" aria-label="{{item.name}}" aria-checked="{{draftSelectedLanguageMap[item.id] ? 'true' : 'false'}}" bindtap="toggleDraftFilter" data-field="selectedLanguages" data-id="{{item.id}}">{{item.name}}</view>
+          <button wx:for="{{languages}}" wx:key="id" class="catalog-page__chip {{draftSelectedLanguageMap[item.id] ? 'catalog-page__chip--active' : ''}}" aria-role="checkbox" aria-label="{{item.name}}" aria-checked="{{draftSelectedLanguageMap[item.id] ? 'true' : 'false'}}" bindtap="toggleDraftFilter" data-field="selectedLanguages" data-id="{{item.id}}" hover-class="catalog-page__control--pressed">{{item.name}}</button>
         </view>
       </view>
 
       <view class="catalog-page__filter-section">
         <text class="catalog-page__filter-section-title">技能</text>
-        <view class="catalog-page__skill-kind-tabs">
-          <view class="catalog-page__skill-kind {{draftActiveFilter === 'all' ? 'catalog-page__skill-kind--active' : ''}}" bindtap="onDraftSkillKindTap" data-kind="all">全部</view>
-          <view class="catalog-page__skill-kind {{draftActiveFilter === 'active' ? 'catalog-page__skill-kind--active' : ''}}" bindtap="onDraftSkillKindTap" data-kind="active">主動</view>
-          <view class="catalog-page__skill-kind {{draftActiveFilter === 'passive' ? 'catalog-page__skill-kind--active' : ''}}" bindtap="onDraftSkillKindTap" data-kind="passive">被動</view>
+        <view class="catalog-page__skill-kind-tabs" aria-role="tablist" aria-label="技能類型">
+          <button class="catalog-page__skill-kind {{draftActiveFilter === 'all' ? 'catalog-page__skill-kind--active' : ''}}" bindtap="onDraftSkillKindTap" data-kind="all" hover-class="catalog-page__control--pressed" aria-role="tab" aria-selected="{{draftActiveFilter === 'all'}}">全部</button>
+          <button class="catalog-page__skill-kind {{draftActiveFilter === 'active' ? 'catalog-page__skill-kind--active' : ''}}" bindtap="onDraftSkillKindTap" data-kind="active" hover-class="catalog-page__control--pressed" aria-role="tab" aria-selected="{{draftActiveFilter === 'active'}}">主動</button>
+          <button class="catalog-page__skill-kind {{draftActiveFilter === 'passive' ? 'catalog-page__skill-kind--active' : ''}}" bindtap="onDraftSkillKindTap" data-kind="passive" hover-class="catalog-page__control--pressed" aria-role="tab" aria-selected="{{draftActiveFilter === 'passive'}}">被動</button>
         </view>
         <view class="catalog-page__filter-options">
-          <view wx:for="{{skillCategories}}" wx:key="id" class="catalog-page__chip {{draftSelectedSkillCategoryMap[item.id] ? 'catalog-page__chip--active' : ''}}" role="button" aria-label="{{item.name}}" aria-checked="{{draftSelectedSkillCategoryMap[item.id] ? 'true' : 'false'}}" bindtap="toggleDraftSkillCategory" data-id="{{item.id}}">{{item.name}}</view>
+          <button wx:for="{{skillCategories}}" wx:key="id" class="catalog-page__chip {{draftSelectedSkillCategoryMap[item.id] ? 'catalog-page__chip--active' : ''}}" aria-role="checkbox" aria-label="{{item.name}}" aria-checked="{{draftSelectedSkillCategoryMap[item.id] ? 'true' : 'false'}}" bindtap="toggleDraftSkillCategory" data-id="{{item.id}}" hover-class="catalog-page__control--pressed">{{item.name}}</button>
         </view>
       </view>
       </block>
@@ -185,17 +193,17 @@
       <block wx:else>
         <view class="catalog-page__filter-section">
           <text class="catalog-page__filter-section-title">技能類型</text>
-          <view class="catalog-page__skill-kind-tabs">
-            <view class="catalog-page__skill-kind {{draftSkillCheckKind === 'all' ? 'catalog-page__skill-kind--active' : ''}}" bindtap="onDraftSkillKindTap" data-kind="all">全部</view>
-            <view class="catalog-page__skill-kind {{draftSkillCheckKind === 'active' ? 'catalog-page__skill-kind--active' : ''}}" bindtap="onDraftSkillKindTap" data-kind="active">主動</view>
-            <view class="catalog-page__skill-kind {{draftSkillCheckKind === 'passive' ? 'catalog-page__skill-kind--active' : ''}}" bindtap="onDraftSkillKindTap" data-kind="passive">被動</view>
+          <view class="catalog-page__skill-kind-tabs" aria-role="tablist" aria-label="技能類型">
+            <button class="catalog-page__skill-kind {{draftSkillCheckKind === 'all' ? 'catalog-page__skill-kind--active' : ''}}" bindtap="onDraftSkillKindTap" data-kind="all" hover-class="catalog-page__control--pressed" aria-role="tab" aria-selected="{{draftSkillCheckKind === 'all'}}">全部</button>
+            <button class="catalog-page__skill-kind {{draftSkillCheckKind === 'active' ? 'catalog-page__skill-kind--active' : ''}}" bindtap="onDraftSkillKindTap" data-kind="active" hover-class="catalog-page__control--pressed" aria-role="tab" aria-selected="{{draftSkillCheckKind === 'active'}}">主動</button>
+            <button class="catalog-page__skill-kind {{draftSkillCheckKind === 'passive' ? 'catalog-page__skill-kind--active' : ''}}" bindtap="onDraftSkillKindTap" data-kind="passive" hover-class="catalog-page__control--pressed" aria-role="tab" aria-selected="{{draftSkillCheckKind === 'passive'}}">被動</button>
           </view>
         </view>
 
         <view class="catalog-page__filter-section">
           <text class="catalog-page__filter-section-title">技能分類</text>
           <view class="catalog-page__filter-options">
-            <view wx:for="{{skillCategories}}" wx:key="id" class="catalog-page__chip {{draftSkillCheckCategoryMap[item.id] ? 'catalog-page__chip--active' : ''}}" role="button" aria-label="{{item.name}}" aria-checked="{{draftSkillCheckCategoryMap[item.id] ? 'true' : 'false'}}" bindtap="toggleDraftSkillCategory" data-id="{{item.id}}">{{item.name}}</view>
+            <button wx:for="{{skillCategories}}" wx:key="id" class="catalog-page__chip {{draftSkillCheckCategoryMap[item.id] ? 'catalog-page__chip--active' : ''}}" aria-role="checkbox" aria-label="{{item.name}}" aria-checked="{{draftSkillCheckCategoryMap[item.id] ? 'true' : 'false'}}" bindtap="toggleDraftSkillCategory" data-id="{{item.id}}" hover-class="catalog-page__control--pressed">{{item.name}}</button>
           </view>
         </view>
       </block>
@@ -204,9 +212,9 @@
       <view wx:else class="catalog-page__filter-note">目前未設定篩選條件。</view>
       </scroll-view>
       <view class="catalog-page__filter-actions">
-        <view class="catalog-page__filter-action catalog-page__filter-action--secondary" bindtap="clearDraftFilters">清除全部</view>
-        <view class="catalog-page__filter-action catalog-page__filter-action--secondary" bindtap="cancelFilterSheet">取消</view>
-        <view class="catalog-page__filter-action catalog-page__filter-action--apply" bindtap="applyDraftFilters">套用篩選</view>
+        <button class="catalog-page__filter-action catalog-page__filter-action--secondary" bindtap="clearDraftFilters" hover-class="catalog-page__control--pressed">清除全部</button>
+        <button class="catalog-page__filter-action catalog-page__filter-action--secondary" bindtap="cancelFilterSheet" hover-class="catalog-page__control--pressed">取消</button>
+        <button class="catalog-page__filter-action catalog-page__filter-action--apply" bindtap="applyDraftFilters" hover-class="catalog-page__control--pressed">套用篩選</button>
       </view>
     </view>
   </view>

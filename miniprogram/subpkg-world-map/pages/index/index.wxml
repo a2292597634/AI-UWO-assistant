@@ -61,7 +61,7 @@
   </view>
 
   <view wx:if="{{query}}" class="map-results">
-      <text class="map-results__heading" role="status">
+      <text class="map-results__heading" aria-role="status">
         {{matchCount ? ('找到 ' + matchCount + ' 個點位' + (matchCount > 40 ? '，顯示前 40 個' : '')) : '找不到符合的點位'}}
       </text>
       <scroll-view
@@ -176,9 +176,9 @@
         <button id="map-reset" class="map-controls__button map-controls__button--reset" aria-label="返回全圖" bindtap="onReset">全圖</button>
       </view>
     </block>
-    <text wx:elif="{{status === 'loading'}}" role="status">海圖載入中</text>
+    <text wx:elif="{{status === 'loading'}}" aria-role="status">海圖載入中…</text>
     <block wx:else>
-      <text role="status">海圖載入失敗</text>
+      <text aria-role="alert">海圖載入失敗</text>
       <button class="ui-button ui-button--secondary" bindtap="initializeChart">重新載入</button>
     </block>
   </view>

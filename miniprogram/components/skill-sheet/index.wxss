@@ -100,7 +100,7 @@
   justify-content: center;
   min-width: 88rpx;
   min-height: 88rpx;
-  margin-left: var(--uwo-space-2);
+  margin: 0 0 0 var(--uwo-space-2);
   padding: 0;
   flex-shrink: 0;
   color: var(--uwo-color-text-primary);
@@ -113,7 +113,8 @@
   overflow-wrap: anywhere;
 }
 
-.skill-sheet__close:active {
+.skill-sheet__close:active,
+.skill-sheet__close.skill-sheet__action--pressed {
   background: var(--uwo-color-border-subtle);
   opacity: 0.88;
   transform: translateY(2rpx);
@@ -169,8 +170,8 @@
   align-items: center;
   justify-content: center;
   min-height: 88rpx;
-  margin-top: var(--uwo-space-6);
-  padding: var(--uwo-space-3) var(--uwo-space-6);
+  margin: var(--uwo-space-6) 0 0;
+  padding: var(--uwo-space-3) var(--uwo-space-8);
   color: var(--uwo-color-surface);
   background: var(--uwo-color-ink);
   border-radius: var(--uwo-radius-control);
@@ -180,9 +181,42 @@
   overflow-wrap: anywhere;
 }
 
-.skill-sheet__lookup:active {
+.skill-sheet__lookup:active,
+.skill-sheet__lookup.skill-sheet__action--pressed {
   opacity: 0.88;
   transform: translateY(2rpx);
+}
+
+.skill-sheet button.skill-sheet__close {
+  width: 88rpx !important;
+}
+
+.skill-sheet button.skill-sheet__lookup {
+  width: 100% !important;
+}
+
+.skill-sheet__close::after,
+.skill-sheet__lookup::after {
+  border: 0;
+}
+
+.skill-sheet__close:focus,
+.skill-sheet__lookup:focus {
+  outline: 4rpx solid var(--uwo-color-accent-brass);
+  outline-offset: 4rpx;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skill-sheet {
+    animation: none;
+  }
+
+  .skill-sheet__close:active,
+  .skill-sheet__close.skill-sheet__action--pressed,
+  .skill-sheet__lookup:active,
+  .skill-sheet__lookup.skill-sheet__action--pressed {
+    transform: none;
+  }
 }
 
 @keyframes skill-sheet-enter {

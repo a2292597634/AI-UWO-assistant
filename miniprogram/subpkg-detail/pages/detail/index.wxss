@@ -195,10 +195,14 @@
 .skill-card {
   display: flex;
   align-items: center;
-  min-height: 44px;
-  margin-bottom: 0;
+  width: 100%;
+  min-height: max(88rpx, 44px);
+  margin: 0;
   padding: var(--uwo-space-2) 0;
+  border-radius: 0;
   background: transparent;
+  line-height: inherit;
+  text-align: left;
   border-bottom: 1rpx solid var(--uwo-color-border-subtle);
 }
 
@@ -207,8 +211,15 @@
   border-bottom: 0;
 }
 
-.skill-card:active {
+.skill-card--pressed {
   background: var(--uwo-color-surface-muted);
+  opacity: 0.88;
+  transform: translateY(2rpx);
+}
+
+.skill-card:focus {
+  outline: 4rpx solid var(--uwo-color-accent-brass);
+  outline-offset: -4rpx;
 }
 
 .skill-icon {

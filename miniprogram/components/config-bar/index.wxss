@@ -98,12 +98,12 @@
 .config-bar__toggle {
   box-sizing: border-box;
   display: flex;
-  width: 64rpx !important;
-  min-width: 64rpx !important;
-  max-width: 64rpx !important;
+  width: 88rpx !important;
+  min-width: 88rpx !important;
+  max-width: 88rpx !important;
   min-height: 88rpx;
   margin: 0 !important;
-  flex: 0 0 64rpx !important;
+  flex: 0 0 88rpx !important;
   align-items: center;
   justify-content: center;
   padding: 0 !important;
@@ -334,12 +334,14 @@
   opacity: 0.88;
 }
 
-.config-bar__toggle:active {
+.config-bar__toggle:active,
+.config-bar__toggle--pressed {
   opacity: 0.88;
   transform: translateY(2rpx);
 }
 
-.config-bar__summary:focus {
+.config-bar__summary:focus,
+.config-bar__toggle:focus {
   outline: 4rpx solid var(--uwo-color-accent-brass);
   outline-offset: 4rpx;
 }
