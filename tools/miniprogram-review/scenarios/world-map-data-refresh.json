@@ -1,0 +1,170 @@
+{
+  "name": "世界地圖星座與新貿易資料",
+  "entry": "/subpkg-world-map/pages/index/index",
+  "watchPaths": [
+    "miniprogram/subpkg-world-map/pages/index/",
+    "data/master/trade-goods.json",
+    "data/master/world-map.json"
+  ],
+  "state": "normal",
+  "devices": ["iphone-small", "iphone-standard", "android-large"],
+  "steps": [
+    {
+      "action": "waitFor",
+      "selector": "#map-reset"
+    },
+    {
+      "action": "input",
+      "selector": ".map-search__input",
+      "value": "星座"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-results__heading",
+        "equals": "找到 98 個點位"
+      }
+    },
+    {
+      "action": "screenshot",
+      "name": "constellation-list"
+    },
+    {
+      "action": "input",
+      "selector": ".map-search__input",
+      "value": "獵犬座"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-results__row",
+        "contains": "獵犬座"
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".map-results__row"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-sheet__title",
+        "equals": "獵犬座"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-sheet__coordinates",
+      "contains": "北緯 64.87° · 東經 23.32°"
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-sheet__facts",
+      "contains": "調查沉船"
+    },
+    {
+      "action": "screenshot",
+      "name": "constellation-clue"
+    },
+    {
+      "action": "tap",
+      "selector": ".map-sheet__close"
+    },
+    {
+      "action": "input",
+      "selector": ".map-search__input",
+      "value": "青椒"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-results__heading",
+        "equals": "找到 2 個點位"
+      }
+    },
+    {
+      "action": "screenshot",
+      "name": "new-trade-ports"
+    },
+    {
+      "action": "tap",
+      "selector": ".map-search__clear"
+    },
+    {
+      "action": "input",
+      "selector": ".map-search__input",
+      "value": "烟熏番红花"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-results__row",
+        "contains": "盧西坦人的村莊"
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".map-results__row"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-sheet__title",
+        "equals": "盧西坦人的村莊"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-sheet__coordinates",
+      "contains": "參考位置"
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-trade--barter .map-trade__name",
+      "equals": "煙燻番紅花"
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-barter__materials",
+      "contains": "阿爾巴雷洛"
+    },
+    {
+      "action": "screenshot",
+      "name": "new-barter"
+    },
+    {
+      "action": "tap",
+      "selector": ".map-trade--barter"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "page",
+        "path": "/subpkg-trade/pages/detail/index"
+      }
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".trade-detail__title",
+        "equals": "煙燻番紅花"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".trade-detail__icon-fallback",
+      "equals": "暫無圖示"
+    },
+    {
+      "action": "screenshot",
+      "name": "new-trade-detail"
+    }
+  ]
+}

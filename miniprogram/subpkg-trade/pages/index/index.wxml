@@ -72,7 +72,7 @@
             data-trade-id="{{item.id}}"
             aria-label="{{item.name}}圖示"
           />
-          <text wx:else class="trade-result__icon-fallback">圖示載入失敗</text>
+          <text wx:else class="trade-result__icon-fallback">{{item.iconPath ? '圖示載入失敗' : '暫無圖示'}}</text>
         </view>
         <view class="trade-result__body">
           <view class="trade-result__heading">

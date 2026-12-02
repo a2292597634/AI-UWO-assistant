@@ -50,7 +50,7 @@ const run = (condition: unknown, overrides: Partial<ReviewAdapter> = {}, timeout
 afterEach(() => vi.useRealTimers())
 
 describe('waitUntil 相容性與有界等待', () => {
-  it('全部保存場景可載入且包含二十份條件等待場景', () => {
+  it('全部保存場景可載入且包含二十一份條件等待場景', () => {
     const directory = resolve('tools/miniprogram-review/scenarios')
     const disabledDirectory = resolve('tools/miniprogram-review/disabled-scenarios/message-board')
     const scenarios = [directory, disabledDirectory].flatMap((scenarioDirectory) =>
@@ -62,7 +62,7 @@ describe('waitUntil 相容性與有界等待', () => {
       scenarios.filter((scenario) =>
         scenario.steps.some((step) => String(step.action) === 'waitUntil'),
       ),
-    ).toHaveLength(20)
+    ).toHaveLength(21)
   })
 
   it.each([

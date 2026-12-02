@@ -278,12 +278,12 @@ describe('貿易品圖示下載條目', () => {
     ])
   })
 
-  it('為目前主資料的 656 項貿易品建立 633 個唯一圖示條目', () => {
+  it('為快照貿易品建立 633 個唯一圖示條目，略過缺少圖示來源的官方補充品項', () => {
     const dataset = JSON.parse(
       readFileSync('data/master/trade-goods.json', 'utf8'),
     ) as CanonicalTradeDataset
 
-    expect(dataset.tradeGoods).toHaveLength(656)
+    expect(dataset.tradeGoods.filter((trade) => 'voyageTw' in trade.sourceRefs)).toHaveLength(656)
     expect(buildTradeAssetEntries(dataset.tradeGoods)).toHaveLength(633)
     expect(
       buildTradeAssetEntries(dataset.tradeGoods).find(

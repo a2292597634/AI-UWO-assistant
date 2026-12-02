@@ -1,10 +1,10 @@
-import { normalizeSearchText } from '../../../domain/search-text'
 import { WorldChart } from '../../chart'
 import { getMapDisplayPoint } from '../../chart-anchors'
 import {
   describeMapPlace,
   getWorldMapLayer,
   presentWorldMapDetail,
+  searchWorldMapPlaces,
   selectWorldMapPosition,
   type WorldMapDetailView,
 } from '../../detail-presenter'
@@ -15,7 +15,7 @@ import { MAX_ZOOM, type MapScaleBar, type Point } from '../../viewport'
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const places = require('../../generated/places') as RuntimeMapPlace[]
 const placesById = new Map(places.map((place) => [place.id, place]))
-const MATCH_LIMIT = 40
+const MATCH_LIMIT = 120
 const MAP_PATH = '#world-chart'
 
 type Touch = WechatMiniprogram.TouchDetail | WechatMiniprogram.TouchCanvasDetail
@@ -150,10 +150,7 @@ Page({
 
   onSearch(event: WechatMiniprogram.Input) {
     const query = event.detail.value
-    const value = normalizeSearchText(query)
-    const matches = value
-      ? places.filter((place) => normalizeSearchText(place.name).includes(value))
-      : []
+    const matches = searchWorldMapPlaces(places, query)
     this.setData(
       {
         query,

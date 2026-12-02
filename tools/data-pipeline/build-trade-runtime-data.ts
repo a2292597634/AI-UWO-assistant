@@ -31,6 +31,7 @@ const tradeIconPath = (
   manifest?: RuntimeAssetUrlManifest,
 ): string => {
   const resolvedImageId = resolveTradeIconImageId(trade)
+  if (!resolvedImageId) return ''
   const path =
     dependencies === undefined
       ? `/subpkg-assets-0/imgs/trade_${resolvedImageId}.png`
@@ -54,6 +55,7 @@ export const buildTradeGoodsIndex = (
     salesPortCount: trade.salesPortIds.length,
     peakSeasonIds: [...trade.peakSeasonIds],
     lowSeasonIds: [...trade.lowSeasonIds],
+    ...(trade.seasonDataPending && { seasonDataPending: true }),
     searchAliases: [...new Set([trade.name, ...(trade.searchAliases ?? [])])],
     iconPath: tradeIconPath(trade, dependencies, manifest),
   }))
@@ -109,6 +111,7 @@ export const buildTradeGoodDetails = (
       salesPortIds: [...trade.salesPortIds],
       peakSeasonIds: [...trade.peakSeasonIds],
       lowSeasonIds: [...trade.lowSeasonIds],
+      ...(trade.seasonDataPending && { seasonDataPending: true }),
       iconId: trade.iconId,
       iconPath: tradeIconPath(trade, dependencies, manifest),
     }

@@ -112,7 +112,7 @@ describe('trade page', () => {
     expect(page.data.searchText).toBe('')
     expect(page.data.visibleGoods).toHaveLength(30)
     expect(page.data.visibleGoods[29]?.id).toBe('trade0130')
-    expect(page.data.resultCount).toBe(656)
+    expect(page.data.resultCount).toBe(getTradeGoods().length)
     expect(page.data.hasMore).toBe(true)
     expect(page.data.categories).toContainEqual({
       id: '06',
@@ -204,10 +204,12 @@ describe('trade page', () => {
     for (let batch = 0; batch < 19; batch += 1) page.loadMore()
     expect(page.data.visibleGoods).toHaveLength(630)
     page.loadMore()
+    expect(page.data.visibleGoods).toHaveLength(660)
+    page.loadMore()
     expect(page.data.visibleGoods.map((row) => row.id)).toEqual(
       getTradeGoods().map((entry) => entry.id),
     )
-    expect(new Set(page.data.visibleGoods.map((row) => row.id)).size).toBe(656)
+    expect(new Set(page.data.visibleGoods.map((row) => row.id)).size).toBe(getTradeGoods().length)
     expect(page.data.hasMore).toBe(false)
 
     vi.mocked(page.setData).mockClear()
@@ -235,7 +237,7 @@ describe('trade page', () => {
     expect(page.setData).toHaveBeenCalledExactlyOnceWith({ scrollTarget: 'trade-results-start' })
     expect(page.data.visibleGoods).toHaveLength(30)
     expect(page.data.visibleGoods[29]?.id).toBe('trade0130')
-    expect(page.data.resultCount).toBe(656)
+    expect(page.data.resultCount).toBe(getTradeGoods().length)
     page.loadMore()
     expect(page.data.visibleGoods[30]?.id).toBe('trade0131')
   })

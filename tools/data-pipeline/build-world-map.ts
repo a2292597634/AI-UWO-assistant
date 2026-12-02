@@ -65,7 +65,7 @@ export function buildWorldMapPlaces(
   const layers = new Set(MAP_LAYERS.map(({ id }) => id))
   const resolveTrade = (trade: MapTradeQuantityReference, barterId: string): MapTradeQuantity => {
     const name = tradeNames.get(trade?.id)
-    if (!name || !isQuantity(trade.quantity)) {
+    if (!name || (trade.quantity !== undefined && !isQuantity(trade.quantity))) {
       throw new Error(`換貨方案的交易品或數量無效：${barterId} / ${trade?.id}`)
     }
     return { ...trade, name }
@@ -94,7 +94,8 @@ export function buildWorldMapPlaces(
     ) {
       throw new Error(`無效的世界地圖點位：${id}`)
     }
-    const { region, category, method, belief, languages, rank, resources, discoveries } = place
+    const { region, category, method, belief, languages, rank, resources, discoveries, location } =
+      place
     if (
       [region, category, method, belief].some(
         (value) => value !== undefined && typeof value !== 'string',
@@ -102,6 +103,14 @@ export function buildWorldMapPlaces(
       (languages !== undefined &&
         (!Array.isArray(languages) || languages.some((value) => typeof value !== 'string'))) ||
       (rank !== undefined && (!Number.isInteger(rank) || rank < 1)) ||
+      (location !== undefined &&
+        location?.kind !== 'reference' &&
+        (location?.kind !== 'game' ||
+          !Number.isFinite(location.latitude) ||
+          Math.abs(location.latitude) > 90 ||
+          !Number.isFinite(location.longitude) ||
+          Math.abs(location.longitude) > 180)) ||
+      (place.searchAliases !== undefined && !isTextList(place.searchAliases)) ||
       !isCoordinateResourceList(resources, positions) ||
       !isCoordinateResourceList(discoveries, positions) ||
       (discoveries !== undefined && layer !== 'village')

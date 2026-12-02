@@ -3,6 +3,7 @@ import { getMapDisplayPoint } from '../../miniprogram/subpkg-world-map/chart-anc
 import {
   getWorldMapLayer,
   presentWorldMapDetail,
+  searchWorldMapPlaces,
   selectWorldMapPosition,
 } from '../../miniprogram/subpkg-world-map/detail-presenter'
 import type { RuntimeMapPlace } from '../../miniprogram/subpkg-world-map/map-data'
@@ -114,4 +115,46 @@ it('共址探索物由村莊卡展示，其他位置的探索點仍可單獨定�
       positions: [{ x: 410, y: 380 }],
     },
   ])
+})
+
+it('搜尋星座可找到天文發現及線索，搜尋貨名可找到販售港口及換貨村莊', () => {
+  const [position] = site.positions
+  const clue: RuntimeMapPlace = {
+    id: 'auriga-clue',
+    name: '御夫座',
+    layer: 'sea',
+    method: '沉船線索',
+    category: '天文',
+    positions: [position],
+    location: { kind: 'game', latitude: 60.41, longitude: -2.6 },
+  }
+  const discovery: RuntimeMapPlace = {
+    ...clue,
+    id: 'auriga',
+    method: '海上探索',
+  }
+  const port: RuntimeMapPlace = {
+    id: 'port',
+    name: '伯南布哥',
+    layer: 'port',
+    goods: [{ id: 'trade3', name: '青椒' }],
+    positions: [position],
+  }
+  const places = [clue, discovery, site, port]
+  expect(searchWorldMapPlaces(places, '星座')).toEqual([clue, discovery])
+  expect(searchWorldMapPlaces(places, '星座线索')).toEqual([clue])
+  expect(searchWorldMapPlaces(places, '御夫座')).toEqual([clue, discovery])
+  expect(searchWorldMapPlaces(places, '青椒')).toEqual([port])
+  expect(searchWorldMapPlaces(places, '海螺珍珠')).toEqual([site])
+  expect(searchWorldMapPlaces(places, '珊瑚')).toEqual([])
+  const renamed = { ...site, name: '黑海附近村莊', searchAliases: ['庫德人村莊'] }
+  expect(searchWorldMapPlaces([renamed], '库德人村庄')).toEqual([renamed])
+  expect(presentWorldMapDetail(clue, position, () => null)).toMatchObject({
+    coordinateLabel: '線索經緯',
+    coordinates: '北緯 60.41° · 西經 2.60°',
+    locationNote: expect.stringContaining('調查沉船'),
+  })
+  const reference = { ...site, location: { kind: 'reference' as const } }
+  expect(getMapDisplayPoint(reference, position)).toEqual(position)
+  expect(presentWorldMapDetail(reference, position, () => null).coordinateLabel).toBe('參考位置')
 })

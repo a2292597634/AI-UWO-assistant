@@ -71,8 +71,8 @@ const toListItem = (
 ): TradeListItem => ({
   ...entry,
   iconFailed,
-  peakLabel: seasonLabel(entry.peakSeasonIds, reference),
-  lowLabel: seasonLabel(entry.lowSeasonIds, reference),
+  peakLabel: entry.seasonDataPending ? '待確認' : seasonLabel(entry.peakSeasonIds, reference),
+  lowLabel: entry.seasonDataPending ? '待確認' : seasonLabel(entry.lowSeasonIds, reference),
   salesLabel: salesLabel(entry),
   rankLabel: rankLabel(entry.rank),
 })

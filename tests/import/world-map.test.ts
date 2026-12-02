@@ -213,3 +213,15 @@ describe('世界地圖資料', () => {
     expect(() => buildWorldMapPlaces(data, detailsPorts, detailsGoods)).toThrow('village01')
   })
 })
+
+it('換貨材料可在來源未提供數量時保留名稱，明示的無效數量仍被拒絕', () => {
+  const data = importWorldMap(detailsSource, detailsLanguage)
+  const recipe = data.places[1].barters![0]
+  Reflect.deleteProperty(recipe.product, 'quantity')
+  Reflect.deleteProperty(recipe.requirements[0], 'quantity')
+  const [, village] = buildWorldMapPlaces(data, detailsPorts, detailsGoods)
+  expect(village.barters?.[0].product).toEqual({ id: 'trade03', name: '海螺珍珠' })
+  expect(village.barters?.[0].requirements[0]).toEqual({ id: 'trade01', name: '鹽' })
+  recipe.product.quantity = 0
+  expect(() => buildWorldMapPlaces(data, detailsPorts, detailsGoods)).toThrow('trade03')
+})

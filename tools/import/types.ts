@@ -168,7 +168,8 @@ export interface CanonicalTradeGood {
   lowSeasonIds: string[]
   iconId: string | null
   searchAliases?: string[]
-  sourceRefs: { voyageTw: string }
+  seasonDataPending?: true
+  sourceRefs: { voyageTw: string } | { officialNotice: string }
 }
 
 export interface CanonicalTradePort {

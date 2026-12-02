@@ -38,7 +38,7 @@ describe('貿易品 runtime 輸出', () => {
     const details = buildTradeGoodDetails(dataset)
     const wine = index.find((item) => item.id === 'trade0615')
 
-    expect(index).toHaveLength(656)
+    expect(index).toHaveLength(dataset.tradeGoods.length)
     expect(wine).toMatchObject({
       id: 'trade0615',
       name: '葡萄酒',
@@ -46,6 +46,18 @@ describe('貿易品 runtime 輸出', () => {
       salesMode: 'fixed-port',
       salesPortCount: 2,
       iconPath: '/subpkg-assets-0/imgs/trade_trade0615.png',
+    })
+    expect(index.find((item) => item.id === 'tradeOfficialGreenPepper')).toMatchObject({
+      name: '青椒',
+      salesMode: 'fixed-port',
+      salesPortCount: 2,
+      seasonDataPending: true,
+      iconPath: '',
+    })
+    expect(details.tradeOfficialGreenPepper).toMatchObject({
+      salesPortIds: ['town11102', 'town11108'],
+      seasonDataPending: true,
+      iconPath: '',
     })
     expect(reference.ports).toHaveLength(224)
     expect(reference.seasonProfiles).toHaveLength(10)

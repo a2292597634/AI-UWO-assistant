@@ -112,6 +112,7 @@ export interface RuntimeTradeGoodIndexEntry {
   salesPortCount: number
   peakSeasonIds: string[]
   lowSeasonIds: string[]
+  seasonDataPending?: true
   searchAliases: string[]
   iconPath: string
 }
@@ -126,6 +127,7 @@ export interface RuntimeTradeGoodDetail {
   salesPortIds: string[]
   peakSeasonIds: string[]
   lowSeasonIds: string[]
+  seasonDataPending?: true
   iconId: string | null
   iconPath: string
 }

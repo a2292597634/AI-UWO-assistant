@@ -1993,7 +1993,8 @@
         "trade1214": ["工業 Lv.3", "紡織商"],
         "trade1226": ["費雷羅户主", "萊昂·費雷羅"],
         "trade0724": ["區域獨佔"],
-        "trade0316": ["商會獨佔"]
+        "trade0316": ["商會獨佔"],
+        "tradeOfficialDhakaMuslin": ["商會獨佔"]
       }
     },
     {
@@ -2597,7 +2598,8 @@
         "trade1810": ["工業 Lv.3", "寶石商"],
         "trade1226": ["費雷羅户主", "萊昂·費雷羅"],
         "trade0724": ["區域獨佔"],
-        "trade0316": ["商會獨佔"]
+        "trade0316": ["商會獨佔"],
+        "tradeOfficialDhakaMuslin": ["商會獨佔"]
       }
     },
     {
@@ -3264,7 +3266,8 @@
         "trade1810": ["工業 Lv.3"],
         "trade1502": ["商業 Lv.3", "投資 240 萬"],
         "trade1720": ["軍事 Lv.3", "香料商"],
-        "trade0316": ["商會獨佔"]
+        "trade0316": ["商會獨佔"],
+        "tradeOfficialDhakaMuslin": ["商會獨佔"]
       }
     },
     {
@@ -3283,7 +3286,8 @@
       "purchaseConditions": {
         "trade0503": ["軍事 Lv.4"],
         "trade1808": ["工業 Lv.2", "寶石商"],
-        "trade1331": ["商會獨佔"]
+        "trade1331": ["商會獨佔"],
+        "tradeOfficialDhakaMuslin": ["商會獨佔"]
       }
     },
     {
@@ -46772,6 +46776,24 @@
           ],
           "conditions": ["信賴"],
           "maxQuantity": 100
+        },
+        {
+          "id": "official-barter-nutmeg-malay",
+          "product": {
+            "id": "tradeOfficialNutmegBox"
+          },
+          "requirements": [
+            {
+              "id": "trade0923"
+            },
+            {
+              "id": "trade1811"
+            },
+            {
+              "id": "tradeOfficialDhakaMuslin"
+            }
+          ],
+          "conditions": ["賽季 7 限定，2026/12/09 維護前"]
         }
       ]
     },
@@ -50304,7 +50326,7 @@
     },
     {
       "id": "discov19d045",
-      "name": "庫德人村莊",
+      "name": "黑海附近村莊",
       "positions": [
         {
           "x": 5658,
@@ -50379,8 +50401,29 @@
               "quantity": 2
             }
           ]
+        },
+        {
+          "id": "official-barter-albarello",
+          "product": {
+            "id": "tradeOfficialAlbarello"
+          },
+          "requirements": [
+            {
+              "id": "trade0910"
+            },
+            {
+              "id": "trade07T033"
+            },
+            {
+              "id": "trade0919"
+            },
+            {
+              "id": "trade0909"
+            }
+          ]
         }
-      ]
+      ],
+      "searchAliases": ["庫德人村莊"]
     },
     {
       "id": "discov19d046",
@@ -50484,6 +50527,24 @@
           ],
           "conditions": ["使節"],
           "maxQuantity": 200
+        },
+        {
+          "id": "official-barter-nutmeg-khmer",
+          "product": {
+            "id": "tradeOfficialNutmegBox"
+          },
+          "requirements": [
+            {
+              "id": "trade0923"
+            },
+            {
+              "id": "trade1811"
+            },
+            {
+              "id": "trade1208"
+            }
+          ],
+          "conditions": ["賽季 7 限定，2026/12/09 維護前", "協商戰略專業知識 Lv.24"]
         }
       ]
     },
@@ -51679,6 +51740,24 @@
           ],
           "conditions": ["友好"],
           "maxQuantity": 20
+        },
+        {
+          "id": "official-barter-nutmeg-melanesian",
+          "product": {
+            "id": "tradeOfficialNutmegBox"
+          },
+          "requirements": [
+            {
+              "id": "trade0923"
+            },
+            {
+              "id": "trade1811"
+            },
+            {
+              "id": "trade1208"
+            }
+          ],
+          "conditions": ["賽季 7 限定，2026/12/09 維護前"]
         }
       ]
     },
@@ -52263,6 +52342,502 @@
       "layer": "sea",
       "method": "線索",
       "category": "天文"
+    },
+    {
+      "id": "official-clue-auriga",
+      "name": "御夫座",
+      "layer": "sea",
+      "method": "沉船線索",
+      "category": "天文",
+      "positions": [
+        {
+          "x": 4597,
+          "y": 846
+        }
+      ],
+      "location": {
+        "kind": "game",
+        "latitude": 60.42,
+        "longitude": -2.65
+      }
+    },
+    {
+      "id": "official-clue-canes-venatici",
+      "name": "獵犬座",
+      "layer": "sea",
+      "method": "沉船線索",
+      "category": "天文",
+      "positions": [
+        {
+          "x": 5316,
+          "y": 578
+        }
+      ],
+      "location": {
+        "kind": "game",
+        "latitude": 64.87,
+        "longitude": 23.32
+      }
+    },
+    {
+      "id": "official-clue-corvus",
+      "name": "烏鴉座",
+      "layer": "sea",
+      "method": "沉船線索",
+      "category": "天文",
+      "positions": [
+        {
+          "x": 3982,
+          "y": 1241
+        }
+      ],
+      "location": {
+        "kind": "game",
+        "latitude": 52.59,
+        "longitude": -24.82
+      }
+    },
+    {
+      "id": "official-clue-monoceros",
+      "name": "麒麟座",
+      "layer": "sea",
+      "method": "沉船線索",
+      "category": "天文",
+      "positions": [
+        {
+          "x": 4347,
+          "y": 927
+        }
+      ],
+      "location": {
+        "kind": "game",
+        "latitude": 58.95,
+        "longitude": -11.65
+      }
+    },
+    {
+      "id": "official-discovery-mjolnir",
+      "name": "雷神的錘子",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "寶物",
+      "positions": [
+        {
+          "x": 4833,
+          "y": 676
+        }
+      ],
+      "location": { "kind": "reference" },
+      "rank": 5,
+      "region": "卑爾根附近"
+    },
+    {
+      "id": "official-discovery-cave-bear-fossil",
+      "name": "穴居熊化石",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "化石",
+      "positions": [
+        {
+          "x": 5228,
+          "y": 749
+        }
+      ],
+      "location": { "kind": "reference" },
+      "rank": 4,
+      "region": "斯德哥爾摩附近"
+    },
+    {
+      "id": "official-discovery-torc",
+      "name": "托克",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "歷史遺物",
+      "positions": [
+        {
+          "x": 5091,
+          "y": 298
+        }
+      ],
+      "location": { "kind": "reference" },
+      "rank": 2,
+      "region": "那維克附近"
+    },
+    {
+      "id": "official-discovery-odoacers-sword",
+      "name": "奧多亞克的寶劍",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "寶物",
+      "positions": [
+        {
+          "x": 4834,
+          "y": 1108
+        }
+      ],
+      "location": { "kind": "reference" },
+      "rank": 4,
+      "region": "阿姆斯特丹附近"
+    },
+    {
+      "id": "official-village-lusitanian",
+      "name": "盧西坦人的村莊",
+      "layer": "village",
+      "method": "村莊",
+      "category": "村莊",
+      "positions": [
+        {
+          "x": 4452,
+          "y": 1564
+        }
+      ],
+      "location": { "kind": "reference" },
+      "barters": [
+        {
+          "id": "official-barter-smoked-saffron",
+          "product": {
+            "id": "tradeOfficialSmokedSaffron"
+          },
+          "requirements": [
+            {
+              "id": "tradeOfficialAlbarello"
+            },
+            {
+              "id": "trade1516"
+            },
+            {
+              "id": "trade0202"
+            },
+            {
+              "id": "trade0909"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "official-discovery-lake-ladoga",
+      "name": "拉多加湖",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "地理",
+      "positions": [
+        {
+          "x": 5228,
+          "y": 749
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 4,
+      "region": "斯德哥爾摩附近"
+    },
+    {
+      "id": "official-discovery-nordkapp",
+      "name": "挪威北角",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "地理",
+      "positions": [
+        {
+          "x": 5091,
+          "y": 298
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 4,
+      "region": "那維克附近"
+    },
+    {
+      "id": "official-discovery-iceland",
+      "name": "冰島",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "地理",
+      "positions": [
+        {
+          "x": 4076,
+          "y": 439
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 3,
+      "region": "冰島南部"
+    },
+    {
+      "id": "official-discovery-skye-island",
+      "name": "斯凱島",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "地理",
+      "positions": [
+        {
+          "x": 4680,
+          "y": 984
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 2,
+      "region": "倫敦附近"
+    },
+    {
+      "id": "official-discovery-aurelius-equestrian-statue",
+      "name": "奧理略騎馬像",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "歷史遺物",
+      "positions": [
+        {
+          "x": 5099,
+          "y": 1612
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 4,
+      "region": "拿坡里附近"
+    },
+    {
+      "id": "official-discovery-trajan-emperor-relief",
+      "name": "圖拉真大帝的浮雕",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "歷史遺物",
+      "positions": [
+        {
+          "x": 5099,
+          "y": 1612
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 4,
+      "region": "拿坡里附近"
+    },
+    {
+      "id": "official-discovery-mouflon",
+      "name": "摩弗倫羊",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "哺乳類",
+      "positions": [
+        {
+          "x": 4882,
+          "y": 1178
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 4,
+      "region": "萊茵河下游"
+    },
+    {
+      "id": "official-discovery-wolverine",
+      "name": "貂熊",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "哺乳類",
+      "positions": [
+        {
+          "x": 5091,
+          "y": 298
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 3,
+      "region": "那維克附近"
+    },
+    {
+      "id": "official-discovery-urnes-stave-church",
+      "name": "烏爾內斯木板教堂",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "宗教建築",
+      "positions": [
+        {
+          "x": 4833,
+          "y": 676
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 4,
+      "region": "卑爾根附近"
+    },
+    {
+      "id": "official-discovery-novgorod-saint-sophia-cathedral",
+      "name": "諾夫哥羅德聖索菲亞大教堂",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "宗教建築",
+      "positions": [
+        {
+          "x": 5228,
+          "y": 749
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 4,
+      "region": "斯德哥爾摩附近"
+    },
+    {
+      "id": "official-discovery-mystras",
+      "name": "密斯特拉",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "史蹟",
+      "positions": [
+        {
+          "x": 5365,
+          "y": 1724
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 2,
+      "region": "雅典附近"
+    },
+    {
+      "id": "official-discovery-ryurik-tomb",
+      "name": "留里克之墓",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "史蹟",
+      "positions": [
+        {
+          "x": 5791,
+          "y": 424
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 5,
+      "region": "阿爾漢格爾斯克附近"
+    },
+    {
+      "id": "official-discovery-edelweiss",
+      "name": "高山火絨草",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "雙子葉",
+      "positions": [
+        {
+          "x": 5099,
+          "y": 1612
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 5,
+      "region": "拿坡里附近"
+    },
+    {
+      "id": "official-discovery-lavrentiev-manuscript",
+      "name": "拉夫連季耶夫編年史",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "歷史遺物",
+      "positions": [
+        {
+          "x": 5228,
+          "y": 749
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 4,
+      "region": "斯德哥爾摩附近"
+    },
+    {
+      "id": "official-discovery-rancho-medos",
+      "name": "蘭塞奧茲牧草地",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "史蹟",
+      "positions": [
+        {
+          "x": 2739,
+          "y": 1555
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 4,
+      "region": "科哈塞特附近"
+    },
+    {
+      "id": "official-discovery-bear-island",
+      "name": "熊島",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "地理",
+      "positions": [
+        {
+          "x": 5091,
+          "y": 298
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 3,
+      "region": "那維克附近"
+    },
+    {
+      "id": "official-discovery-platanus-fossil",
+      "name": "懸鈴木化石",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "化石",
+      "positions": [
+        {
+          "x": 4439,
+          "y": 1706
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 2,
+      "region": "里斯本附近"
+    },
+    {
+      "id": "official-discovery-hermes-statue",
+      "name": "赫爾墨斯神像",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "宗教遺物",
+      "positions": [
+        {
+          "x": 5365,
+          "y": 1724
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 2,
+      "region": "雅典附近"
     }
   ]
 }

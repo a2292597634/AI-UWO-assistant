@@ -1,3 +1,4 @@
+import { normalizeSearchText } from '../domain/search-text'
 import { getMapDisplayPoint } from './chart-anchors'
 import {
   MAP_LAYERS,
@@ -43,6 +44,33 @@ export function getWorldMapLayer(
   })
 }
 
+function isConstellationClue({ category, method }: RuntimeMapPlace): boolean {
+  return category === '天文' && (method === '線索' || method === '沉船線索')
+}
+
+export function searchWorldMapPlaces(
+  places: readonly RuntimeMapPlace[],
+  query: string,
+): RuntimeMapPlace[] {
+  const value = normalizeSearchText(query)
+  if (!value) return []
+  if (value === normalizeSearchText('星座線索')) {
+    return places.filter(isConstellationClue)
+  }
+  if (value === '星座' || value === '天文') {
+    return places.filter(({ category }) => category === '天文')
+  }
+
+  const matches = (name: string) => normalizeSearchText(name).includes(value)
+  return places.filter(
+    ({ name, searchAliases, goods, barters }) =>
+      matches(name) ||
+      searchAliases?.some(matches) ||
+      goods?.some((good) => matches(good.name)) ||
+      barters?.some(({ product }) => matches(product.name)),
+  )
+}
+
 export function describeMapPlace(place: RuntimeMapPlace): string {
   return [...new Set([place.method ?? layerNames.get(place.layer), place.region ?? place.category])]
     .filter(Boolean)
@@ -62,7 +90,11 @@ export function presentWorldMapDetail(
   position: Point,
   thumbnail: (id: string) => TradeThumbnail | null,
 ) {
-  const { latitude, longitude } = unprojectMapCoordinate(getMapDisplayPoint(place, position))
+  const constellationClue = isConstellationClue(place)
+  const { latitude, longitude } =
+    place.location?.kind === 'game'
+      ? place.location
+      : unprojectMapCoordinate(getMapDisplayPoint(place, position))
   const lat = `${latitude >= 0 ? '北緯' : '南緯'} ${Math.abs(latitude).toFixed(2)}°`
   const lon = `${longitude >= 0 ? '東經' : '西經'} ${Math.abs(longitude).toFixed(2)}°`
   const rank = place.rank ? ` · ${place.rank} 級` : ''
@@ -72,7 +104,18 @@ export function presentWorldMapDetail(
     title: place.name,
     layer: place.layer,
     caption: describeMapPlace(place) + rank,
+    coordinateLabel:
+      place.location?.kind === 'reference'
+        ? '參考位置'
+        : constellationClue
+          ? '線索經緯'
+          : '海圖經緯',
     coordinates: `${lat} · ${lon}`,
+    sourceCoordinateLabel: place.location ? '海圖格網' : '來源格網',
+    locationNote: constellationClue
+      ? (place.method === '沉船線索' ? '在標示位置附近調查沉船。' : '') +
+        '取得線索後，可在遊戲世界地圖查看發現位置。'
+      : '',
     sourceCoordinates: `X ${position.x} · Y ${position.y}`,
     languages: place.languages?.join('、') ?? '',
     belief: place.belief ?? '',
