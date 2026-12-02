@@ -79,7 +79,23 @@
           "items": { "type": "string", "minLength": 1 },
           "uniqueItems": true
         },
-        "sourceRefs": { "$ref": "#/$defs/sourceRefs" }
+        "seasonDataPending": { "const": true },
+        "sourceRefs": {
+          "oneOf": [
+            { "$ref": "#/$defs/sourceRefs" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["officialNotice"],
+              "properties": {
+                "officialNotice": {
+                  "type": "string",
+                  "pattern": "^https://uwo[.]floor[.]line[.]games/tw/bbsCmn/detail/[0-9]+$"
+                }
+              }
+            }
+          ]
+        }
       }
     },
     "tradeType": {

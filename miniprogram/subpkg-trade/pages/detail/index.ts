@@ -48,6 +48,7 @@ const emptyView: TradeDetailPageState = {
   ports: [],
   legend: { season: [], status: [] },
   hasPorts: false,
+  seasonDataPending: false,
   emptyMessage: '目前沒有固定銷售港口矩陣',
 }
 

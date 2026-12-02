@@ -2,9 +2,10 @@ import type { RuntimeMapPlace } from './map-data'
 import type { Point } from './viewport'
 
 export function getMapDisplayPoint(
-  place: Pick<RuntimeMapPlace, 'layer' | 'name' | 'category' | 'method'>,
+  place: Pick<RuntimeMapPlace, 'layer' | 'name' | 'category' | 'method' | 'location'>,
   position: Point,
 ): Point {
+  if (place.location) return position
   if (place.layer === 'port') {
     // Voyage 港口格網記錄的是容器左上角。依繁中標籤寬度取圖標底緣中點。
     const wrapperWidth = Math.max(62, [...place.name].length * 11 + 10)

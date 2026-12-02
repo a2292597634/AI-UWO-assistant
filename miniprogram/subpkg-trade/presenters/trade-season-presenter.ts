@@ -21,6 +21,7 @@ export interface TradeDetailPageState {
     status: Array<{ key: string; name: string; glyph: string }>
   }
   hasPorts: boolean
+  seasonDataPending: boolean
   emptyMessage: string | null
 }
 
@@ -52,6 +53,7 @@ export const presentTradeDetail = (
   gameMonth: number,
 ): TradeDetailPageState => {
   const ports = buildTradePortMatrix(detail, reference, gameMonth)
+  const seasonDataPending = detail.seasonDataPending === true
 
   return {
     title: {
@@ -60,8 +62,8 @@ export const presentTradeDetail = (
       categoryIconPath: getTradeCategoryIconPath(detail.categoryId),
       categoryName: detail.categoryName,
       rankLabel: detail.rank === null ? '等級待補' : `名產 Lv.${detail.rank}`,
-      peakLabel: seasonSummary(detail.peakSeasonIds, reference),
-      lowLabel: seasonSummary(detail.lowSeasonIds, reference),
+      peakLabel: seasonDataPending ? '待確認' : seasonSummary(detail.peakSeasonIds, reference),
+      lowLabel: seasonDataPending ? '待確認' : seasonSummary(detail.lowSeasonIds, reference),
     },
     currentGameMonth: gameMonth,
     currentMonthLabel: `${gameMonth}月`,
@@ -75,6 +77,7 @@ export const presentTradeDetail = (
       ],
     },
     hasPorts: ports.length > 0,
+    seasonDataPending,
     emptyMessage: ports.length > 0 ? null : '目前沒有固定銷售港口矩陣',
   }
 }

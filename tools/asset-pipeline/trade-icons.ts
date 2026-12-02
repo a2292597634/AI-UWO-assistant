@@ -9,7 +9,8 @@ export interface TradeIconSource {
 
 export const resolveTradeIconImageId = (
   trade: Pick<CanonicalTradeGood, 'id' | 'iconId' | 'sourceRefs'>,
-): string => trade.iconId ?? trade.sourceRefs.voyageTw
+): string | undefined =>
+  trade.iconId ?? ('voyageTw' in trade.sourceRefs ? trade.sourceRefs.voyageTw : undefined)
 
 export const tradeIconFilename = (imageId: string): string => `trade_${imageId}.png`
 
@@ -24,6 +25,7 @@ export const buildTradeIconSources = (trades: readonly CanonicalTradeGood[]): Tr
 
   for (const trade of trades) {
     const imageId = resolveTradeIconImageId(trade)
+    if (!imageId) continue
     const tradeIds = sources.get(imageId) ?? []
     tradeIds.push(trade.id)
     sources.set(imageId, tradeIds)

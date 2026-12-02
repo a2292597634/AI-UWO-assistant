@@ -11,8 +11,14 @@ describe('貿易品 runtime contract', () => {
     const reference = getTradeReference()
     const wine = goods.find((item) => item.id === 'trade0615')
 
-    expect(goods).toHaveLength(656)
-    expect(goods.every((item) => item.iconPath.length > 0)).toBe(true)
+    expect(goods).toHaveLength(661)
+    expect(goods.filter((item) => !item.iconPath).map((item) => item.name)).toEqual([
+      '阿爾巴雷洛',
+      '達卡薄紗',
+      '青椒',
+      '肉豆蔻箱',
+      '煙燻番紅花',
+    ])
     expect(wine).toMatchObject({
       name: '葡萄酒',
       categoryId: '06',
@@ -35,7 +41,7 @@ describe('貿易品 runtime contract', () => {
     expect(
       goods.every((item) => {
         const detail = getTradeDetail(item.id)
-        return detail !== null && detail.iconPath.length > 0
+        return detail !== null && detail.iconPath === item.iconPath
       }),
     ).toBe(true)
     expect(getTradeDetail('trade-does-not-exist')).toBeNull()

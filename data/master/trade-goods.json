@@ -10762,6 +10762,88 @@
       "sourceRefs": {
         "voyageTw": "trade20T913"
       }
+    },
+    {
+      "id": "tradeOfficialGreenPepper",
+      "name": "青椒",
+      "categoryId": "unclassified",
+      "categoryName": "分類待確認",
+      "rank": null,
+      "salesMode": "fixed-port",
+      "salesPortIds": ["town11102", "town11108"],
+      "peakSeasonIds": [],
+      "lowSeasonIds": [],
+      "seasonDataPending": true,
+      "iconId": null,
+      "searchAliases": [],
+      "sourceRefs": {
+        "officialNotice": "https://uwo.floor.line.games/tw/bbsCmn/detail/1791253716695023995"
+      }
+    },
+    {
+      "id": "tradeOfficialSmokedSaffron",
+      "name": "煙燻番紅花",
+      "categoryId": "02",
+      "categoryName": "調味料",
+      "rank": null,
+      "salesMode": "barter",
+      "salesPortIds": [],
+      "peakSeasonIds": [],
+      "lowSeasonIds": [],
+      "iconId": null,
+      "searchAliases": [],
+      "sourceRefs": {
+        "officialNotice": "https://uwo.floor.line.games/tw/bbsCmn/detail/1791253716695023995"
+      }
+    },
+    {
+      "id": "tradeOfficialAlbarello",
+      "name": "阿爾巴雷洛",
+      "categoryId": "13",
+      "categoryName": "工藝品",
+      "rank": null,
+      "salesMode": "barter",
+      "salesPortIds": [],
+      "peakSeasonIds": [],
+      "lowSeasonIds": [],
+      "iconId": null,
+      "searchAliases": [],
+      "sourceRefs": {
+        "officialNotice": "https://uwo.floor.line.games/tw/bbsCmn/detail/1791253716695023995"
+      }
+    },
+    {
+      "id": "tradeOfficialNutmegBox",
+      "name": "肉豆蔻箱",
+      "categoryId": "02",
+      "categoryName": "調味料",
+      "rank": null,
+      "salesMode": "barter",
+      "salesPortIds": [],
+      "peakSeasonIds": [],
+      "lowSeasonIds": [],
+      "iconId": null,
+      "searchAliases": [],
+      "sourceRefs": {
+        "officialNotice": "https://uwo.floor.line.games/tw/bbsCmn/detail/1785720013899011234"
+      }
+    },
+    {
+      "id": "tradeOfficialDhakaMuslin",
+      "name": "達卡薄紗",
+      "categoryId": "12",
+      "categoryName": "織物",
+      "rank": null,
+      "salesMode": "fixed-port",
+      "salesPortIds": ["town15103", "town15105", "town15106", "town15107"],
+      "peakSeasonIds": [],
+      "lowSeasonIds": [],
+      "seasonDataPending": true,
+      "iconId": null,
+      "searchAliases": [],
+      "sourceRefs": {
+        "officialNotice": "https://uwo.floor.line.games/tw/bbsCmn/detail/1785720013899011234"
+      }
     }
   ],
   "tradeTypes": [
@@ -10882,6 +10964,12 @@
     {
       "id": "20",
       "name": "槍砲類",
+      "peakSeasonIds": [],
+      "lowSeasonIds": []
+    },
+    {
+      "id": "unclassified",
+      "name": "分類待確認",
       "peakSeasonIds": [],
       "lowSeasonIds": []
     }

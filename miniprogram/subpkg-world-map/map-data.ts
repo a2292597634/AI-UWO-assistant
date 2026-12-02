@@ -25,8 +25,10 @@ export interface MapCoordinateResources {
 export interface MapPlace {
   id: string
   name: string
+  searchAliases?: string[]
   layer: MapLayer
   positions: Point[]
+  location?: { kind: 'game'; latitude: number; longitude: number } | { kind: 'reference' }
   region?: string
   languages?: string[]
   belief?: string
@@ -43,7 +45,7 @@ export interface MapPortGood extends MapItem {
 
 export interface MapTradeQuantityReference {
   id: string
-  quantity: number
+  quantity?: number
 }
 
 export type MapTradeQuantity = MapItem & MapTradeQuantityReference

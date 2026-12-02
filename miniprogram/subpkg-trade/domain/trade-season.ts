@@ -33,7 +33,7 @@ export const getTradeSeasonStatus = (
   trade: RuntimeTradeGoodDetail,
   seasonId: string | null,
 ): TradeSeasonStatus => {
-  if (seasonId === null || seasonId === '') {
+  if (trade.seasonDataPending || seasonId === null || seasonId === '') {
     return 'unknown'
   }
 

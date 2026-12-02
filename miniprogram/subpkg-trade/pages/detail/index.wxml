@@ -20,7 +20,7 @@
             binderror="onTradeIconError"
             aria-label="{{title.name}}圖示"
           />
-          <text wx:else class="trade-detail__icon-fallback">圖示載入失敗</text>
+          <text wx:else class="trade-detail__icon-fallback">{{title.iconPath ? '圖示載入失敗' : '暫無圖示'}}</text>
         </view>
         <view class="trade-detail__hero-copy">
           <text class="trade-detail__eyebrow">貿易品詳情</text>
@@ -52,7 +52,7 @@
       <text class="trade-detail__current-note">以 2026 年 9 月 3 日 09:00（中國大陸時間）為 12 月基準</text>
     </view>
 
-    <view class="trade-legend">
+    <view wx:if="{{!seasonDataPending}}" class="trade-legend">
       <view class="trade-legend__heading">
         <text class="trade-legend__title">季節／天候</text>
         <view class="trade-legend__status">
@@ -71,10 +71,11 @@
 
     <view wx:if="{{hasPorts}}" class="trade-matrix">
       <view class="trade-matrix__heading">
-        <text class="trade-matrix__title">各港口 1–12 月完整資料</text>
-        <text class="trade-matrix__hint">第 {{currentMonthLabel}} 已標示目前月份</text>
+        <text class="trade-matrix__title">{{seasonDataPending ? '固定販售港口' : '各港口 1–12 月完整資料'}}</text>
+        <text wx:if="{{seasonDataPending}}" class="trade-matrix__hint">旺淡季資料待確認</text>
+        <text wx:else class="trade-matrix__hint">第 {{currentMonthLabel}} 已標示目前月份</text>
       </view>
-      <view class="trade-month-grid trade-month-grid--header">
+      <view wx:if="{{!seasonDataPending}}" class="trade-month-grid trade-month-grid--header">
         <view
           wx:for="{{monthLabels}}"
           wx:key="*this"
@@ -87,7 +88,7 @@
           <text>{{item.portName}}</text>
           <text wx:if="{{item.regionName}}" class="trade-port-card__region"> · {{item.regionName}}</text>
         </view>
-        <view class="trade-month-grid">
+        <view wx:if="{{!seasonDataPending}}" class="trade-month-grid">
           <view
             wx:for="{{item.months}}"
             wx:key="month"

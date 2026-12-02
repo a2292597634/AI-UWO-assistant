@@ -78,6 +78,27 @@ describe('trade season presenter', () => {
     expect(view.legend.status).toContainEqual({ key: 'peak', name: '旺季', glyph: '▲' })
   })
 
+  it('保留已確認的港口，將尚無來源的季節資料標為待補', () => {
+    const view = presentTradeDetail(
+      {
+        ...detail,
+        peakSeasonIds: [],
+        lowSeasonIds: [],
+        seasonDataPending: true,
+      },
+      reference,
+      12,
+    )
+
+    expect(view.title.peakLabel).toBe('待確認')
+    expect(view.title.lowLabel).toBe('待確認')
+    expect(view.hasPorts).toBe(true)
+    expect(view.ports.map(({ portName }) => portName)).toEqual(['橫濱', '長崎'])
+    expect(
+      view.ports.flatMap(({ months }) => months).every(({ status }) => status === 'unknown'),
+    ).toBe(true)
+  })
+
   it('keeps goods without fixed sales ports in an explicit empty state', () => {
     const view = presentTradeDetail(
       { ...detail, salesMode: 'barter', salesPortIds: [] },

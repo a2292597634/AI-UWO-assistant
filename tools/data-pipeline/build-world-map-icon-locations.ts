@@ -19,7 +19,9 @@ export function buildWorldMapIconLocations(
   if (cells.size !== imageIds.length) throw new Error('世界地圖交易品圖集包含重複圖檔')
   const locations: Record<string, Cell> = {}
   for (const trade of goods) {
-    const index = cells.get(resolveTradeIconImageId(trade))
+    const imageId = resolveTradeIconImageId(trade)
+    if (!imageId) continue
+    const index = cells.get(imageId)
     if (index === undefined) continue
     const slot = index % MAP_ICON_ATLAS_CAPACITY
     locations[trade.id] = [
