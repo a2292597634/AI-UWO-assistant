@@ -44,18 +44,22 @@
   <view wx:if="{{supplementReportId}}" class="supplement-mask" bindtap="onCloseSupplement">
     <view class="supplement-sheet" catchtap="noop">
       <text class="supplement-sheet__title">補充資料</text>
-      <textarea class="supplement-textarea" value="{{supplementText}}" maxlength="500" placeholder="請依管理員回覆補充說明" bindinput="onSupplementInput"></textarea>
-      <input class="supplement-input" value="{{supplementSourceUrl}}" placeholder="來源網址（選填）" bindinput="onSupplementSourceInput" />
+      <label class="supplement-hint" for="supplement-text">補充說明</label>
+      <textarea id="supplement-text" name="supplementText" class="supplement-textarea" value="{{supplementText}}" maxlength="500" placeholder="請依管理員回覆補充說明" aria-label="補充說明" aria-describedby="{{supplementContentError ? 'supplement-content-error' : ''}}" data-field="text" focus="{{focusedSupplementField === 'text'}}" bindblur="onSupplementFieldBlur" disabled="{{submittingSupplement}}" bindinput="onSupplementInput"></textarea>
+      <label class="supplement-hint" for="supplement-source">來源網址（選填）</label>
+      <input id="supplement-source" name="supplementSourceUrl" class="supplement-input" value="{{supplementSourceUrl}}" placeholder="貼上來源網頁地址" aria-label="來源網址（選填）" aria-invalid="{{!!supplementSourceError}}" aria-describedby="{{supplementSourceError ? 'supplement-source-error' : ''}}" data-field="sourceUrl" focus="{{focusedSupplementField === 'sourceUrl'}}" bindblur="onSupplementFieldBlur" disabled="{{submittingSupplement}}" bindinput="onSupplementSourceInput" />
+      <text wx:if="{{supplementSourceError}}" id="supplement-source-error" class="form-error" aria-role="alert" aria-live="polite">{{supplementSourceError}}</text>
       <text class="supplement-hint">證據截圖（選填），最多 3 張</text>
       <view class="supplement-images">
         <view wx:for="{{supplementTempPaths}}" wx:key="*this" class="supplement-image-wrap">
           <image class="supplement-image" src="{{item}}" mode="aspectFill" />
-          <text data-index="{{index}}" bindtap="onRemoveSupplementScreenshot">移除</text>
+          <button class="supplement-remove" data-index="{{index}}" aria-label="移除第 {{index + 1}} 張截圖" disabled="{{submittingSupplement}}" bindtap="onRemoveSupplementScreenshot">移除</button>
         </view>
-        <view wx:if="{{supplementTempPaths.length < 3}}" class="supplement-add" bindtap="onChooseSupplementScreenshots">＋ 添加截圖</view>
+        <button wx:if="{{supplementTempPaths.length < 3}}" class="supplement-add" disabled="{{submittingSupplement}}" bindtap="onChooseSupplementScreenshots">＋ 添加截圖</button>
       </view>
+      <text wx:if="{{supplementContentError}}" id="supplement-content-error" class="form-error" aria-role="alert" aria-live="polite">{{supplementContentError}}</text>
       <view class="supplement-actions">
-        <button class="ui-button ui-button--secondary" bindtap="onCloseSupplement">取消</button>
+        <button class="ui-button ui-button--secondary" bindtap="onCloseSupplement" disabled="{{submittingSupplement}}">取消</button>
         <button class="ui-button ui-button--primary" loading="{{submittingSupplement}}" disabled="{{submittingSupplement}}" bindtap="onSubmitSupplement">提交補充</button>
       </view>
     </view>

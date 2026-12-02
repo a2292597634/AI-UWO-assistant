@@ -292,6 +292,9 @@ describe('兌換結果與發起玩家綁定', () => {
     page.onCouponInput({ detail: { value: '' } } as never)
     await page.onSubmit()
     expect(mockCallFunction).not.toHaveBeenCalled()
+    expect(page.data).toMatchObject({ couponError: '請輸入或貼上兌換碼。' })
+    page.onCouponInput({ detail: { value: 'UPDATE2611' } } as never)
+    expect(page.data).toMatchObject({ couponError: '' })
   })
 })
 

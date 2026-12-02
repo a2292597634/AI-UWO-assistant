@@ -146,9 +146,9 @@
             </view>
             <view class="target-row__controls">
               <text class="target-row__goal-label">{{item.targetLevel === 0 ? '追蹤' : '目標'}}</text>
-              <input class="level-input" type="number" maxlength="2" value="{{item.targetLevel}}" bindblur="onTargetLevelBlur" data-id="{{item.id}}" aria-label="{{item.skillName}}目標等級" />
+              <input class="level-input" type="number" maxlength="2" value="{{item.targetLevel}}" bindblur="onTargetLevelBlur" data-id="{{item.id}}" aria-label="{{item.skillName}}的目標等級，可輸入 1 至 10" />
               <text class="target-row__goal-unit">Lv.</text>
-              <button class="target-row__remove" bindtap="onRemoveTarget" data-id="{{item.id}}" aria-label="刪除{{item.skillName}}目標">
+              <button class="target-row__remove" bindtap="onRemoveTarget" hover-class="target-row__remove--pressed" data-id="{{item.id}}" aria-label="刪除{{item.skillName}}目標">
                 <text aria-hidden="true">×</text>
               </button>
             </view>

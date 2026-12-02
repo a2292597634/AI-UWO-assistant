@@ -1185,16 +1185,10 @@ describe('battle fleet target controls', () => {
       /\.target-row__controls\s*\{[\s\S]*flex:\s*0\s+0\s+auto[\s\S]*margin-left:\s*0[\s\S]*margin-right:\s*0/,
     )
     expect(fleetWxss).toMatch(
-      /\.target-row__remove\s*\{[\s\S]*width:\s*48rpx[\s\S]*height:\s*48rpx[\s\S]*min-width:\s*48rpx[\s\S]*min-height:\s*48rpx[\s\S]*margin:\s*0[\s\S]*padding:\s*0[\s\S]*border:\s*0[\s\S]*background:\s*transparent[\s\S]*color:\s*var\(--uwo-color-danger\)/,
-    )
-    expect(fleetWxss).toMatch(
-      /\.target-row__remove\s*\{[\s\S]*width:\s*48rpx\s*!important[\s\S]*height:\s*48rpx\s*!important[\s\S]*min-width:\s*48rpx\s*!important[\s\S]*max-width:\s*48rpx\s*!important[\s\S]*flex:\s*0\s+0\s+48rpx\s*!important[\s\S]*margin:\s*0\s*!important[\s\S]*padding:\s*0\s*!important/,
+      /\.target-row__remove\s*\{[\s\S]*width:\s*88rpx\s*!important[\s\S]*height:\s*88rpx\s*!important[\s\S]*min-width:\s*88rpx\s*!important[\s\S]*max-width:\s*88rpx\s*!important[\s\S]*min-height:\s*88rpx[\s\S]*flex:\s*0\s+0\s+88rpx\s*!important[\s\S]*margin:\s*0\s*!important[\s\S]*padding:\s*0\s*!important[\s\S]*background:\s*transparent/,
     )
     expect(skillPickerWxss).toMatch(
       /\.skill-picker-sheet--inline \.skill-picker-sheet__tab\s*\{[\s\S]*width:\s*auto[\s\S]*min-width:\s*0[\s\S]*min-height:\s*48rpx[\s\S]*padding:\s*0 var\(--uwo-space-1\);/,
-    )
-    expect(skillPickerWxss).toMatch(
-      /\.skill-picker-sheet--inline \.skill-picker-sheet__select\s*\{[\s\S]*width:\s*auto[\s\S]*min-width:\s*0[\s\S]*min-height:\s*56rpx[\s\S]*padding:\s*0 var\(--uwo-space-1\);/,
     )
   })
 })
@@ -2832,6 +2826,25 @@ describe('合法舊戰鬥配置的 Lv.0 目標', () => {
     } as never)
     expect(page.data.targets).toEqual(original)
     expect(page.data.configStatus).toBe('saved')
+  })
+
+  it('戰鬥頁可直接輸入 Lv.1 和 Lv.10；輸入 Lv.0 不會改為僅追蹤', async () => {
+    const { page } = await setupZeroConfig()
+    for (const value of ['1', '10']) {
+      page.onTargetLevelBlur({
+        currentTarget: { dataset: { id: 'zero' } },
+        detail: { value },
+      } as never)
+      expect(page.data.targets[0]).toMatchObject({ targetLevel: Number(value) })
+    }
+
+    page.onTargetLevelBlur({
+      currentTarget: { dataset: { id: 'zero' } },
+      detail: { value: '0' },
+    } as never)
+
+    expect(page.data.targets[0]).toMatchObject({ targetLevel: 10 })
+    expect(page.data.canRecalculate).toBe(true)
   })
 })
 

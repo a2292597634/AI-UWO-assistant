@@ -2,29 +2,34 @@
   wx:if="{{presentation === 'sheet' && visible}}"
   class="skill-picker-sheet__mask"
   bindtap="onDismiss"
-  aria-label="關閉技能選擇"
+  aria-hidden="true"
 ></view>
 
 <view
   wx:if="{{presentation === 'inline' || (presentation === 'sheet' && visible)}}"
   class="skill-picker-sheet skill-picker-sheet--{{presentation}}"
+  aria-role="{{presentation === 'sheet' ? 'dialog' : 'region'}}"
+  aria-label="{{title}}"
 >
   <view class="skill-picker-sheet__header">
     <view class="skill-picker-sheet__heading-copy">
       <text class="skill-picker-sheet__title">{{title}}</text>
       <text class="skill-picker-sheet__hint">{{hint}}</text>
     </view>
-    <button wx:if="{{presentation === 'sheet'}}" class="skill-picker-sheet__dismiss" bindtap="onDismiss">關閉</button>
+    <button wx:if="{{presentation === 'sheet'}}" class="skill-picker-sheet__dismiss" bindtap="onDismiss" hover-class="skill-picker-sheet__action--pressed" aria-label="關閉{{title}}">關閉</button>
   </view>
 
-  <scroll-view wx:if="{{skillKinds.length > 0}}" class="skill-picker-sheet__kind-tabs" scroll-x enable-flex>
+  <scroll-view wx:if="{{skillKinds.length > 0}}" class="skill-picker-sheet__kind-tabs" scroll-x enable-flex aria-role="tablist" aria-label="技能類型">
     <view class="skill-picker-sheet__tabs-content">
       <button
         wx:for="{{skillKinds}}"
         wx:key="id"
         class="skill-picker-sheet__tab {{item.id === selectedKindId ? 'skill-picker-sheet__tab--active' : ''}}"
         bindtap="onKindChange"
+        hover-class="skill-picker-sheet__action--pressed"
         data-value="{{item.id}}"
+        aria-role="tab"
+        aria-selected="{{item.id === selectedKindId}}"
       >
         {{item.name}}
       </button>
@@ -35,12 +40,15 @@
     <text class="skill-picker-sheet__category-label">技能分類</text>
     <text class="skill-picker-sheet__category-scroll-hint">向右滑動可查看更多分類</text>
   </view>
-  <scroll-view wx:if="{{skillCategories.length > 0}}" class="skill-picker-sheet__category-tabs" scroll-x enable-flex aria-label="技能分類，可向右滑動查看更多">
+  <scroll-view wx:if="{{skillCategories.length > 0}}" class="skill-picker-sheet__category-tabs" scroll-x enable-flex aria-role="tablist" aria-label="技能分類，可向右滑動查看更多">
     <view class="skill-picker-sheet__tabs-content">
       <button
         class="skill-picker-sheet__tab {{selectedCategoryId === '' || selectedCategoryId === null ? 'skill-picker-sheet__tab--active' : ''}}"
         bindtap="onCategoryChange"
+        hover-class="skill-picker-sheet__action--pressed"
         data-value=""
+        aria-role="tab"
+        aria-selected="{{selectedCategoryId === '' || selectedCategoryId === null}}"
       >
         全部分類
       </button>
@@ -49,7 +57,10 @@
         wx:key="id"
         class="skill-picker-sheet__tab {{item.id === selectedCategoryId ? 'skill-picker-sheet__tab--active' : ''}}"
         bindtap="onCategoryChange"
+        hover-class="skill-picker-sheet__action--pressed"
         data-value="{{item.id}}"
+        aria-role="tab"
+        aria-selected="{{item.id === selectedCategoryId}}"
       >
         {{item.name}}
       </button>
@@ -61,6 +72,8 @@
     class="skill-picker-sheet__search"
     type="text"
     placeholder="{{searchPlaceholder}}"
+    aria-label="{{searchPlaceholder}}"
+    confirm-type="search"
     value="{{searchText}}"
     bindinput="onSearchInput"
   />
@@ -76,7 +89,7 @@
       wx:key="id"
       class="skill-picker-sheet__skill {{selectedSkillId === item.id ? 'skill-picker-sheet__skill--selected' : ''}}"
     >
-      <view class="skill-picker-sheet__detail" bindtap="onSkillTap" data-id="{{item.id}}">
+      <button class="skill-picker-sheet__detail" bindtap="onSkillTap" hover-class="skill-picker-sheet__action--pressed" data-id="{{item.id}}" aria-label="查看{{item.name}}的技能詳情，{{item.metaLabel || (item.officerCount !== undefined ? item.categoryName + '，' + item.officerCount + ' 人擁有' : item.kindLabel + '，' + item.categoryName)}}">
         <image
           wx:if="{{item.iconPath && !failedIcons[item.id]}}"
           class="skill-picker-sheet__icon"
@@ -93,8 +106,8 @@
           <text class="skill-picker-sheet__meta">{{item.metaLabel || (item.officerCount !== undefined ? '冒險技能 · ' + item.categoryName + ' · ' + item.officerCount + ' 人擁有' : item.kindLabel + ' · ' + item.categoryName)}}</text>
           <text class="skill-picker-sheet__description">{{item.description || '暫無技能描述'}}</text>
         </view>
-      </view>
-      <button class="skill-picker-sheet__select" catchtap="onSelect" data-id="{{item.id}}">
+      </button>
+      <button class="skill-picker-sheet__select" catchtap="onSelect" hover-class="skill-picker-sheet__action--pressed" data-id="{{item.id}}" aria-label="{{selectionLabel}}：{{item.name}}{{selectedSkillId === item.id ? '，目前已選擇' : ''}}">
         {{selectionLabel}}
       </button>
     </view>

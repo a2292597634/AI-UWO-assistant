@@ -46,6 +46,9 @@ Page({
     selectedReportId: '',
     reviewReply: '',
     datasetVersion: '',
+    reviewReplyError: '',
+    datasetVersionError: '',
+    focusedField: '',
     loading: false,
     actionLoading: false,
     loadError: '',
@@ -73,7 +76,13 @@ Page({
       )
         ? this.data.selectedReportId
         : ''
-      this.setData({ reports, selectedReportId })
+      this.setData({
+        reports,
+        selectedReportId,
+        ...(selectedReportId
+          ? {}
+          : { reviewReplyError: '', datasetVersionError: '', focusedField: '' }),
+      })
     } catch (error) {
       if (!isCurrent()) return
       this.setData({
@@ -93,6 +102,9 @@ Page({
     if (!Object.prototype.hasOwnProperty.call(STATUS_LABELS, status)) return
     this.setData({
       activeStatus: status,
+      reviewReplyError: '',
+      datasetVersionError: '',
+      focusedField: '',
       reports: [],
       evidenceImageErrors: {},
       selectedReportId: '',
@@ -137,17 +149,26 @@ Page({
     if (!report) return
     this.setData({
       selectedReportId: reportId,
+      reviewReplyError: '',
+      datasetVersionError: '',
+      focusedField: '',
       reviewReply: report.reviewReply ?? '',
       datasetVersion: report.fixedDatasetVersion ?? '',
     })
   },
 
   onReviewReplyInput(event: WechatMiniprogram.Input) {
-    this.setData({ reviewReply: event.detail.value })
+    this.setData({ reviewReply: event.detail.value, reviewReplyError: '' })
   },
 
   onDatasetVersionInput(event: WechatMiniprogram.Input) {
-    this.setData({ datasetVersion: event.detail.value })
+    this.setData({ datasetVersion: event.detail.value, datasetVersionError: '' })
+  },
+
+  onFieldBlur(event: WechatMiniprogram.BaseEvent) {
+    if (this.data.focusedField === event.currentTarget.dataset['field']) {
+      this.setData({ focusedField: '' })
+    }
   },
 
   selectedReport(): AdminReport | undefined {
@@ -160,16 +181,28 @@ Page({
     if (!report) return
     const reply = this.data.reviewReply.trim()
     if ((action === 'requestInfo' || action === 'reject') && !reply) {
-      wx.showToast({ title: '請填寫管理員回覆', icon: 'none' })
+      this.setData({
+        reviewReplyError:
+          action === 'requestInfo' ? '請說明需要補充哪些資料。' : '請填寫不採納的原因。',
+        focusedField: 'reviewReply',
+      })
       return
     }
     const datasetVersion = this.data.datasetVersion.trim()
     if (action === 'markFixed' && !datasetVersion) {
-      wx.showToast({ title: '請填寫修正資料版本', icon: 'none' })
+      this.setData({
+        datasetVersionError: '請輸入包含這次修正的資料版本。',
+        focusedField: 'datasetVersion',
+      })
       return
     }
 
-    this.setData({ actionLoading: true })
+    this.setData({
+      actionLoading: true,
+      reviewReplyError: '',
+      datasetVersionError: '',
+      focusedField: '',
+    })
     wx.showLoading({ title: '正在處理', mask: true })
     const version = {
       reportId: report.reportId,

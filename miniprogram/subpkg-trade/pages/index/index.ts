@@ -20,14 +20,24 @@ interface TradePageData {
   categories: Array<{ id: string; name: string; iconPath: string | null }>
   visibleGoods: TradeListItem[]
   resultCount: number
+  hasMore: boolean
   scrollTarget: string
   pageError: string | null
 }
 
 interface TradePageController {
   data: TradePageData
-  setData(update: Partial<TradePageData>, callback?: () => void): void
+  setData(update: Record<string, unknown>, callback?: () => void): void
 }
+
+interface TradeQueryResults {
+  goods: RuntimeTradeGoodIndexEntry[]
+  reference: RuntimeTradeReference
+}
+
+const PAGE_SIZE = 30
+const pageResults = new WeakMap<TradePageController, TradeQueryResults>()
+const failedIcons = new WeakMap<TradePageController, Set<string>>()
 
 const getEventDataset = (event: WechatMiniprogram.BaseEvent): Record<string, unknown> => {
   const dataset = (event as { currentTarget?: { dataset?: unknown } } | undefined)?.currentTarget
@@ -57,9 +67,10 @@ const rankLabel = (rank: number | null): string => (rank === null ? '等級待�
 const toListItem = (
   entry: RuntimeTradeGoodIndexEntry,
   reference: RuntimeTradeReference,
+  iconFailed: boolean,
 ): TradeListItem => ({
   ...entry,
-  iconFailed: false,
+  iconFailed,
   peakLabel: seasonLabel(entry.peakSeasonIds, reference),
   lowLabel: seasonLabel(entry.lowSeasonIds, reference),
   salesLabel: salesLabel(entry),
@@ -71,24 +82,48 @@ const refreshResults = (
   searchText: string,
   categoryId: string | null,
 ): void => {
+  const criteria = { searchText, categoryId }
   try {
-    const goods = getTradeGoods()
     const reference = getTradeReference()
-    const filtered = queryTradeGoods(goods, { searchText, categoryId })
+    const goods = queryTradeGoods(getTradeGoods(), criteria)
+    const results = { goods, reference }
+    const failed = failedIcons.get(page)
+    const visibleGoods = goods
+      .slice(0, PAGE_SIZE)
+      .map((entry) => toListItem(entry, reference, failed?.has(entry.id) ?? false))
+    const categories = page.data.categories.length
+      ? page.data.categories
+      : reference.tradeTypes.map((type) => ({
+          id: type.id,
+          name: type.name,
+          iconPath: getTradeCategoryIconPath(type.id),
+        }))
 
+    pageResults.set(page, results)
     page.setData(
       {
-        visibleGoods: filtered.map((entry) => toListItem(entry, reference)),
-        resultCount: filtered.length,
+        searchText,
+        activeCategoryId: categoryId,
+        categories,
+        visibleGoods,
+        resultCount: goods.length,
+        hasMore: visibleGoods.length < goods.length,
         pageError: null,
         scrollTarget: '',
       },
-      () => page.setData({ scrollTarget: 'trade-results-start' }),
+      () => {
+        if (pageResults.get(page) === results) page.setData({ scrollTarget: 'trade-results-start' })
+      },
     )
   } catch {
+    pageResults.delete(page)
     page.setData({
+      searchText,
+      activeCategoryId: categoryId,
       visibleGoods: [],
       resultCount: 0,
+      hasMore: false,
+      scrollTarget: '',
       pageError: '貿易品資料暫時無法載入，請稍後再試。',
     })
   }
@@ -101,45 +136,47 @@ Page({
     categories: [],
     visibleGoods: [],
     resultCount: 0,
+    hasMore: false,
     scrollTarget: '',
     pageError: null,
   } as TradePageData,
 
   onLoad() {
-    try {
-      const reference = getTradeReference()
-      const categories = reference.tradeTypes.map((type) => ({
-        id: type.id,
-        name: type.name,
-        iconPath: getTradeCategoryIconPath(type.id),
-      }))
+    failedIcons.set(this, new Set())
+    refreshResults(this, '', null)
+    wx.setNavigationBarTitle({ title: '貿易品淡旺季查詢' })
+  },
 
-      this.setData({
-        categories,
-        searchText: '',
-        activeCategoryId: null,
-        pageError: null,
-      })
-      refreshResults(this, '', null)
-      wx.setNavigationBarTitle({ title: '貿易品淡旺季查詢' })
-    } catch {
-      this.setData({
-        categories: [],
-        visibleGoods: [],
-        resultCount: 0,
-        pageError: '貿易品資料暫時無法載入，請稍後再試。',
-      })
+  retryLoad() {
+    refreshResults(this, this.data.searchText, this.data.activeCategoryId)
+  },
+
+  loadMore() {
+    const results = pageResults.get(this)
+    const offset = this.data.visibleGoods.length
+    if (!results || offset >= results.goods.length) return
+
+    const failed = failedIcons.get(this)
+    const batch = results.goods.slice(offset, offset + PAGE_SIZE)
+    const update: Record<string, unknown> = {
+      hasMore: offset + batch.length < results.goods.length,
     }
+    batch.forEach((entry, index) => {
+      update[`visibleGoods[${offset + index}]`] = toListItem(
+        entry,
+        results.reference,
+        failed?.has(entry.id) ?? false,
+      )
+    })
+    this.setData(update)
   },
 
   onSearchInput(event: WechatMiniprogram.Input) {
     const searchText = event.detail.value
-    this.setData({ searchText })
     refreshResults(this, searchText, this.data.activeCategoryId)
   },
 
   onSearchClear() {
-    this.setData({ searchText: '' })
     refreshResults(this, '', this.data.activeCategoryId)
   },
 
@@ -149,7 +186,6 @@ Page({
 
     const categoryId = rawCategoryId === '' ? null : rawCategoryId
     const nextCategoryId = categoryId === this.data.activeCategoryId ? null : categoryId
-    this.setData({ activeCategoryId: nextCategoryId })
     refreshResults(this, this.data.searchText, nextCategoryId)
   },
 
@@ -166,6 +202,7 @@ Page({
 
     const index = this.data.visibleGoods.findIndex((item) => item.id === tradeId)
     if (index < 0 || this.data.visibleGoods[index]?.iconFailed) return
+    failedIcons.get(this)?.add(tradeId)
     this.setData({ [`visibleGoods[${index}].iconFailed`]: true })
   },
 })

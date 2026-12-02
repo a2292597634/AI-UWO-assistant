@@ -68,12 +68,12 @@
       <text class="section-count">{{activeSkills.length}} 項</text>
     </view>
     <view class="skill-list">
-      <view
+      <button
         wx:for="{{activeSkills}}"
         wx:key="skillId"
         class="skill-card"
-        role="button"
-        aria-label="查看{{item.name}}完整說明"
+        hover-class="skill-card--pressed"
+        aria-label="{{item.name}}，目前 Lv.{{item.level}}，Lv.{{item.unlockLevel}} 解鎖，查看詳情"
         bindtap="onSkillTap"
         data-skill-id="{{item.skillId}}"
       >
@@ -90,7 +90,7 @@
           </view>
         </view>
         <text class="skill-action">查看詳情</text>
-      </view>
+      </button>
     </view>
   </view>
 
@@ -100,12 +100,12 @@
       <text class="section-count">{{passiveSkills.length}} 項</text>
     </view>
     <view class="skill-list">
-      <view
+      <button
         wx:for="{{passiveSkills}}"
         wx:key="skillId"
         class="skill-card"
-        role="button"
-        aria-label="查看{{item.name}}完整說明"
+        hover-class="skill-card--pressed"
+        aria-label="{{item.name}}，目前 Lv.{{item.level}}，Lv.{{item.unlockLevel}} 解鎖，查看詳情"
         bindtap="onSkillTap"
         data-skill-id="{{item.skillId}}"
       >
@@ -122,7 +122,7 @@
           </view>
         </view>
         <text class="skill-action">查看詳情</text>
-      </view>
+      </button>
     </view>
   </view>
 

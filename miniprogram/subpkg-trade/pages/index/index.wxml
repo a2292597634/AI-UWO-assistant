@@ -3,29 +3,34 @@
     <input
       class="trade-search"
       value="{{searchText}}"
-      placeholder="搜尋貿易品"
+      placeholder="搜尋貿易品…"
+      aria-label="搜尋貿易品"
       confirm-type="search"
       bindinput="onSearchInput"
     />
-    <text wx:if="{{searchText.length > 0}}" class="trade-search__clear" bindtap="onSearchClear" role="button" aria-label="清除搜尋">清除</text>
+    <button wx:if="{{searchText.length > 0}}" class="trade-search__clear" hover-class="trade-control--pressed" bindtap="onSearchClear" aria-label="清除搜尋">清除</button>
   </view>
 
   <scroll-view class="trade-filters" scroll-x enhanced show-scrollbar="{{false}}" aria-label="貿易品分類">
-    <view class="trade-filters__items">
-      <view
+    <view class="trade-filters__items" aria-role="tablist">
+      <button
         class="trade-filter {{activeCategoryId === null ? 'trade-filter--active' : ''}}"
         bindtap="onCategoryTap"
         data-category-id=""
-        role="button"
+        hover-class="trade-control--pressed"
+        aria-role="tab"
+        aria-selected="{{activeCategoryId === null}}"
         aria-label="全部貿易品"
-      >全部</view>
-      <view
+      >全部</button>
+      <button
         wx:for="{{categories}}"
         wx:key="id"
         class="trade-filter {{item.id === activeCategoryId ? 'trade-filter--active' : ''}}"
         bindtap="onCategoryTap"
         data-category-id="{{item.id}}"
-        role="button"
+        hover-class="trade-control--pressed"
+        aria-role="tab"
+        aria-selected="{{item.id === activeCategoryId}}"
         aria-label="{{item.name}}"
       >
         <image
@@ -36,15 +41,15 @@
           aria-hidden="true"
         />
         <text class="trade-filter__label">{{item.name}}</text>
-      </view>
+      </button>
     </view>
   </scroll-view>
 
-  <view class="trade-results__heading" aria-live="polite">
+  <view class="trade-results__heading">
     <text class="trade-results__title">貿易品清單</text>
-    <text class="trade-page__result-count" wx:if="{{!pageError}}">{{resultCount}} 項</text>
+    <text class="trade-page__result-count" wx:if="{{!pageError}}" aria-role="status" aria-live="polite">{{resultCount}} 項</text>
   </view>
-  <scroll-view class="trade-page__content" scroll-y scroll-into-view="{{scrollTarget}}">
+  <scroll-view class="trade-page__content" scroll-y scroll-into-view="{{scrollTarget}}" bindscrolltolower="loadMore" lower-threshold="120">
     <view class="trade-results" id="trade-results-start">
 
       <view
@@ -53,7 +58,7 @@
         class="trade-result"
         bindtap="onTradeTap"
         data-trade-id="{{item.id}}"
-        role="button"
+        aria-role="link"
         aria-label="查看{{item.name}}淡旺季資料"
       >
         <view class="trade-result__icon-wrap">
@@ -87,12 +92,14 @@
       </view>
 
       <view wx:if="{{pageError}}" class="trade-empty trade-empty--error">
-        <text class="trade-empty__title">{{pageError}}</text>
+        <text class="trade-empty__title" aria-role="alert">{{pageError}}</text>
+        <button class="ui-button ui-button--secondary trade-empty__retry" hover-class="ui-button--pressed" bindtap="retryLoad">重試</button>
       </view>
       <view wx:elif="{{visibleGoods.length === 0}}" class="trade-empty">
         <text class="trade-empty__title">無結果</text>
         <text class="trade-empty__hint">請調整搜尋文字或分類條件。</text>
       </view>
+      <button wx:elif="{{hasMore}}" class="ui-button ui-button--secondary trade-results__more" hover-class="ui-button--pressed" bindtap="loadMore">載入更多</button>
     </view>
   </scroll-view>
 </view>

@@ -216,3 +216,11 @@
 .coupon-settings__confirm-actions {
   margin-top: var(--uwo-space-4);
 }
+
+.form-error {
+  display: block;
+  margin-top: var(--uwo-space-2);
+  color: var(--uwo-color-danger);
+  font-size: var(--uwo-font-size-supporting);
+  line-height: 1.5;
+}

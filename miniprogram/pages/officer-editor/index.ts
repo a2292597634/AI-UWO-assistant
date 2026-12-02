@@ -75,6 +75,8 @@ Page({
     errorTypeOptions: ERROR_TYPES.map((item) => ({ ...item, selected: false })),
     draft: emptyDraft(),
     fieldErrors: {} as OfficerReportFieldErrors,
+    errorAnchor: '',
+    focusedField: '',
     descriptionCount: 0,
     correctionCount: 0,
     evidenceExpanded: false,
@@ -139,6 +141,8 @@ Page({
     const officerQuery = String(event.detail.value ?? '')
     this.setData({
       officerQuery,
+      errorAnchor: '',
+      fieldErrors: withoutFieldError(this.data.fieldErrors, 'officerId'),
       officerCandidates: searchOfficerReportOptions(this.data.officerOptions, officerQuery),
     })
   },
@@ -165,6 +169,8 @@ Page({
       officerQuery: '',
       officerCandidates: [],
       'draft.officerId': '',
+      errorAnchor: '',
+      fieldErrors: withoutFieldError(this.data.fieldErrors, 'officerId'),
     })
   },
 
@@ -176,6 +182,7 @@ Page({
     )
     this.setData({
       errorTypeOptions,
+      errorAnchor: '',
       'draft.errorTypes': errorTypeOptions.filter(({ selected }) => selected).map(({ id }) => id),
       fieldErrors: withoutFieldError(this.data.fieldErrors, 'errorTypes'),
     })
@@ -185,6 +192,7 @@ Page({
     const value = String(event.detail.value ?? '')
     this.setData({
       'draft.description': value,
+      errorAnchor: '',
       descriptionCount: value.length,
       fieldErrors: withoutFieldError(this.data.fieldErrors, 'description'),
     })
@@ -194,6 +202,7 @@ Page({
     const value = String(event.detail.value ?? '')
     this.setData({
       'draft.suggestedCorrection': value,
+      errorAnchor: '',
       correctionCount: value.length,
       fieldErrors: withoutFieldError(this.data.fieldErrors, 'suggestedCorrection'),
     })
@@ -203,9 +212,16 @@ Page({
     const value = String(event.detail.value ?? '')
     this.setData({
       'draft.sourceUrl': value,
+      errorAnchor: '',
       evidenceSummary: evidenceSummary(value, this.data.screenshotTempPaths.length),
       fieldErrors: withoutFieldError(this.data.fieldErrors, 'sourceUrl'),
     })
+  },
+
+  onFieldBlur(event: WechatMiniprogram.BaseEvent) {
+    if (this.data.focusedField === event.currentTarget.dataset['field']) {
+      this.setData({ focusedField: '' })
+    }
   },
 
   onToggleEvidence() {
@@ -244,6 +260,7 @@ Page({
     this.setData({
       screenshotTempPaths,
       evidenceSummary: evidenceSummary(this.data.draft.sourceUrl, screenshotTempPaths.length),
+      fieldErrors: withoutFieldError(this.data.fieldErrors, 'screenshotFileIds'),
     })
   },
 
@@ -266,14 +283,43 @@ Page({
       screenshotFileIds: [...this.data.draft.screenshotFileIds],
     }
     const screenshotTempPaths = [...this.data.screenshotTempPaths]
-    const validationErrors = validateOfficerErrorReportDraft(draft)
+    const validationErrors = validateOfficerErrorReportDraft({
+      ...draft,
+      screenshotFileIds: screenshotTempPaths,
+    })
     if (validationErrors.length > 0) {
-      this.setData({ fieldErrors: mapOfficerReportFieldErrors(validationErrors), submitError: '' })
-      wx.pageScrollTo({ selector: `#field-${validationErrors[0]!.field}`, duration: 240 })
+      const field = validationErrors[0]!.field
+      const fieldErrors = { ...mapOfficerReportFieldErrors(validationErrors) }
+      if (fieldErrors.sourceUrl) fieldErrors.sourceUrl = '請貼上使用 HTTP 或 HTTPS 的完整網址。'
+      if (fieldErrors.errorTypes === '錯誤類型無效')
+        fieldErrors.errorTypes = '請從清單重新選擇錯誤類型。'
+      if (fieldErrors.screenshotFileIds)
+        fieldErrors.screenshotFileIds = '請移除多餘的截圖，最多保留 3 張。'
+      const errorAnchor = `field-${field}`
+      const repeatAnchor = this.data.errorAnchor === errorAnchor
+      this.setData(
+        {
+          fieldErrors,
+          submitError: '',
+          errorAnchor: repeatAnchor ? '' : errorAnchor,
+          focusedField: field,
+          evidenceExpanded:
+            this.data.evidenceExpanded ||
+            Boolean(fieldErrors.sourceUrl || fieldErrors.screenshotFileIds),
+        },
+        () => {
+          if (
+            repeatAnchor &&
+            !this.data.errorAnchor &&
+            this.data.fieldErrors[field] === fieldErrors[field]
+          )
+            this.setData({ errorAnchor })
+        },
+      )
       return
     }
 
-    this.setData({ submitting: true, submitError: '' })
+    this.setData({ submitting: true, submitError: '', errorAnchor: '', focusedField: '' })
     try {
       const service = getOfficerErrorReportService()
       const screenshotFileIds = await service.uploadScreenshots(screenshotTempPaths)

@@ -4,8 +4,8 @@
   </view>
 
   <view wx:elif="{{pageError}}" class="trade-detail__state trade-detail__state--error">
-    <text class="trade-detail__state-title">{{pageError}}</text>
-    <view wx:if="{{retryAvailable}}" class="trade-detail__retry" bindtap="retryLoad" role="button">重試</view>
+    <text class="trade-detail__state-title" aria-role="alert">{{pageError}}</text>
+    <button wx:if="{{retryAvailable}}" class="ui-button ui-button--primary trade-detail__retry" hover-class="ui-button--pressed" bindtap="retryLoad">重試</button>
   </view>
 
   <block wx:else>

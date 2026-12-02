@@ -1273,8 +1273,9 @@ Page({
   onTargetLevelBlur(event: WechatMiniprogram.Input) {
     const targetId = eventDataset(event).id
     if (typeof targetId !== 'string') return
-    const level = Number(event.detail.value?.trim())
-    if (!Number.isInteger(level) || level < 0 || level > 10) {
+    const value = event.detail.value?.trim() ?? ''
+    const level = Number(value)
+    if (!/^\d{1,2}$/.test(value) || level > 10) {
       showError(resultMessage['invalid-target-level'])
       render(this)
       return

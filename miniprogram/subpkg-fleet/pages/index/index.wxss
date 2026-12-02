@@ -428,12 +428,12 @@
 .target-row__remove {
   box-sizing: border-box;
   display: flex;
-  width: 48rpx !important;
-  height: 48rpx !important;
-  min-width: 48rpx !important;
-  max-width: 48rpx !important;
-  min-height: 48rpx;
-  flex: 0 0 48rpx !important;
+  width: 88rpx !important;
+  height: 88rpx !important;
+  min-width: 88rpx !important;
+  max-width: 88rpx !important;
+  min-height: 88rpx;
+  flex: 0 0 88rpx !important;
   align-items: center;
   justify-content: center;
   margin: 0 !important;
@@ -452,9 +452,15 @@
   border: 0;
 }
 
-.target-row__remove:active {
+.target-row__remove:active,
+.target-row__remove--pressed {
   transform: translateY(2rpx);
   opacity: 0.88;
+}
+
+.target-row__remove:focus {
+  outline: 4rpx solid var(--uwo-color-accent-brass);
+  outline-offset: 4rpx;
 }
 
 .target-panel__empty {

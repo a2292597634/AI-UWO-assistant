@@ -1,0 +1,33 @@
+{
+  "name": "貿易品清單分批載入與全量搜尋",
+  "entry": "/subpkg-trade/pages/index/index",
+  "watchPaths": ["miniprogram/subpkg-trade/pages/index/"],
+  "state": "normal",
+  "devices": ["iphone-small", "iphone-standard", "android-large"],
+  "steps": [
+    { "action": "waitFor", "selector": "[data-trade-id='trade0130']" },
+    { "action": "assertExists", "selector": "[data-trade-id='trade0131']", "exists": false },
+    { "action": "assertText", "selector": ".trade-page__result-count", "equals": "656 項" },
+    { "action": "screenshot", "name": "trade-first-batch" },
+    { "action": "scrollElement", "selector": ".trade-page__content", "distance": 6000 },
+    {
+      "action": "waitUntil",
+      "condition": { "kind": "exists", "selector": "[data-trade-id='trade0131']", "exists": true }
+    },
+    { "action": "assertExists", "selector": "[data-trade-id='trade0161']" },
+    { "action": "screenshot", "name": "trade-loaded-next-batch" },
+    { "action": "input", "selector": ".trade-search", "value": "上級手銃" },
+    {
+      "action": "waitUntil",
+      "condition": { "kind": "text", "selector": ".trade-result__name", "equals": "上級手銃" }
+    },
+    { "action": "assertExists", "selector": "[data-trade-id='trade0130']", "exists": false },
+    { "action": "screenshot", "name": "trade-search-beyond-first-batch" },
+    { "action": "tap", "selector": ".trade-search__clear" },
+    {
+      "action": "waitUntil",
+      "condition": { "kind": "exists", "selector": "[data-trade-id='trade0130']", "exists": true }
+    },
+    { "action": "assertExists", "selector": "[data-trade-id='trade0131']", "exists": false }
+  ]
+}

@@ -378,10 +378,7 @@ describe('Task 5 單一配置管理共享元件契約', () => {
     expect(wxml).toMatch(/class="config-bar__toggle"[\s\S]*catchtap="onToggle"/)
     expect(wxml).not.toContain("{{expanded ? '收起' : '展開'}}")
     expect(wxss).toMatch(
-      /\.config-bar__toggle\s*\{[\s\S]*width:\s*64rpx[\s\S]*min-width:\s*64rpx[\s\S]*min-height:\s*88rpx[\s\S]*margin:\s*0[\s\S]*border:\s*0[\s\S]*background:\s*transparent/,
-    )
-    expect(wxss).toMatch(
-      /\.config-bar__toggle\s*\{[\s\S]*width:\s*64rpx\s*!important[\s\S]*min-width:\s*64rpx\s*!important[\s\S]*max-width:\s*64rpx\s*!important[\s\S]*min-height:\s*88rpx[\s\S]*margin:\s*0\s*!important[\s\S]*flex:\s*0\s+0\s+64rpx\s*!important[\s\S]*padding:\s*0\s*!important/,
+      /\.config-bar__toggle\s*\{[\s\S]*width:\s*88rpx\s*!important[\s\S]*min-width:\s*88rpx\s*!important[\s\S]*max-width:\s*88rpx\s*!important[\s\S]*min-height:\s*88rpx[\s\S]*margin:\s*0\s*!important[\s\S]*flex:\s*0\s+0\s+88rpx\s*!important[\s\S]*padding:\s*0\s*!important[\s\S]*background:\s*transparent/,
     )
     expect(wxss).toMatch(
       /\.config-bar__summary\s*\{[\s\S]*width:\s*100%[\s\S]*justify-content:\s*space-between/,
@@ -859,7 +856,7 @@ describe('Task 4 技能選擇共享元件契約', () => {
     expect(wxss).toMatch(/font-size\s*:\s*var\(--uwo-font-size-(?:body|minimum-action)\)/)
   })
 
-  it('戰鬥頁 inline 模式使用緊湊篩選、圖標與加入目標控件', () => {
+  it('戰鬥頁 inline 模式保留緊湊篩選與圖標，並給加入目標足夠熱區', () => {
     const wxss = readSkillPickerFile('index.wxss')
 
     expect(wxss).toMatch(
@@ -875,8 +872,9 @@ describe('Task 4 技能選擇共享元件契約', () => {
       /\.skill-picker-sheet--inline\s+\.skill-picker-sheet__detail\s*\{[\s\S]*min-height:\s*56rpx/,
     )
     expect(wxss).toMatch(
-      /\.skill-picker-sheet--inline\s+\.skill-picker-sheet__select\s*\{[\s\S]*width:\s*auto[\s\S]*min-width:\s*0[\s\S]*min-height:\s*56rpx[\s\S]*padding:\s*0\s+var\(--uwo-space-1\)/,
+      /\.skill-picker-sheet__dismiss,\s*\.skill-picker-sheet__tab,\s*\.skill-picker-sheet__select\s*\{[^}]*min-height:\s*88rpx/,
     )
+    expect(wxss).toMatch(/\.skill-picker-sheet__select\s*\{[^}]*min-width:\s*88rpx/)
     expect(wxss).toMatch(
       /\.skill-picker-sheet--inline\s+\.skill-picker-sheet__tabs-content\s*\{[\s\S]*gap:\s*var\(--uwo-space-1\)/,
     )

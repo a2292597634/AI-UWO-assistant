@@ -1,0 +1,56 @@
+{
+  "name": "兌換碼欄位錯誤與修正",
+  "entry": "/subpkg-coupon/pages/redemption/index",
+  "fixture": "coupon-success",
+  "watchPaths": ["miniprogram/subpkg-coupon/pages/redemption/"],
+  "state": "error",
+  "devices": ["iphone-standard"],
+  "steps": [
+    {
+      "action": "waitFor",
+      "selector": "#coupon-code"
+    },
+    {
+      "action": "clearInput",
+      "selector": "#coupon-code"
+    },
+    {
+      "action": "tap",
+      "selector": ".coupon-redemption__submit"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": "#coupon-code-error",
+        "exists": true
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": "#coupon-code-error",
+      "contains": "兌換碼"
+    },
+    {
+      "action": "screenshot",
+      "name": "coupon-code-inline-error"
+    },
+    {
+      "action": "input",
+      "selector": "#coupon-code",
+      "value": "UWO-TEST"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": "#coupon-code-error",
+        "exists": false
+      }
+    },
+    {
+      "action": "screenshot",
+      "name": "coupon-code-error-cleared"
+    }
+  ]
+}

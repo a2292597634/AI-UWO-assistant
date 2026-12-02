@@ -156,6 +156,13 @@
   background: var(--uwo-color-surface);
   border-top: 2rpx solid var(--uwo-color-border-strong);
 }
+.review-field-label {
+  display: block;
+  margin-top: var(--uwo-space-3);
+  color: var(--uwo-color-text-secondary);
+  font-size: var(--uwo-font-size-supporting);
+}
+
 .review-textarea,
 .review-input {
   box-sizing: border-box;
@@ -183,4 +190,12 @@
   min-width: 200rpx;
   min-height: 88rpx;
   flex: 1;
+}
+
+.form-error {
+  display: block;
+  margin-top: var(--uwo-space-2);
+  color: var(--uwo-color-danger);
+  font-size: var(--uwo-font-size-supporting);
+  line-height: 1.5;
 }

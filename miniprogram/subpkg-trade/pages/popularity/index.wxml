@@ -20,76 +20,88 @@
   </view>
 
   <view class="major-events-content">
-    <view class="major-events-summary" aria-live="polite">
+    <view class="major-events-summary" aria-role="status" aria-live="polite">
       <text class="major-events-summary__label">{{summaryLabel}}</text>
       <text class="major-events-summary__timezone">東八區時間</text>
     </view>
     <text class="major-events-summary__updated">來源核對日期：{{sourceVerifiedLabel}}</text>
 
-    <view wx:if="{{activeView !== 'type'}}" class="major-events-range" aria-label="時刻表範圍">
-      <view
+    <view wx:if="{{activeView !== 'type'}}" class="major-events-range" aria-role="tablist" aria-label="時刻表範圍">
+      <button
         class="major-events-range__option major-events-range__option--one-day {{horizonHours === 24 ? 'major-events-range__option--active' : ''}}"
         bindtap="onHorizonTap"
         data-horizon-hours="24"
-        role="button"
+        hover-class="major-events-control--pressed"
+        aria-role="tab"
+        aria-selected="{{horizonHours === 24}}"
         aria-label="查看未來 24 小時日程"
-        >24 小時</view
+        >24 小時</button
       >
-      <view
+      <button
         class="major-events-range__option {{horizonHours === 72 ? 'major-events-range__option--active' : ''}}"
         bindtap="onHorizonTap"
         data-horizon-hours="72"
-        role="button"
+        hover-class="major-events-control--pressed"
+        aria-role="tab"
+        aria-selected="{{horizonHours === 72}}"
         aria-label="查看未來 3 天日程"
-        >3 天</view
+        >3 天</button
       >
-      <view
+      <button
         class="major-events-range__option major-events-range__option--seven-day {{horizonHours === 168 ? 'major-events-range__option--active' : ''}}"
         bindtap="onHorizonTap"
         data-horizon-hours="168"
-        role="button"
+        hover-class="major-events-control--pressed"
+        aria-role="tab"
+        aria-selected="{{horizonHours === 168}}"
         aria-label="查看未來 7 天日程"
-        >7 天</view
+        >7 天</button
       >
     </view>
 
-    <view class="major-events-view-switch" aria-label="時刻表檢視方式">
-      <view
+    <view class="major-events-view-switch" aria-role="tablist" aria-label="時刻表檢視方式">
+      <button
         class="major-events-view-switch__option {{activeView === 'matrix' ? 'major-events-view-switch__option--active' : ''}}"
         bindtap="onViewTap"
         data-view="matrix"
-        role="button"
+        hover-class="major-events-control--pressed"
+        aria-role="tab"
+        aria-selected="{{activeView === 'matrix'}}"
         aria-label="時刻矩陣"
-        >時刻矩陣</view
+        >時刻矩陣</button
       >
-      <view
+      <button
         class="major-events-view-switch__option major-events-view-switch__option--journey {{activeView === 'journey' ? 'major-events-view-switch__option--active' : ''}}"
         bindtap="onViewTap"
         data-view="journey"
-        role="button"
+        hover-class="major-events-control--pressed"
+        aria-role="tab"
+        aria-selected="{{activeView === 'journey'}}"
         aria-label="日程列表"
-        >日程列表</view
+        >日程列表</button
       >
-      <view
+      <button
         class="major-events-view-switch__option major-events-view-switch__option--type {{activeView === 'type' ? 'major-events-view-switch__option--active' : ''}}"
         bindtap="onViewTap"
         data-view="type"
-        role="button"
+        hover-class="major-events-control--pressed"
+        aria-role="tab"
+        aria-selected="{{activeView === 'type'}}"
         aria-label="按流行"
-        >按流行</view
+        >按流行</button
       >
     </view>
 
     <view wx:if="{{activeView === 'matrix'}}" class="matrix-controls">
       <view class="matrix-segment-control">
-        <view
-          class="matrix-segment-control__arrow matrix-segment-control__arrow--previous {{segmentIndex === 0 ? 'matrix-segment-control__arrow--disabled' : ''}}"
+        <button
+          class="matrix-segment-control__arrow matrix-segment-control__arrow--previous"
           bindtap="onSegmentTap"
           data-delta="-1"
-          role="button"
-          aria-disabled="{{segmentIndex === 0}}"
+          hover-class="major-events-control--pressed"
+          disabled="{{segmentIndex === 0}}"
           aria-label="上一個六小時時段"
-          >‹</view
+          >‹</button
         >
         <view class="matrix-segment-control__summary">
           <view wx:if="{{matrix}}" class="matrix-segment-control__time-range">
@@ -98,19 +110,19 @@
           </view>
           <text class="matrix-segment-control__index">第 {{segmentIndex + 1}} / {{segmentCount}} 段</text>
         </view>
-        <view
-          class="matrix-segment-control__arrow matrix-segment-control__arrow--next {{segmentIndex >= segmentCount - 1 ? 'matrix-segment-control__arrow--disabled' : ''}}"
+        <button
+          class="matrix-segment-control__arrow matrix-segment-control__arrow--next"
           bindtap="onSegmentTap"
           data-delta="1"
-          role="button"
-          aria-disabled="{{segmentIndex >= segmentCount - 1}}"
+          hover-class="major-events-control--pressed"
+          disabled="{{segmentIndex >= segmentCount - 1}}"
           aria-label="下一個六小時時段"
-          >›</view
+          >›</button
         >
       </view>
     </view>
 
-    <view wx:if="{{pageError}}" class="major-events-error" role="alert">
+    <view wx:if="{{pageError}}" class="major-events-error" aria-role="alert">
       <text class="major-events-error__title">資料暫時無法載入</text>
       <text class="major-events-error__message">{{pageError}}</text>
     </view>
@@ -139,7 +151,7 @@
                 >{{headerSlot.timeLabel}}</view
               >
             </view>
-            <view wx:if="{{matrix.rows.length === 0}}" class="matrix__empty-state" role="status">
+            <view wx:if="{{matrix.rows.length === 0}}" class="matrix__empty-state" aria-role="status">
               此七個時段沒有大流行日程
             </view>
             <view
@@ -181,7 +193,7 @@
                   class="matrix__event-target"
                   bindtap="onEventTap"
                   data-event-key="{{eventItem.key}}"
-                  role="button"
+                  aria-role="button"
                   aria-label="{{eventItem.accessibilityLabel}}"
                 >
                   <view class="major-event-tag matrix__event-tag">
@@ -248,7 +260,7 @@
           class="major-events-next__item"
           bindtap="onEventTap"
           data-event-key="{{item.key}}"
-          role="button"
+          aria-role="button"
           aria-label="{{item.accessibilityLabel}}，{{item.waitLabel}}"
         >
           <view class="major-events-next__zone">
@@ -269,7 +281,7 @@
               catchtap="onReminderTap"
               data-event-key="{{item.key}}"
               disabled="{{reminderBusy}}"
-              role="switch"
+              aria-role="switch"
               aria-checked="{{reminderChecks[item.key] || false}}"
               aria-label="{{item.accessibilityLabel}}，提醒訂閱{{reminderBusy ? '，正在確認' : ''}}"
             >
@@ -328,7 +340,7 @@
               class="journey__event"
               bindtap="onEventTap"
               data-event-key="{{eventItem.key}}"
-              role="button"
+              aria-role="button"
               aria-label="{{eventItem.accessibilityLabel}}"
             >
               <view class="journey__event-heading">
@@ -346,7 +358,7 @@
                   catchtap="onReminderTap"
                   data-event-key="{{eventItem.key}}"
                   disabled="{{reminderBusy}}"
-                  role="switch"
+                  aria-role="switch"
                   aria-checked="{{reminderChecks[eventItem.key] || false}}"
                   aria-label="{{eventItem.accessibilityLabel}}，提醒訂閱{{reminderBusy ? '，正在確認' : ''}}"
                 >
@@ -425,7 +437,7 @@
   <view wx:if="{{detailEventSnapshot}}" class="major-event-detail-overlay" bindtap="onCloseDetail">
     <view
       class="major-event-detail"
-      role="dialog"
+      aria-role="dialog"
       aria-modal="true"
       aria-label="{{detailEventSnapshot.eventTypeName}}事件詳情"
       catchtap="onDetailSheetTap"
@@ -500,7 +512,7 @@
         catchtap="onReminderTap"
         data-event-key="{{detailEventSnapshot.key}}"
         disabled="{{reminderBusy}}"
-        role="switch"
+        aria-role="switch"
         aria-checked="{{reminderChecks[detailEventSnapshot.key] || false}}"
         aria-label="{{detailEventSnapshot.accessibilityLabel}}，提醒訂閱{{reminderBusy ? '，正在確認' : ''}}"
       >

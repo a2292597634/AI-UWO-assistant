@@ -1,6 +1,7 @@
 import {
   GAME_SERVERS,
   MAX_COUPON_PROFILES,
+  MAX_COUPON_USER_NAME_LENGTH,
   getServerName,
   type CouponProfileInput,
 } from '../../../contracts/coupon-redemption'
@@ -21,6 +22,9 @@ Page({
     maxProfiles: MAX_COUPON_PROFILES,
     profiles: [] as CouponSettingsProfileViewModel[],
     form: emptyForm(),
+    serverError: '',
+    userNoError: '',
+    focusUserNo: false,
     gameServerName: getServerName(GAME_SERVERS[0].id),
     gameServerIndex: 0,
     editingId: null as string | null,
@@ -48,6 +52,9 @@ Page({
   onAddProfile() {
     this.setData({
       form: emptyForm(),
+      serverError: '',
+      userNoError: '',
+      focusUserNo: false,
       editingId: null,
       gameServerName: getServerName(GAME_SERVERS[0].id),
       gameServerIndex: 0,
@@ -63,6 +70,9 @@ Page({
     if (!profile) return
     this.setData({
       editingId: id,
+      serverError: '',
+      userNoError: '',
+      focusUserNo: false,
       form: {
         gameServerId: profile.gameServerId,
         userNo: profile.userNo,
@@ -78,16 +88,35 @@ Page({
     if (!server) return
     this.setData({
       'form.gameServerId': server.id,
+      serverError: '',
       gameServerName: server.name,
       gameServerIndex: index,
     })
   },
 
   onUserNoInput(event: WechatMiniprogram.Input) {
-    this.setData({ 'form.userNo': event.detail.value })
+    this.setData({ 'form.userNo': event.detail.value, userNoError: '' })
+  },
+
+  onUserNoBlur() {
+    this.setData({ focusUserNo: false })
   },
 
   onSaveProfile() {
+    const { gameServerId, userNo } = this.data.form
+    const nickname = userNo.trim()
+    const serverError = GAME_SERVERS.some(({ id }) => id === gameServerId)
+      ? ''
+      : '請從清單選擇伺服器。'
+    const userNoError = !nickname
+      ? '請輸入遊戲內暱稱。'
+      : [...nickname].length > MAX_COUPON_USER_NAME_LENGTH
+        ? `請將遊戲內暱稱縮短至 ${MAX_COUPON_USER_NAME_LENGTH} 個字元以內。`
+        : ''
+    if (serverError || userNoError) {
+      this.setData({ serverError, userNoError, focusUserNo: !serverError })
+      return
+    }
     const store = createCouponProfileStore(wx)
     try {
       if (this.data.editingId) {
@@ -96,12 +125,7 @@ Page({
         store.saveProfile(this.data.form)
       }
       wx.showToast({ title: '設定已保存', icon: 'success' })
-      this.setData({
-        editingId: null,
-        form: emptyForm(),
-        gameServerName: getServerName(GAME_SERVERS[0].id),
-        gameServerIndex: 0,
-      })
+      this.onAddProfile()
       this.refresh()
     } catch (error) {
       wx.showToast({

@@ -1,0 +1,61 @@
+{
+  "name": "審核回覆的欄位錯誤與修正",
+  "entry": "/subpkg-maintenance/pages/work-order-review/index",
+  "fixture": "error-report-review",
+  "watchPaths": ["miniprogram/subpkg-maintenance/pages/work-order-review/"],
+  "state": "error",
+  "devices": ["iphone-standard"],
+  "steps": [
+    {
+      "action": "waitFor",
+      "selector": ".review-card"
+    },
+    {
+      "action": "tap",
+      "selector": ".review-card"
+    },
+    {
+      "action": "scrollElement",
+      "selector": ".review-page",
+      "distance": 1000
+    },
+    {
+      "action": "waitFor",
+      "selector": ".review-actions__request-info"
+    },
+    {
+      "action": "tap",
+      "selector": ".review-actions__request-info"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": "#review-reply-error",
+        "exists": true
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": "#review-reply-error",
+      "contains": "需要補充"
+    },
+    {
+      "action": "screenshot",
+      "name": "review-reply-inline-error"
+    },
+    {
+      "action": "input",
+      "selector": ".review-textarea",
+      "value": "請補上遊戲內畫面"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": "#review-reply-error",
+        "exists": false
+      }
+    }
+  ]
+}
