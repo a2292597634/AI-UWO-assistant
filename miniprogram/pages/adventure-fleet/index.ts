@@ -1,3 +1,4 @@
+import { createFleetExitGuard } from '../../runtime/fleet-exit-guard'
 import {
   FleetCalculationRunner,
   buildFleetCalculationKey,
@@ -141,6 +142,7 @@ interface FleetPageState {
   unclassifiedConfigs: FleetConfigSummary[]
   savedFleetState: string | null
   isDirty: boolean
+  exitGuard: ReturnType<typeof createFleetExitGuard>
   configService: FleetConfigService
   pendingAction: PendingFleetAction | null
   configOperationVersion: number
@@ -461,12 +463,14 @@ const updateDirty = (page: FleetPageLike, state: FleetPageState): void => {
   invalidateConfigOperation(state)
   const isDirty = computeDirty(state)
   state.isDirty = isDirty
+  state.exitGuard.update(isDirty ? state.fleet : null)
   page.setData({ configStatus: deriveConfigStatus(isDirty, state.activeConfigId ?? '') })
 }
 
 const markClean = (page: FleetPageLike, state: FleetPageState): void => {
   state.savedFleetState = serializeFleetState(state.fleet)
   state.isDirty = false
+  state.exitGuard.update(null)
   page.setData({ configStatus: 'saved' })
 }
 
@@ -587,6 +591,7 @@ const restoreSavedFleetState = (page: FleetPageLike, state: FleetPageState): boo
   state.proposal = null
   state.undoFleetState = null
   state.isDirty = false
+  state.exitGuard.update(null)
   render(page)
   return true
 }
@@ -785,6 +790,7 @@ const doNewConfig = (page: FleetPageLike): void => {
   state.configVersion = 0
   state.savedFleetState = serializeFleetState(state.fleet)
   state.isDirty = false
+  state.exitGuard.update(null)
   state.manualSkillId = null
   state.manualSearchText = ''
   state.manualSkillLimit = MANUAL_SKILL_WINDOW_SIZE
@@ -1058,6 +1064,7 @@ Page({
       unclassifiedConfigs: [],
       savedFleetState: null,
       isDirty: false,
+      exitGuard: createFleetExitGuard(CONFIG_SCOPE),
       configService: getFleetConfigService(),
       pendingAction: null,
       configOperationVersion: 0,
@@ -1075,6 +1082,18 @@ Page({
     initializeDefaultAdventureFleet(state)
     state.savedFleetState = serializeFleetState(state.fleet)
     pageStateByInstance.set(this, state)
+    state.exitGuard.offer(
+      () =>
+        isCurrentPageState(this, state) &&
+        state.configOperationVersion === 0 &&
+        state.authStatus === 'guest',
+      (fleet) => {
+        state.fleet = fleet
+        state.isDirty = true
+        state.exitGuard.update(fleet)
+        void render(this)
+      },
+    )
     wx.setNavigationBarTitle({ title: '冒險模擬艦隊' })
     render(this)
   },
@@ -1846,18 +1865,23 @@ Page({
 
   onShow() {
     const state = pageStateByInstance.get(this)
-    if (state) state.hidden = false
+    if (state) {
+      state.hidden = false
+      state.exitGuard.setVisible(true)
+    }
   },
 
   onHide() {
     const state = getState(this)
     state.hidden = true
+    state.exitGuard.setVisible(false)
     cancelCalculation(this, state, '已離開頁面，目前編隊未變更')
   },
 
   onUnload() {
     const state = getState(this)
     state.unloaded = true
+    state.exitGuard.unload(state.isDirty ? state.fleet : null)
     // 頁面已脫離視圖，只清理本地旗標，不再呼叫 setData。
     Object.assign(this.data, {
       sheetSkill: null,

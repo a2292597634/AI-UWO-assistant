@@ -285,13 +285,29 @@ function createOfficerMaintenanceService(repo, options = {}) {
     if (typeof uploadPortrait !== 'function' || !cloud) {
       return fail('upload-failed', '頭像上傳服務尚未就緒，請稍後再試')
     }
-    const uploaded = await uploadPortrait(cloud, payload, workOrderId, revision)
+    const uploaded = options.portraitJournal
+      ? await uploadPortrait(cloud, payload, workOrderId, revision, options.portraitJournal)
+      : await uploadPortrait(cloud, payload, workOrderId, revision)
     if (!uploaded?.ok || !asTrimmedString(uploaded.fileID)) {
       return uploaded?.ok
         ? fail('upload-failed', '頭像上傳失敗，請重試')
         : (uploaded ?? fail('upload-failed', '頭像上傳失敗，請重試'))
     }
     return uploaded
+  }
+
+  async function confirmPortrait(uploaded, stored) {
+    if (
+      options.portraitJournal &&
+      uploaded.cloudPath &&
+      uploaded.fileID === stored?.portraitFileId
+    ) {
+      try {
+        await options.portraitJournal.confirm(uploaded.cloudPath)
+      } catch {
+        // 寫入已確認，剩餘意圖由下次保存按引用復查。
+      }
+    }
   }
 
   async function getOwned(openid, workOrderId) {
@@ -340,6 +356,7 @@ function createOfficerMaintenanceService(repo, options = {}) {
       candidate.history = [historyEntry({ ...candidate, revision: 1 }, 'draftSaved', openid)]
       const insert = repo.insertIfAbsent ?? repo.insert
       const stored = await insert({ ...candidate, createdAt: now, updatedAt: now })
+      await confirmPortrait(uploaded, stored)
       return ok(toClientRecord(stored))
     }
 
@@ -395,6 +412,7 @@ function createOfficerMaintenanceService(repo, options = {}) {
       reviewedData: null,
       history: appendHistory(existing, historyEntry(existing, 'draftSaved', openid)),
     })
+    await confirmPortrait(uploaded, updated)
     return updated ? ok(toClientRecord(updated)) : fail('conflict', '工單已被更新，請重新載入')
   }
 
@@ -490,7 +508,13 @@ function createOfficerMaintenanceService(repo, options = {}) {
     if (existing.operation === 'createOfficer' && !asTrimmedString(existing.portraitFileId)) {
       return fail('invalid-portrait', '新增航海士核准前必須有正式版頭像')
     }
-    const content = validateWorkOrderContent(existing, referenceData)
+    const content = validateWorkOrderContent(
+      {
+        ...existing,
+        referenceCandidates: existing.proposedReferenceCandidates ?? existing.referenceCandidates,
+      },
+      referenceData,
+    )
     if (!content.ok) return content
     if (
       existing.operation === 'updateOfficer' &&
@@ -603,6 +627,7 @@ function createOfficerMaintenanceService(repo, options = {}) {
     }
     switch (action) {
       case 'saveDraft':
+        if (options.portraitJournal) await options.portraitJournal.recover()
         return saveDraft(payload, openid)
       case 'submit':
         return submit(payload, openid)

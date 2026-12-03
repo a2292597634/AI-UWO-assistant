@@ -161,7 +161,12 @@ export const createTriggerPlan = (input: {
   const changedFiles = uniqueSorted(
     input.changedFiles.map((value) => tryNormalize(value)).filter(Boolean) as string[],
   )
-  const pageFiles = changedFiles.filter(isPageRelatedPath)
+  const pageFiles = changedFiles.filter(
+    (file) =>
+      isPageRelatedPath(file) ||
+      (file.startsWith('data/master/') &&
+        input.scenarios.some((scenario) => scenarioMatches(scenario, [file]))),
+  )
   const routeChanged = pageFiles.some(isRouteChange)
   const unmatchedPageFiles = pageFiles.filter(
     (file) =>

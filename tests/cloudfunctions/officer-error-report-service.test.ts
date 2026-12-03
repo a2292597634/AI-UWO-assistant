@@ -38,6 +38,11 @@ function createMemoryRepo() {
       records.push(structuredClone(record))
       return structuredClone(record)
     },
+    async insertOnce(documentId: string, record: StoredRecord) {
+      const match = records.find((item) => item._id === documentId)
+      if (match) return structuredClone(match)
+      return this.insert({ ...record, _id: documentId })
+    },
     async findByReportId(reportId: string) {
       const value = records.find((item) => item.reportId === reportId)
       return value ? structuredClone(value) : null
@@ -96,6 +101,19 @@ describe('錯誤回報服務', () => {
     reportId: record.reportId,
     revision: record.revision,
     updatedAt: record.updatedAt,
+  })
+
+  it('同一位使用者重試同一操作時回傳既有回報，另一位使用者的編號獨立', async () => {
+    const payload = { ...draft, operationId: 'report-operation-1' }
+    const first = await service.dispatch('createReport', payload, 'owner')
+    const retry = await service.dispatch('createReport', payload, 'owner')
+    const other = await service.dispatch('createReport', payload, 'other')
+    expect(retry.data).toEqual(first.data)
+    expect(other.data).not.toEqual(first.data)
+    expect(repo.records).toHaveLength(2)
+    expect(
+      await service.dispatch('createReport', { ...payload, description: '新內容' }, 'owner'),
+    ).toMatchObject({ ok: false, code: 'conflict' })
   })
 
   const needsInfo = async () => {

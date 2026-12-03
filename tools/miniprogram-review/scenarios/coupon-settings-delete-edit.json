@@ -1,0 +1,73 @@
+{
+  "name": "刪除編輯中的玩家設定",
+  "entry": "/subpkg-coupon/pages/settings/index",
+  "watchPaths": ["miniprogram/subpkg-coupon/pages/settings/index.ts"],
+  "state": "normal",
+  "devices": ["iphone-standard"],
+  "steps": [
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".coupon-settings__profile",
+        "exists": true
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".coupon-settings__profile-actions .ui-button--secondary + .ui-button--secondary[data-id=\"fixture-player-a\"]",
+      "equals": "編輯"
+    },
+    {
+      "action": "tap",
+      "selector": ".coupon-settings__profile-actions .ui-button--secondary + .ui-button--secondary[data-id=\"fixture-player-a\"]"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".coupon-settings__section-title",
+        "equals": "編輯玩家設定"
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".ui-button--danger[data-id=\"fixture-player-a\"]"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".coupon-settings__confirm-actions",
+        "exists": true
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".coupon-settings__confirm-actions .ui-button--danger"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".coupon-settings__section-title",
+        "equals": "新增玩家設定"
+      }
+    },
+    {
+      "action": "assertExists",
+      "selector": ".ui-button--danger[data-id=\"fixture-player-a\"]",
+      "exists": false
+    },
+    {
+      "action": "assertExists",
+      "selector": ".ui-button--danger[data-id=\"fixture-player-b\"]",
+      "exists": true
+    },
+    {
+      "action": "screenshot",
+      "name": "deleted-editor-reset"
+    }
+  ],
+  "fixture": "coupon-success"
+}

@@ -6,7 +6,11 @@ import {
 
 const callFunction = vi.fn()
 const uploadFile = vi.fn()
-vi.stubGlobal('wx', { cloud: { init: vi.fn(), callFunction, uploadFile } })
+const getRandomValues = vi.fn()
+vi.stubGlobal('wx', {
+  getUserCryptoManager: () => ({ getRandomValues }),
+  cloud: { init: vi.fn(), callFunction, uploadFile },
+})
 
 const draft = {
   officerId: 'officer_1',
@@ -21,16 +25,23 @@ const draft = {
 const version = { reportId: 'report_1', revision: 1, updatedAt: '2026-09-13T00:00:00.000Z' }
 
 describe('錯誤回報小程序服務', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    getRandomValues.mockReset().mockImplementation(({ length, success }) => {
+      success({
+        randomValues: new Uint8Array(length).fill(getRandomValues.mock.calls.length).buffer,
+      })
+    })
+  })
 
   it('使用固定雲函數和對應 action', async () => {
     callFunction.mockResolvedValue({ result: { ok: true, data: [] } })
     const service = createOfficerErrorReportService()
 
-    await service.createReport(draft)
+    await service.createReport({ ...draft, operationId: 'report-1' })
     expect(callFunction).toHaveBeenLastCalledWith({
       name: 'officer-maintenance',
-      data: { action: 'createReport', ...draft },
+      data: { action: 'createReport', ...draft, operationId: 'report-1' },
     })
     await service.listMine()
     expect(callFunction).toHaveBeenLastCalledWith({
@@ -64,6 +75,41 @@ describe('錯誤回報小程序服務', () => {
       .catch((value: unknown) => value)
     expect(error).toMatchObject({ code: 'network' })
     expect((error as Error).message).not.toContain('internal secret')
+  })
+
+  it('同一毫秒的兩次上傳使用不同批次，同批以序號區分', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1800000000000)
+    try {
+      uploadFile.mockResolvedValue({ fileID: 'cloud://shot' })
+      await Promise.all([
+        createOfficerErrorReportService().uploadScreenshots(['/tmp/a.png', '/tmp/b.jpg']),
+        createOfficerErrorReportService().uploadScreenshots(['/tmp/c.png']),
+      ])
+      const paths = new Map(
+        uploadFile.mock.calls.map(([input]) => [input.filePath, input.cloudPath]),
+      )
+      const first = paths.get('/tmp/a.png') as string
+      expect(first).toMatch(/^officer-error-reports\/\d+-0\.png$/)
+      expect(paths.get('/tmp/c.png')).not.toBe(first)
+      expect(paths.get('/tmp/b.jpg')).toBe(first.replace('-0.png', '-1.jpg'))
+      expect(getRandomValues).toHaveBeenCalledTimes(2)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('空批次不取亂數，亂數失敗或長度不足時保留重試且不開始上傳', async () => {
+    const service = createOfficerErrorReportService()
+    await expect(service.uploadScreenshots([])).resolves.toEqual([])
+    expect(getRandomValues).not.toHaveBeenCalled()
+    getRandomValues.mockImplementationOnce(({ fail }) => fail(new Error('random failed')))
+    getRandomValues.mockImplementationOnce(({ success }) =>
+      success({ randomValues: new ArrayBuffer(1) }),
+    )
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await expect(service.uploadScreenshots(['a.png'])).rejects.toMatchObject({ code: 'network' })
+    }
+    expect(uploadFile).not.toHaveBeenCalled()
   })
 
   it('在服務邊界上傳最多三張證據截圖', async () => {

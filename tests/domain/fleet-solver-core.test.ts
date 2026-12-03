@@ -218,6 +218,75 @@ describe('共用分批配隊搜索', () => {
     expect(result.overageTotal).toBe(0)
   }, 10000)
 
+  it('真實名冊在未全部達標時保留溢出較少的雙人方案', () => {
+    const allowed = new Set(['officer_chast089', 'officer_chast099', 'officer_chasab001'])
+    const result = battle.solveBattleTargets({
+      officers: fleetOfficers,
+      targets: ['skill_skill400581', 'skill_skill500436', 'skill_skillT0208'].map((skillId) => ({
+        skillId,
+        targetLevel: 1,
+      })),
+      lockedOfficerIds: [],
+      occupiedByOtherShips: [],
+      currentOfficerIds: [],
+      capacity: 11,
+      excludedOfficerIds: fleetOfficers
+        .filter((officer) => !allowed.has(officer.id))
+        .map((o) => o.id),
+    })
+    expect(result.officerIds).toEqual(['officer_chasab001', 'officer_chast099'])
+    expect(result.targetProgress.map((p) => p.currentLevel)).toEqual([1, 1, 0])
+    expect(result.overageTotal).toBe(0)
+  })
+
+  it.each(['a', 'a.'])('未達標或未來可達標的同一向量與全子集枚舉一致（%s）', (first) => {
+    const officers = [
+      makeOfficer(first, [2, 1, 0]),
+      makeOfficer('b', [1, 0, 0]),
+      makeOfficer('c', [0, 1, 0]),
+      makeOfficer('d', [0, 0, 1]),
+    ]
+    for (const levels of [
+      [1, 1, 2],
+      [1, 1, 1],
+      [2, 1, 2],
+      [1, 2, 2],
+    ]) {
+      for (const capacity of [1, 2, 3, 4]) {
+        const choices = Array.from({ length: 2 ** officers.length }, (_, mask) => {
+          const members = officers.filter((_, i) => mask & (1 << i))
+          const totals = levels.map((_, i) =>
+            members.reduce(
+              (sum, o) => sum + (o.adventureSkills.find((s) => s.skillId === 's' + i)?.level ?? 0),
+              0,
+            ),
+          )
+          const achieved = levels.filter((level, i) => totals[i] >= level).length
+          const ids = members.map((o) => o.id).sort()
+          return {
+            ids,
+            rank: [
+              -achieved,
+              levels.reduce((n, v, i) => n + Math.max(v - totals[i], 0), 0),
+              -levels.reduce((n, v, i) => n + Math.min(v, totals[i]) / v, 0),
+              achieved === levels.length ? ids.length : 0,
+              levels.reduce((n, v, i) => n + Math.max(totals[i] - v, 0), 0),
+              ids.length,
+            ],
+          }
+        }).filter((choice) => choice.ids.length <= capacity)
+        choices.sort((a, b) => {
+          for (let i = 0; i < a.rank.length; i++)
+            if (a.rank[i] !== b.rank[i]) return a.rank[i] - b.rank[i]
+          return a.ids.join(',') < b.ids.join(',') ? -1 : 1
+        })
+        expect(
+          adventure.solveAdventureTargets(input(officers, levels, capacity)).officerIds,
+        ).toEqual(choices[0].ids)
+      }
+    }
+  })
+
   it('少量獨立全子集枚舉確認達標後人數、溢出與 ID 的順序', () => {
     const officers = [
       makeOfficer('a', [2, 0]),

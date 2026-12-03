@@ -96,6 +96,8 @@ npm run import:run        # 解析、轉換、校驗、輸出候選資料
 
 匯入結果輸出至 `artifacts/import-candidates/officers`。候選須審核採納後才維護 master；archive 只讀。`pipeline:full` 的 import 產候選，後續素材和生成使用現有 master，不自動採納。
 
+貿易品另用 `npm run import:run:trade` 產生 `artifacts/import-candidates/trades/trade-goods.json`。舊參數 `--promote` 會留下候選並以非零狀態提示人工審核。可先用 `git diff --no-index -- data/master/trade-goods.json artifacts/import-candidates/trades/trade-goods.json` 查看差異，再按 ID 採納有依據的更新，保留現有人工補錄及地圖關聯。採納後執行 `npm run data:check`，再重新生成。
+
 ## 資料生成
 
 ```powershell

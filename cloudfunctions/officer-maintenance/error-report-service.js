@@ -1,5 +1,7 @@
 /** 航海士資料錯誤回報服務；身份與狀態只由服務端決定。 */
 
+const { createHash } = require('node:crypto')
+const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const ERROR_TYPES = new Set([
   'basic',
   'skill',
@@ -28,7 +30,7 @@ const isStringArray = (value) =>
   Array.isArray(value) && value.every((item) => typeof item === 'string' && item.trim())
 
 const toClient = (record) => {
-  const { _id: _id, ownerOpenId: _ownerOpenId, ...safe } = record
+  const { _id: _id, ownerOpenId: _ownerOpenId, creationDigest: _creationDigest, ...safe } = record
   return clone(safe)
 }
 
@@ -129,7 +131,21 @@ function createErrorReportService(repo, options) {
         updatedAt: now,
       }
       base.history.push(historyEntry(base, 'created', 'owner'))
-      return ok(toClient(await repo.insert(base)))
+      // 相容舊版客戶端；新端每份草稿使用獨立操作編號。
+      if (payload.operationId === undefined) return ok(toClient(await repo.insert(base)))
+      if (
+        typeof payload.operationId !== 'string' ||
+        !/^[A-Za-z0-9_-]{1,100}$/.test(payload.operationId)
+      )
+        return fail('invalid-data', '回報操作編號無效')
+      const creationDigest = digest(validated.data)
+      const stored = await repo.insertOnce(digest([openid, payload.operationId]).slice(0, 32), {
+        ...base,
+        creationDigest,
+      })
+      if (stored.ownerOpenId !== openid || stored.creationDigest !== creationDigest)
+        return fail('conflict', '回報操作編號已用於其他內容')
+      return ok(toClient(stored))
     }
     if (action === 'listMyReports') {
       return ok((await repo.listByOwner(openid)).map(toClient))

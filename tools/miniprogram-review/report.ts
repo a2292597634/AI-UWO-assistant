@@ -75,7 +75,7 @@ export interface ReviewIteration {
 export interface ReviewReportInput {
   runId: string
   generatedAt: Date
-  git: { commit: string; dirty: boolean }
+  git: { commit: string; dirty: boolean | null }
   results: ScenarioRunResult[]
   coverage: ReviewCoverage
   iterations?: ReviewIterationInput[]
@@ -88,7 +88,7 @@ export interface ReviewReport {
   generatedAt: string
   status: ReviewCheckStatus
   checks: ReviewChecks
-  git: { commit: string; dirty: boolean }
+  git: { commit: string; dirty: boolean | null }
   coverage: ReviewCoverage
   iterations: ReviewIteration[]
   results: ScenarioRunResult[]
@@ -286,7 +286,7 @@ ${list(iteration.notes)}` + (pairs ? '\n\n' + pairs : '')
 - 生成时间：${report.generatedAt}
 - 总体结果：${statusLabel(report.status)}
 - Git commit：${report.git.commit}
-- 工作区：${report.git.dirty ? '有未提交修改' : '干净'}
+- 工作区：${report.git.dirty === null ? '未知' : report.git.dirty ? '有未提交修改' : '干净'}
 
 ## 分層結果
 

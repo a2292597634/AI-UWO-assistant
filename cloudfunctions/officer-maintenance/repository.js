@@ -134,7 +134,41 @@ function createRepository(db) {
     return findByWorkOrderId(workOrderId)
   }
 
+  // 意圖與工單共用受保護集合。意圖沒有 workOrderId、ownerUid 或 status，
+  // 不會出現在任何工單清單或同步查詢中。
+  async function beginPortraitIntent(id, data) {
+    await ensureCollection()
+    await collection.add({ data: { ...data, _id: id } })
+  }
+
+  async function listDuePortraitIntents(time) {
+    await ensureCollection()
+    return (
+      await collection
+        .where({ portraitCleanupAt: db.command.lte(time) })
+        .orderBy('portraitCleanupAt', 'asc')
+        .limit(4)
+        .field({ _id: true, portraitCleanupAt: true })
+        .get()
+    ).data
+  }
+
+  async function claimPortraitIntent(id, previousTime, nextTime) {
+    return db.runTransaction(async (tx) => {
+      const document = tx.collection(COLLECTION).doc(id)
+      const intent = (await document.get()).data
+      if (!intent?.portraitPath || intent.portraitCleanupAt !== previousTime) return null
+      await document.update({ data: { portraitCleanupAt: nextTime } })
+      return intent
+    })
+  }
+
   return {
+    beginPortraitIntent,
+    listDuePortraitIntents,
+    claimPortraitIntent,
+    identifyPortraitIntent: (id, fileID) => collection.doc(id).update({ data: { fileID } }),
+    removePortraitIntent: (id) => collection.doc(id).remove(),
     insert,
     insertIfAbsent,
     findByWorkOrderId,

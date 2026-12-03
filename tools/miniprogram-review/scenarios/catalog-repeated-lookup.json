@@ -1,0 +1,169 @@
+{
+  "name": "名鑑多輪技能反查",
+  "entry": "/pages/catalog/index",
+  "watchPaths": [
+    "miniprogram/pages/catalog/index.ts",
+    "miniprogram/subpkg-detail/pages/detail/index.ts"
+  ],
+  "state": "normal",
+  "devices": ["iphone-standard"],
+  "steps": [
+    {
+      "action": "input",
+      "selector": ".catalog-page__search-input",
+      "value": "達納"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".catalog-page__officer-row",
+        "exists": true
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".catalog-page__officer-row"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "page",
+        "path": "/subpkg-detail/pages/detail/index"
+      },
+      "timeoutMs": 15000
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".dossier-name",
+        "exists": true
+      }
+    },
+    {
+      "action": "scrollElement",
+      "selector": ".detail-page",
+      "distance": 500
+    },
+    {
+      "action": "tap",
+      "selector": ".skill-card"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".skill-sheet__lookup",
+        "exists": true
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".skill-sheet__lookup"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "page",
+        "path": "/pages/catalog/index"
+      },
+      "timeoutMs": 15000
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".catalog-page__result-count",
+        "equals": "52 位航海士"
+      },
+      "timeoutMs": 15000
+    },
+    {
+      "action": "assertExists",
+      "selector": ".catalog-page__clear-trigger"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".catalog-page__officer-row",
+        "exists": true
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".catalog-page__officer-row"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "page",
+        "path": "/subpkg-detail/pages/detail/index"
+      },
+      "timeoutMs": 15000
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".dossier-name",
+        "exists": true
+      }
+    },
+    {
+      "action": "scrollElement",
+      "selector": ".detail-page",
+      "distance": 500
+    },
+    {
+      "action": "tap",
+      "selector": ".skill-card"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".skill-sheet__lookup",
+        "exists": true
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".skill-sheet__lookup"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "page",
+        "path": "/pages/catalog/index"
+      },
+      "timeoutMs": 15000
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".catalog-page__result-count",
+        "equals": "52 位航海士"
+      },
+      "timeoutMs": 15000
+    },
+    {
+      "action": "assertExists",
+      "selector": ".catalog-page__clear-trigger"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".catalog-page__officer-row",
+        "exists": true
+      }
+    },
+    {
+      "action": "screenshot",
+      "name": "reused-skill-catalog"
+    }
+  ]
+}

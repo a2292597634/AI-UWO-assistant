@@ -1,7 +1,6 @@
 const { validateImageBuffer } = require('./image-validation')
 
-const generateUploadToken = () =>
-  `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+const { randomUUID } = require('node:crypto')
 
 const getPortraitUpload = (payload) => {
   if (payload?.portraitUpload && typeof payload.portraitUpload === 'object') {
@@ -17,7 +16,7 @@ const getPortraitUpload = (payload) => {
   return null
 }
 
-const uploadPortrait = async (cloud, payload, workOrderId, revision) => {
+const uploadPortrait = async (cloud, payload, workOrderId, revision, journal) => {
   const portraitUpload = getPortraitUpload(payload)
   if (!portraitUpload || typeof portraitUpload.base64 !== 'string' || !portraitUpload.base64) {
     return null
@@ -31,14 +30,15 @@ const uploadPortrait = async (cloud, payload, workOrderId, revision) => {
   const validation = validateImageBuffer(buffer, portraitUpload.meta?.mimeType)
   if (!validation.ok) return validation
   try {
-    const result = await cloud.uploadFile({
-      cloudPath: `officer-maintenance/${workOrderId}/revision-${revision}-${generateUploadToken()}.${validation.extension}`,
-      fileContent: buffer,
-    })
+    const cloudPath = `officer-maintenance/${workOrderId}/revision-${revision}-${randomUUID()}.${validation.extension}`
+    if (journal) await journal.begin({ workOrderId, cloudPath, base64: buffer.toString('base64') })
+    const result = await cloud.uploadFile({ cloudPath, fileContent: buffer })
+    if (result?.fileID && journal) await journal.identify(cloudPath, result.fileID)
     return result?.fileID
       ? {
           ok: true,
           fileID: result.fileID,
+          cloudPath,
           meta: {
             mimeType: validation.extension === 'png' ? 'image/png' : 'image/jpeg',
             byteSize: buffer.length,

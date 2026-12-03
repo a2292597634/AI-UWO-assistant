@@ -6,6 +6,7 @@ const { createRepository } = require('./repository')
 const { createOfficerMaintenanceService } = require('./service')
 const { createErrorReportRepository } = require('./error-report-repository')
 const { createErrorReportService, isErrorReportAction } = require('./error-report-service')
+const { createPortraitJournal } = require('./portrait-journal')
 const { uploadPortrait } = require('./portrait-upload')
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
@@ -43,6 +44,7 @@ const service = createOfficerMaintenanceService(repo, {
   syncToken: configuredSyncToken,
   referenceData: loadReferenceData(),
   uploadPortrait,
+  portraitJournal: createPortraitJournal(repo, cloud),
   cloud,
 })
 const errorReportService = createErrorReportService(createErrorReportRepository(db), {

@@ -696,8 +696,10 @@ Page({
   /** 反向查詢：先清除所有篩選，再顯示擁有此技能的航海士。 */
   onReverseLookup() {
     const skill = this.data.sheetSkill
-    if (!skill) return
+    if (skill) this.showSkillOwners(skill)
+  },
 
+  showSkillOwners(skill: Pick<SkillSheetView, 'id' | 'name'>) {
     const state = getPageState(this)
     state._draftFilterState = null
     state._draftSkillCheckKind = null

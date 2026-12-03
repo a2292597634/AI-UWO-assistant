@@ -68,6 +68,13 @@ const languageMap: Record<string, string> = {
 }
 
 describe('buildDictionaries', () => {
+  it('欠缺招募條件譯名時保留 ID 關聯，將展示名稱標記為待確認', () => {
+    const { dictionaries } = buildDictionaries(sampleOfficers, sampleSkills, {})
+    expect(dictionaries.requirements).toEqual([
+      expect.objectContaining({ id: 'requirement_reqchasT089', name: '條件待確認' }),
+    ])
+  })
+
   it('builds all dictionary groups from officer and skill data', () => {
     const { dictionaries, anomalies } = buildDictionaries(sampleOfficers, sampleSkills, languageMap)
 

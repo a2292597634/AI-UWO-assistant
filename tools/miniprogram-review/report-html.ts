@@ -255,7 +255,7 @@ ${iconSymbols}
     <p class="eyebrow">LOCAL MINI PROGRAM REVIEW</p>
     <h1>小程序页面验收报告</h1>
     <div class="header-row">${statusBadge(report.status)}<span class="run-id">运行编号：${escapeHtml(report.runId)}</span></div>
-    <div class="meta-grid"><span>生成时间：${escapeHtml(report.generatedAt)}</span><span>Git commit：${escapeHtml(report.git.commit)}</span><span>工作区：${report.git.dirty ? '有未提交修改' : '干净'}</span><span>场景数：${report.results.length}</span></div>
+    <div class="meta-grid"><span>生成时间：${escapeHtml(report.generatedAt)}</span><span>Git commit：${escapeHtml(report.git.commit)}</span><span>工作区：${report.git.dirty === null ? '未知' : report.git.dirty ? '有未提交修改' : '干净'}</span><span>场景数：${report.results.length}</span></div>
   </header>
 
   <section class="section"><h2>分層結果</h2><p>整體結論範圍：本輪要求的檢查。</p><div class="coverage-grid">

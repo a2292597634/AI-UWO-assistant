@@ -3496,7 +3496,7 @@
     },
     {
       "id": "requirement_reqchasbb029",
-      "name": "requirement_reqchasbb029",
+      "name": "條件待確認",
       "displayOrder": 16,
       "sourceRefs": {
         "voyageTw": "reqchasbb029"
@@ -3504,7 +3504,7 @@
     },
     {
       "id": "requirement_reqchasbb031",
-      "name": "requirement_reqchasbb031",
+      "name": "條件待確認",
       "displayOrder": 17,
       "sourceRefs": {
         "voyageTw": "reqchasbb031"
@@ -3512,7 +3512,7 @@
     },
     {
       "id": "requirement_reqchasbb032",
-      "name": "requirement_reqchasbb032",
+      "name": "條件待確認",
       "displayOrder": 18,
       "sourceRefs": {
         "voyageTw": "reqchasbb032"
@@ -3520,7 +3520,7 @@
     },
     {
       "id": "requirement_reqchasbb033",
-      "name": "requirement_reqchasbb033",
+      "name": "條件待確認",
       "displayOrder": 19,
       "sourceRefs": {
         "voyageTw": "reqchasbb033"
@@ -3592,7 +3592,7 @@
     },
     {
       "id": "requirement_reqchasbd018",
-      "name": "requirement_reqchasbd018",
+      "name": "條件待確認",
       "displayOrder": 28,
       "sourceRefs": {
         "voyageTw": "reqchasbd018"
@@ -3640,7 +3640,7 @@
     },
     {
       "id": "requirement_reqchasbt014",
-      "name": "requirement_reqchasbt014",
+      "name": "條件待確認",
       "displayOrder": 34,
       "sourceRefs": {
         "voyageTw": "reqchasbt014"
@@ -3648,7 +3648,7 @@
     },
     {
       "id": "requirement_reqchasbt016",
-      "name": "requirement_reqchasbt016",
+      "name": "條件待確認",
       "displayOrder": 35,
       "sourceRefs": {
         "voyageTw": "reqchasbt016"

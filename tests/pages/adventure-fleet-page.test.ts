@@ -118,6 +118,59 @@ beforeEach(() => {
   adventureMockCallFunction.mockReset()
 })
 
+describe('原生返回編隊保護', () => {
+  it('系統返回前提示，側滑卸載後重開頁面恢復未保存副本', async () => {
+    const storage = new Map<string, unknown>()
+    const enableAlertBeforeUnload = vi.fn()
+    const disableAlertBeforeUnload = vi.fn()
+    const api = {
+      ...wxStub,
+      enableAlertBeforeUnload,
+      disableAlertBeforeUnload,
+      getStorageInfoSync: () => ({ keys: [...storage.keys()] }),
+      getStorageSync: (key: string) => storage.get(key),
+      setStorageSync: (key: string, value: unknown) => storage.set(key, value),
+      removeStorageSync: (key: string) => storage.delete(key),
+    }
+    vi.stubGlobal('wx', api)
+    try {
+      const first = createPageInstance()
+      await first.onLoad()
+      const tap = (id: string) => ({ currentTarget: { dataset: { id } } }) as never
+      const target = first.data.targets[0]
+      first.onTargetLevelBlur({
+        currentTarget: { dataset: { id: target.id } },
+        detail: { value: '4' },
+      } as never)
+      first.onOfficerSelect(tap('officer_chast089'))
+      expect(first.data.targets[0]).toMatchObject({ targetLevel: 4 })
+      expect(first.data.configStatus).toBe('unsaved')
+      expect(enableAlertBeforeUnload).toHaveBeenCalled()
+      first.onUnload()
+      const next = createPageInstance()
+      api.showModal.mockImplementationOnce(({ success }) => success({ confirm: true }))
+      await next.onLoad()
+      expect(next.data.configStatus).toBe('unsaved')
+      expect(next.data.activeConfigId).toBeNull()
+      expect(next.data.targets).toEqual(first.data.targets)
+      expect(next.data.occupiedCount).toBe(1)
+      expect(next.data.occupiedCount).toEqual(first.data.occupiedCount)
+      expect(next.data.authStatus).toBe('guest')
+      expect(adventureMockCallFunction).not.toHaveBeenCalled()
+      next.onConfigNew()
+      next.onUnsavedGuardDiscard()
+      expect(disableAlertBeforeUnload).toHaveBeenCalled()
+      expect(storage.size).toBe(0)
+      next.onUnload()
+      api.showModal.mockClear()
+      await createPageInstance().onLoad()
+      expect(api.showModal).not.toHaveBeenCalled()
+    } finally {
+      vi.stubGlobal('wx', wxStub)
+    }
+  })
+})
+
 describe('adventure fleet config lifecycle', () => {
   it('冒險頁只傳 adventure scope，載入成功後自動收起', async () => {
     const now = '2026-01-01T00:00:00.000Z'

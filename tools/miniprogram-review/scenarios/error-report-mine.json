@@ -3,6 +3,7 @@
   "entry": "/subpkg-maintenance/pages/work-orders/index",
   "fixture": "error-report-mine",
   "watchPaths": [
+    "miniprogram/runtime/officer-error-report-service.ts",
     "miniprogram/runtime/shared-cloud-client.ts",
     "miniprogram/subpkg-maintenance/pages/work-orders/"
   ],

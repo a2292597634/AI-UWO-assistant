@@ -89,9 +89,16 @@ interface AssetManifestEntry {
 
 const sha256Hex = (buffer: Buffer): string => createHash('sha256').update(buffer).digest('hex')
 
-const isValidCachedAsset = (entry: AssetManifestEntry | undefined): entry is AssetManifestEntry => {
+const isValidCachedAsset = (
+  entry: AssetManifestEntry | undefined,
+  request: AssetEntry,
+): entry is AssetManifestEntry => {
   if (
     !entry ||
+    entry.sourceId !== request.sourceId ||
+    entry.url !== request.url ||
+    entry.kind !== request.kind ||
+    entry.localPath !== request.localPath ||
     entry.status !== 200 ||
     !entry.sha256 ||
     !entry.localPath ||
@@ -181,7 +188,7 @@ export const downloadAssets = async (
   // Filter out already-downloaded assets
   for (const entry of entries) {
     const prev = existing.get(entry.ownerCanonicalId)
-    if (isValidCachedAsset(prev)) {
+    if (isValidCachedAsset(prev, entry)) {
       manifest.push(prev)
       continue
     }

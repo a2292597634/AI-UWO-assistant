@@ -109,6 +109,7 @@ const resolveDictName = (
     return sourceValue === 'f' ? '女性' : sourceValue === 'm' ? '男性' : sourceValue
   if (groupKey === 'nationalities' && (sourceValue === 'unknown' || sourceValue === ''))
     return '未知'
+  if (groupKey === 'requirements') return '條件待確認'
 
   // Fallback: use the canonical ID itself
   return canonicalId

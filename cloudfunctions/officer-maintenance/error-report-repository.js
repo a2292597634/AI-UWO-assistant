@@ -47,6 +47,34 @@ function createErrorReportRepository(db) {
     return { ...stored, _id: result._id }
   }
 
+  async function insertOnce(documentId, record) {
+    await ensureCollection()
+    return db.runTransaction(async (tx) => {
+      const document = tx.collection(COLLECTION).doc(documentId)
+      let existing
+      try {
+        existing = (await document.get()).data
+      } catch (error) {
+        // 相容已確認的 PG 及舊環境缺文件回應；其他資料庫故障不能當作首次建立。
+        const pgMissing =
+          error?.errCode === -501001 &&
+          error.message === 'document.get:fail -501001 resource system error. Document not found'
+        const legacyMissing =
+          [-1, '-1'].includes(error?.errCode) &&
+          error.message === `document.get:fail document with _id ${documentId} does not exist`
+        if (!pgMissing && !legacyMissing) throw error
+      }
+      if (
+        existing &&
+        !Array.isArray(existing) &&
+        Object.keys(existing).some((key) => key !== '_id')
+      )
+        return existing
+      await document.set({ data: record })
+      return record
+    })
+  }
+
   async function findByReportId(reportId) {
     return (await getAll({ reportId }))[0] ?? null
   }
@@ -72,7 +100,7 @@ function createErrorReportRepository(db) {
     return findByReportId(reportId)
   }
 
-  return { insert, findByReportId, listByOwner, listByStatus, updateIfCurrent }
+  return { insert, insertOnce, findByReportId, listByOwner, listByStatus, updateIfCurrent }
 }
 
 module.exports = { createErrorReportRepository }

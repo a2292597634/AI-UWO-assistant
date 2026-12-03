@@ -1,10 +1,19 @@
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import {
+  symlinkSync,
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  writeFileSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  createProjectDependencies,
   getQualityGateCommand,
   executeQualityGate,
   runCli,
@@ -80,6 +89,113 @@ const dependencies = (overrides: Partial<CliDependencies> = {}): CliDependencies
 })
 
 describe('小程序验收 CLI', () => {
+  it('從乾淨 A 啟動 changed 時讀取 B 的差異並將驗收結果寫入 B', () => {
+    const launcher = createRunDirectory()
+    const project = createRunDirectory()
+    for (const dir of [launcher, project]) {
+      execFileSync('git', ['init', '-q'], { cwd: dir })
+      execFileSync(
+        'git',
+        [
+          '-c',
+          'user.name=fixture',
+          '-c',
+          'user.email=fixture@localhost',
+          'commit',
+          '-q',
+          '--allow-empty',
+          '-m',
+          'fixture',
+        ],
+        { cwd: dir },
+      )
+      mkdirSync(join(dir, 'tools/miniprogram-review/scenarios'), { recursive: true })
+    }
+    mkdirSync(join(project, 'miniprogram/pages/example'), { recursive: true })
+    writeFileSync(join(project, 'miniprogram/pages/example/index.wxss'), '')
+    const run = spawnSync(
+      process.execPath,
+      [
+        resolve('node_modules/tsx/dist/cli.mjs'),
+        resolve('tools/miniprogram-review/cli.ts'),
+        'changed',
+        '--mode',
+        'iterate',
+        '--project',
+        project,
+      ],
+      { cwd: launcher, encoding: 'utf8' },
+    )
+    expect(run.status).toBe(1)
+    const out = join(project, 'artifacts/miniprogram-review')
+    const report = JSON.parse(readFileSync(join(out, readdirSync(out)[0]!, 'report.json'), 'utf8'))
+    expect(report.coverage.unmatchedPageFiles).toEqual(['miniprogram/pages/example/index.wxss'])
+    expect(report.git.dirty).toBe(true)
+    expect(report.git.commit).toBe(
+      execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
+        cwd: project,
+        encoding: 'utf8',
+      }).trim(),
+    )
+  })
+
+  it('從專案聯結入口執行時仍會處理 CLI 參數', () => {
+    const alias = join(createRunDirectory(), 'project')
+    symlinkSync(resolve('.'), alias, process.platform === 'win32' ? 'junction' : 'dir')
+    const run = spawnSync(
+      process.execPath,
+      [
+        join(alias, 'node_modules/tsx/dist/cli.mjs'),
+        join(alias, 'tools/miniprogram-review/cli.ts'),
+        'invalid-command',
+      ],
+      { cwd: alias, encoding: 'utf8' },
+    )
+    expect(run.status).toBe(2)
+    expect(run.stdout).toContain('未知命令')
+  })
+
+  it('非 Git 模擬副本讀取場景失敗時保留原錯誤與 blocked 報告', async () => {
+    const dir = createRunDirectory()
+    const folder = join(dir, 'tools/miniprogram-review/scenarios')
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'broken.json'), '{')
+    const result = await runCli(['review', '--page', '/pages/catalog/index', '--project', dir])
+    expect(result).toBe(1)
+    const out = join(dir, 'artifacts/miniprogram-review')
+    const report = JSON.parse(readFileSync(join(out, readdirSync(out)[0]!, 'report.json'), 'utf8'))
+    expect(report.git.dirty).toBeNull()
+    expect(report.status).toBe('blocked')
+    expect(report.results[0].error).toContain('場景預讀失敗')
+  })
+
+  it('無 Git 身分的 changed final 產生帶原因及門禁層級的阻塞報告', async () => {
+    const target = createRunDirectory()
+    expect(await runCli(['changed', '--mode', 'final', '--project', target])).toBe(1)
+    const out = join(target, 'artifacts/miniprogram-review')
+    const report = JSON.parse(readFileSync(join(out, readdirSync(out)[0]!, 'report.json'), 'utf8'))
+    expect(report.status).toBe('blocked')
+    expect(report.checks.repository).toMatchObject({ required: true, status: 'not-run' })
+    expect(report.results[0].error).toContain('Git 倉庫根目錄')
+  })
+
+  it('門禁、場景、歷史報告綁定指定工程；非倉庫的模擬副本沒有 Git 身分', async () => {
+    const target = createRunDirectory()
+    const folder = join(target, 'tools/miniprogram-review/scenarios')
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'only-in-target.json'), '{}')
+    const deps = createProjectDependencies(target)
+    const dir = deps.createRunDirectory('target-run')
+    mkdirSync(dir, { recursive: true })
+    expect(deps.listScenarioPaths!()).toEqual([join(folder, 'only-in-target.json')])
+    expect(deps.listPreviousReportDirs!()).toEqual([dir])
+    expect(deps.readGitState()).toEqual({ commit: '未綁定 Git', dirty: null })
+    expect(() => deps.readGitChangedFiles()).toThrow('Git 倉庫根目錄')
+    vi.mocked(execFileSync).mockImplementationOnce(() => Buffer.from(''))
+    expect(await deps.runQualityGate()).toBe(true)
+    expect(vi.mocked(execFileSync).mock.lastCall?.[2]).toMatchObject({ cwd: target })
+  })
+
   it.each([0, 1])('預設門禁的真子程序 exit %s，final 同 run 三格式保留正確結果', async (status) => {
     const outputDir = createRunDirectory()
     const writer = vi.fn(writeReviewReport)

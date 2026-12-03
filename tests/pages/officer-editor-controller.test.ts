@@ -121,6 +121,7 @@ interface TestPage {
   onSourceUrlInput(event: WechatMiniprogram.Input): void
   onToggleEvidence(): void
   onRemoveScreenshot(event: WechatMiniprogram.BaseEvent): void
+  onReturnFromSuccess(): void
   onSubmit(): Promise<void>
 }
 
@@ -137,6 +138,7 @@ const loadPage = async (): Promise<TestPage> => {
   let page: TestPage | undefined
   vi.stubGlobal('wx', {
     redirectTo,
+    navigateBack: vi.fn(),
     navigateTo: vi.fn(),
     chooseMedia: vi.fn(),
     showToast: vi.fn(),
@@ -190,6 +192,22 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('航海士資料錯誤回報 Controller', () => {
+  it('成功後返回原人物詳情，獨立進入則跳到目標詳情', async () => {
+    const page = await loadPage()
+    page.data.returnToOfficerId = 'officer_1'
+    vi.stubGlobal('getCurrentPages', () => [
+      { route: 'subpkg-detail/pages/detail/index', options: { id: 'officer_1' } },
+      page,
+    ])
+    page.onReturnFromSuccess()
+    expect(wx.navigateBack).toHaveBeenCalled()
+    vi.stubGlobal('getCurrentPages', () => [page])
+    page.onReturnFromSuccess()
+    expect(redirectTo).toHaveBeenCalledWith({
+      url: '/subpkg-detail/pages/detail/index?id=officer_1',
+    })
+  })
+
   it('從詳情頁 query 載入完整身份資訊並保留返回目標', async () => {
     const page = await loadPage()
     await page.onLoad({ officerId: 'officer_1' })
@@ -374,6 +392,26 @@ describe('航海士資料錯誤回報 Controller', () => {
     expect(page.data.submittedReportId).toBe('report_123')
     expect(page.data.submitting).toBe(false)
     expect(redirectTo).not.toHaveBeenCalled()
+  })
+
+  it('未收到回報結果時重試沿用操作編號及已上傳截圖，修改正文後建立新操作', async () => {
+    createReport.mockRejectedValue(new Error('結果未收到'))
+    uploadScreenshots.mockResolvedValue(['cloud://proof'])
+    const page = await loadPage()
+    await page.onLoad({ officerId: 'officer_1' })
+    page.onErrorTypeTap(tap('basic'))
+    page.onDescriptionInput(input('錯誤內容'))
+    page.onCorrectionInput(input('正確內容'))
+    page.data.screenshotTempPaths = ['one.png']
+    await page.onSubmit()
+    await page.onSubmit()
+    expect(uploadScreenshots).toHaveBeenCalledTimes(1)
+    const first = createReport.mock.calls[0]![0]
+    expect(first.operationId).toEqual(expect.any(String))
+    expect(createReport.mock.calls[1]![0]).toEqual(first)
+    page.onDescriptionInput(input('修改後的內容'))
+    await page.onSubmit()
+    expect(createReport.mock.calls[2]![0].operationId).not.toBe(first.operationId)
   })
 
   it('提交失敗後保留所有內容並顯示可理解錯誤', async () => {

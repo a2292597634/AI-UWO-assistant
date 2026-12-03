@@ -33,6 +33,7 @@ export interface DetailSkillView {
 
 export interface DetailRecruitmentView {
   cityText: string
+  requiredOfficerText: string
   requirementName: string | null
   note: string | null
 }
@@ -132,6 +133,7 @@ export function presentDetail(
     })),
     recruitment: {
       cityText,
+      requiredOfficerText: record.rc.pn?.join('、') ?? '',
       requirementName: record.rc.rn,
       note: record.rc.nt,
     },

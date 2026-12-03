@@ -43,6 +43,12 @@ Page({
 
   refresh() {
     const viewModel = buildCouponSettingsViewModel(createCouponProfileStore(wx).load())
+    if (
+      this.data.editingId &&
+      !viewModel.profiles.some((profile) => profile.id === this.data.editingId)
+    ) {
+      this.onAddProfile()
+    }
     this.setData({
       profiles: viewModel.profiles,
       isEmpty: viewModel.isEmpty,

@@ -1,3 +1,4 @@
+import { createFleetExitGuard } from '../../../runtime/fleet-exit-guard'
 import {
   FleetCalculationRunner,
   buildFleetCalculationKey,
@@ -143,6 +144,7 @@ interface FleetPageState {
   unclassifiedConfigs: FleetConfigSummary[]
   savedFleetState: string | null
   isDirty: boolean
+  exitGuard: ReturnType<typeof createFleetExitGuard>
   configService: FleetConfigService
   pendingAction: PendingFleetAction | null
   configOperationVersion: number
@@ -379,12 +381,14 @@ const updateDirty = (page: FleetPageLike, state: FleetPageState): void => {
   invalidateConfigOperation(state)
   const isDirty = computeDirty(state)
   state.isDirty = isDirty
+  state.exitGuard.update(isDirty ? state.fleet : null, state.currentShipId)
   page.setData({ configStatus: deriveConfigStatus(isDirty, state.activeConfigId ?? '') })
 }
 
 const markClean = (page: FleetPageLike, state: FleetPageState): void => {
   state.savedFleetState = serializeFleetState(state.fleet)
   state.isDirty = false
+  state.exitGuard.update(null)
   page.setData({ configStatus: 'saved' })
 }
 
@@ -505,6 +509,7 @@ const restoreSavedFleetState = (page: FleetPageLike, state: FleetPageState): boo
   state.proposal = null
   state.undoFleetState = null
   state.isDirty = false
+  state.exitGuard.update(null)
   void render(page)
   return true
 }
@@ -790,6 +795,7 @@ const doNewConfig = (page: FleetPageLike): void => {
   state.configVersion = 0
   state.savedFleetState = serializeFleetState(state.fleet)
   state.isDirty = false
+  state.exitGuard.update(null)
   state.currentShipId = 'ship-1'
   state.manualSkillId = null
   state.manualFilters = { kind: 'all', categoryId: null, searchText: '' }
@@ -1049,6 +1055,7 @@ Page({
       unclassifiedConfigs: [],
       savedFleetState: serializeFleetState(createDefaultBattleFleetState()),
       isDirty: false,
+      exitGuard: createFleetExitGuard(CONFIG_SCOPE),
       configService: getFleetConfigService(),
       pendingAction: null,
       configOperationVersion: 0,
@@ -1064,6 +1071,20 @@ Page({
       undoFleetState: null,
     }
     pageStateByInstance.set(this, state)
+    state.exitGuard.offer(
+      () =>
+        isCurrentPageState(this, state) &&
+        state.configOperationVersion === 0 &&
+        state.authStatus === 'guest',
+      (fleet, selectedShipId) => {
+        state.fleet = fleet
+        if (fleet.ships.some((ship) => ship.id === selectedShipId))
+          state.currentShipId = selectedShipId
+        state.isDirty = true
+        state.exitGuard.update(fleet, state.currentShipId)
+        void render(this)
+      },
+    )
     wx.setNavigationBarTitle({ title: '戰鬥模擬艦隊' })
     return render(this, false)
   },
@@ -1442,18 +1463,23 @@ Page({
 
   onShow() {
     const state = pageStateByInstance.get(this)
-    if (state) state.hidden = false
+    if (state) {
+      state.hidden = false
+      state.exitGuard.setVisible(true)
+    }
   },
 
   onHide() {
     const state = getState(this)
     state.hidden = true
+    state.exitGuard.setVisible(false)
     cancelCalculation(this, state, '已離開頁面，目前編隊未變更')
   },
 
   onUnload() {
     const state = getState(this)
     state.unloaded = true
+    state.exitGuard.unload(state.isDirty ? state.fleet : null, state.currentShipId)
     state.calculationTaskId += 1
     state.calculationRunner.dispose()
     state.calculationIsCurrent = null
@@ -1512,6 +1538,7 @@ Page({
     if (!state.fleet.ships.some((ship) => ship.id === shipId)) return
     cancelCalculation(this, state, '目標船已變更，請重新計算')
     state.currentShipId = shipId
+    if (state.isDirty) state.exitGuard.update(state.fleet, shipId)
     state.manualSkillId = null
     this.setData({ showTargetPicker: false, resumeTargetPickerAfterSkillSheet: false })
     render(this)

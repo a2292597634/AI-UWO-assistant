@@ -288,6 +288,7 @@ export const buildDetails = (
     dictionaries[group]?.find((d) => d.id === id)?.name ?? id
 
   const result: Record<string, RuntimeDetailRecord> = {}
+  const officerNames = new Map(officers.map(({ id, name }) => [id, name.trim()]))
 
   for (const o of officers) {
     result[o.id] = {
@@ -316,6 +317,13 @@ export const buildDetails = (
       }),
       rc: {
         cn: o.recruitment.cityIds.map((id) => dictName('cities', id)),
+        ...(o.recruitment.requiredOfficerIds.length > 0 && {
+          pn: o.recruitment.requiredOfficerIds.map((id) => {
+            const name = officerNames.get(id)
+            if (!name) throw new Error(`招募前置航海士不存在：${o.id} / ${id}`)
+            return name
+          }),
+        }),
         rn: o.recruitment.requirementId
           ? dictName('requirements', o.recruitment.requirementId)
           : null,
