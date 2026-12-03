@@ -244,6 +244,7 @@ export interface RuntimeDetailSkill {
 
 export interface RuntimeDetailRecruitment {
   cn: string[] // cityNames
+  pn?: string[] // 前置航海士名稱，無前置時省略
   rn: string | null // requirementName
   nt: string | null // note
 }

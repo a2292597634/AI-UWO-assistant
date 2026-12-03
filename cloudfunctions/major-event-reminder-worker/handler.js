@@ -95,6 +95,7 @@ function createHandler(cloud, env = process.env, now = () => Math.floor(Date.now
     },
   })
   return async (event, context) => {
+    const invocationStart = now()
     const wxContext = cloud.getWXContext()
     if (!trustedTimer(event, wxContext, context, env)) {
       console.warn(
@@ -113,9 +114,18 @@ function createHandler(cloud, env = process.env, now = () => Math.floor(Date.now
         data: { runtimeHealth: health },
       }
     try {
-      const result = await worker.run()
-      const cleanup = await worker.cleanup()
-      return { ok: true, data: { ...result, ...cleanup, runtimeHealth: health } }
+      const deadline = invocationStart + context.time_limit_in_ms / 1000
+      const result = await worker.run(deadline, context.time_limit_in_ms / 1000)
+      const cleanup = await worker.cleanup(deadline)
+      const data = { ...result, ...cleanup, runtimeHealth: health }
+      if (result.budgetInsufficient)
+        return {
+          ok: false,
+          code: 'insufficient-time-budget',
+          message: '定時器執行時限不足以投遞並寫回結果',
+          data,
+        }
+      return { ok: true, data }
     } catch {
       // 不輸出 event／token／OpenID 或可能含密鑰的 SDK 例外。
       return { ok: false, code: 'network', message: '本輪排程未完成，請檢查服務端執行紀錄' }

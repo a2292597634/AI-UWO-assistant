@@ -1,6 +1,6 @@
 import { installReviewFixture, parseReviewFixtureName, type ReviewFixtureName } from './fixtures'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, realpathSync } from 'node:fs'
 import { get } from 'node:http'
 import { createConnection } from 'node:net'
 import { basename, isAbsolute, join, resolve } from 'node:path'
@@ -22,7 +22,7 @@ import {
   type ReviewReport,
 } from './report'
 import { createIterationInput } from './iteration'
-import { readGitChangedFiles } from './git'
+import { isProjectGitRoot, readGitChangedFiles } from './git'
 import { runScenario, type ScenarioRunResult, type RunScenarioContext } from './runner'
 import { captureReviewSource, type ReviewEvidence } from './evidence'
 import { loadScenario } from './scenario'
@@ -74,7 +74,7 @@ export interface CliDependencies {
     markdownPath: string
   }
   createRunDirectory(runId: string): string
-  readGitState(): { commit: string; dirty: boolean }
+  readGitState(): { commit: string; dirty: boolean | null }
   readGitChangedFiles(): string[]
   runQualityGate(): Promise<boolean>
   now(): Date
@@ -240,12 +240,12 @@ const connectWithRecovery = async (
   }
 }
 
-const scenarioPath = (cwd: string, value: string): string => {
+const scenarioPath = (cwd: string, projectRoot: string, value: string): string => {
   if (isAbsolute(value)) return value
   if (value.endsWith('.json') || value.includes('/') || value.includes('\\')) {
     return resolve(cwd, value)
   }
-  return join(cwd, 'tools', 'miniprogram-review', 'scenarios', `${value}.json`)
+  return join(projectRoot, 'tools', 'miniprogram-review', 'scenarios', `${value}.json`)
 }
 
 const createReport = (
@@ -636,7 +636,16 @@ const runChanged = async (
   options: Pick<RunScenarioOptions, 'summary' | 'notes' | 'fixture'> = {},
 ): Promise<number> => {
   const recoveryState = createRecoveryState()
-  const changedFiles = dependencies.readGitChangedFiles()
+  let changedFiles: string[]
+  try {
+    changedFiles = dependencies.readGitChangedFiles()
+  } catch (error) {
+    return writeBlockedReport(dependencies, formatError(error), [], [], {
+      ...options,
+      mode,
+      recoveryState,
+    })
+  }
   let registeredPagePaths: string[] | undefined
   if (changedFiles.some((file) => file.replace(/\\/g, '/') === 'miniprogram/app.json')) {
     try {
@@ -715,39 +724,42 @@ const runChanged = async (
   })
 }
 
-export const runCli = async (argv: string[], dependencies: CliDependencies): Promise<number> => {
+export const runCli = async (argv: string[], injected?: CliDependencies): Promise<number> => {
+  const cwd = injected?.cwd ?? process.cwd()
+  const log = injected?.log ?? console.log
   let parsed: ParsedArguments
   let triggerMode: ReviewTriggerMode | undefined
   try {
     parsed = parseArguments(argv)
     if (parsed.command === 'changed') triggerMode = parseTriggerMode(parsed.mode)
   } catch (error) {
-    dependencies.log(formatError(error))
+    log(formatError(error))
     return 2
   }
 
   if (!['doctor', 'start', 'inspect', 'run', 'review', 'changed'].includes(parsed.command)) {
-    dependencies.log(`未知命令：${parsed.command || '未提供'}`)
+    log(`未知命令：${parsed.command || '未提供'}`)
     return 2
   }
 
   try {
-    const config = dependencies.resolveConfig({
-      cwd: dependencies.cwd,
+    const config = (injected?.resolveConfig ?? resolveReviewConfig)({
+      cwd,
       args: parsed,
-      env: dependencies.env,
+      env: injected?.env ?? process.env,
     })
+    const dependencies = injected ?? createProjectDependencies(config.projectPath)
     if (parsed.command === 'doctor') {
       const diagnostics = dependencies.diagnose(config)
-      for (const item of diagnostics) dependencies.log(item.message)
+      for (const item of diagnostics) log(item.message)
       if (diagnostics.some((item) => item.level === 'error')) return 1
       const capability = await dependencies.checkCliCapability(config)
-      dependencies.log(capability.message)
+      log(capability.message)
       return capability.ok ? 0 : 1
     }
     if (parsed.command === 'start') {
       const adapter = await connectWithRecovery(dependencies, config, createRecoveryState())
-      dependencies.log(`自动化连接成功：${await adapter.currentPagePath()}`)
+      log(`自动化连接成功：${await adapter.currentPagePath()}`)
       await adapter.disconnect()
       return 0
     }
@@ -773,7 +785,7 @@ export const runCli = async (argv: string[], dependencies: CliDependencies): Pro
       return await runScenarios(
         dependencies,
         config,
-        [dependencies.loadScenario(scenarioPath(dependencies.cwd, parsed.scenario))],
+        [dependencies.loadScenario(scenarioPath(cwd, config.projectPath, parsed.scenario))],
         { fixture: parsed.fixture },
       )
     }
@@ -792,22 +804,15 @@ export const runCli = async (argv: string[], dependencies: CliDependencies): Pro
         (scenario) => scenario.entry === parsed.page,
       )
     } catch (error) {
-      return writeBlockedReport(
-        dependencies,
-        `場景預讀失敗：${formatError(error)}`,
-        dependencies.readGitChangedFiles(),
-      )
+      return writeBlockedReport(dependencies, `場景預讀失敗：${formatError(error)}`, [])
     }
     if (scenarios.length === 0) throw new Error(`找不到页面验收场景：${parsed.page}`)
     return await runScenarios(dependencies, config, scenarios, { fixture: parsed.fixture })
   } catch (error) {
-    dependencies.log(formatError(error))
+    log(formatError(error))
     return 1
   }
 }
-
-const root = process.cwd()
-const scenarioDirectory = join(root, 'tools', 'miniprogram-review', 'scenarios')
 
 const checkTcpPort = async (port: number, timeoutMs = 3000): Promise<boolean> =>
   await new Promise<boolean>((resolveReachability) => {
@@ -929,44 +934,62 @@ export const executeQualityGate = (
   }
 }
 
-const defaultDependencies: CliDependencies = {
-  cwd: root,
-  env: process.env,
-  log: console.log,
-  resolveConfig: resolveReviewConfig,
-  diagnose: diagnoseReviewConfig,
-  checkCliCapability,
-  restartDevTools: restartReviewConnection,
-  connect: connectReviewAdapter,
-  loadScenario,
-  runScenario,
-  writeReport: writeReviewReport,
-  captureSource: captureReviewSource,
-  createRunDirectory: (runId) => join(root, 'artifacts', 'miniprogram-review', runId),
-  readGitState: () => ({
-    commit: execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim(),
-    dirty: execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim().length > 0,
-  }),
-  readGitChangedFiles: () => readGitChangedFiles(root),
-  runQualityGate: async () => executeQualityGate(root),
-  now: () => new Date(),
-  randomId: () => Math.random().toString(36).slice(2, 8),
-  listScenarioPaths: () =>
-    readdirSync(scenarioDirectory, { withFileTypes: true })
-      .filter((entry) => entry.isFile() && entry.name.endsWith('.json'))
-      .map((entry) => join(scenarioDirectory, entry.name)),
-  listPreviousReportDirs: () => {
-    const reportsRoot = join(root, 'artifacts', 'miniprogram-review')
-    if (!existsSync(reportsRoot)) return []
-    return readdirSync(reportsRoot, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => join(reportsRoot, entry.name))
-      .sort((left, right) => right.localeCompare(left))
-  },
+export function createProjectDependencies(root: string): CliDependencies {
+  const scenarioDirectory = join(root, 'tools', 'miniprogram-review', 'scenarios')
+  return {
+    cwd: root,
+    env: process.env,
+    log: console.log,
+    resolveConfig: resolveReviewConfig,
+    diagnose: diagnoseReviewConfig,
+    checkCliCapability,
+    restartDevTools: restartReviewConnection,
+    connect: connectReviewAdapter,
+    loadScenario,
+    runScenario,
+    writeReport: writeReviewReport,
+    captureSource: captureReviewSource,
+    createRunDirectory: (runId) => join(root, 'artifacts', 'miniprogram-review', runId),
+    readGitState: () =>
+      !isProjectGitRoot(root)
+        ? { commit: '未綁定 Git', dirty: null }
+        : {
+            commit: execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
+              cwd: root,
+              encoding: 'utf8',
+            }).trim(),
+            dirty:
+              execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim()
+                .length > 0,
+          },
+    readGitChangedFiles: () => {
+      if (!isProjectGitRoot(root)) throw new Error('頁面變更檢查需要指定 Git 倉庫根目錄。')
+      return readGitChangedFiles(root)
+    },
+    runQualityGate: async () => executeQualityGate(root),
+    now: () => new Date(),
+    randomId: () => Math.random().toString(36).slice(2, 8),
+    listScenarioPaths: () =>
+      readdirSync(scenarioDirectory, { withFileTypes: true })
+        .filter((entry) => entry.isFile() && entry.name.endsWith('.json'))
+        .map((entry) => join(scenarioDirectory, entry.name)),
+    listPreviousReportDirs: () => {
+      const reportsRoot = join(root, 'artifacts', 'miniprogram-review')
+      if (!existsSync(reportsRoot)) return []
+      return readdirSync(reportsRoot, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => join(reportsRoot, entry.name))
+        .sort((left, right) => right.localeCompare(left))
+    },
+  }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  runCli(process.argv.slice(2), defaultDependencies)
+if (
+  process.argv[1] &&
+  existsSync(process.argv[1]) &&
+  import.meta.url === pathToFileURL(realpathSync.native(process.argv[1])).href
+) {
+  runCli(process.argv.slice(2))
     .then((code) => {
       process.exitCode = code
     })

@@ -37,7 +37,9 @@ export interface ErrorReportVersionInput {
 
 export interface OfficerErrorReportService {
   uploadScreenshots(tempFilePaths: readonly string[]): Promise<readonly string[]>
-  createReport(draft: OfficerErrorReportDraft): Promise<OfficerErrorReport>
+  createReport(
+    draft: OfficerErrorReportDraft & { readonly operationId: string },
+  ): Promise<OfficerErrorReport>
   listMine(): Promise<readonly OfficerErrorReport[]>
   appendSupplement(
     input: ErrorReportVersionInput & {
@@ -118,25 +120,40 @@ const call = async <Result>(action: string, payload: Record<string, unknown>): P
   return result.data as Result
 }
 
+async function createScreenshotBatchId(): Promise<string> {
+  const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
+    wx.getUserCryptoManager().getRandomValues({
+      length: 16,
+      success: (result) => resolve(result.randomValues),
+      fail: reject,
+    })
+  })
+  if (bytes.byteLength !== 16) throw new Error('無法建立證據截圖批次編號')
+  // 每個位元組固定三位數，保留完整的 128 位元亂數及既有數字路徑契約。
+  return Array.from(new Uint8Array(bytes), (byte) => String(byte).padStart(3, '0')).join('')
+}
+
 export const createOfficerErrorReportService = (): OfficerErrorReportService => ({
   async uploadScreenshots(tempFilePaths) {
     if (tempFilePaths.length > 3) {
       throw new OfficerErrorReportError('invalid-data', '證據截圖最多三張')
     }
-    const fileIds: string[] = []
-    for (const [index, filePath] of tempFilePaths.entries()) {
-      const suffix = filePath.toLowerCase().endsWith('.png') ? 'png' : 'jpg'
-      try {
+    if (!tempFilePaths.length) return []
+    try {
+      const batchId = await createScreenshotBatchId()
+      const fileIds: string[] = []
+      for (const [index, filePath] of tempFilePaths.entries()) {
+        const suffix = filePath.toLowerCase().endsWith('.png') ? 'png' : 'jpg'
         const result = await uploadSharedCloudFile({
-          cloudPath: `officer-error-reports/${Date.now()}-${index}.${suffix}`,
+          cloudPath: `officer-error-reports/${batchId}-${index}.${suffix}`,
           filePath,
         })
         fileIds.push(result.fileID)
-      } catch {
-        throw new OfficerErrorReportError('network', '證據截圖上傳失敗，請稍後再試')
       }
+      return fileIds
+    } catch {
+      throw new OfficerErrorReportError('network', '證據截圖上傳失敗，請稍後再試')
     }
-    return fileIds
   },
   createReport: (draft) => call('createReport', { ...draft }),
   listMine: () => call('listMyReports', {}),

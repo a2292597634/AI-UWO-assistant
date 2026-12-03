@@ -10,6 +10,7 @@
     "miniprogram/presenters/battle-fleet-presenter.ts",
     "miniprogram/presenters/fleet-proposal-presenter.ts",
     "miniprogram/runtime/fleet-calculation.ts",
+    "miniprogram/runtime/fleet-exit-guard.ts",
     "miniprogram/domain/fleet-solver-core.ts",
     "miniprogram/domain/battle-fleet-solver.ts"
   ],

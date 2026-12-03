@@ -1,0 +1,83 @@
+{
+  "name": "航海士招募前置與待確認條件",
+  "entry": "/pages/home/index",
+  "watchPaths": [
+    "miniprogram/subpkg-detail/pages/detail/",
+    "miniprogram/subpkg-detail/runtime/detail-presenter.ts",
+    "data/master/officers.json",
+    "data/master/custom-officers.json",
+    "data/master/dictionaries.json",
+    "tools/data-pipeline/build-runtime-data.ts"
+  ],
+  "state": "long-text",
+  "devices": ["iphone-small", "iphone-standard", "android-large"],
+  "steps": [
+    {
+      "action": "navigate",
+      "path": "/subpkg-detail/pages/detail/index?id=officer_chasab001"
+    },
+    {
+      "action": "waitUntil",
+      "timeoutMs": 30000,
+      "condition": {
+        "kind": "text",
+        "selector": ".dossier-name",
+        "equals": "格蕾絲·奧馬利"
+      }
+    },
+    {
+      "action": "scrollElement",
+      "selector": ".detail-page",
+      "distance": 6000
+    },
+    {
+      "action": "assertVisible",
+      "selector": "#recruitment-prerequisites"
+    },
+    {
+      "action": "assertText",
+      "selector": "#recruitment-prerequisites",
+      "equals": "道納爾·羅皮歐帕、死神·魯道夫、安妮·道里奇、多麗特·尼珀爾斯、羅萊丹娜·馬塞洛、瑪格麗特·德瓦盧瓦"
+    },
+    {
+      "action": "screenshot",
+      "name": "grace-six-prerequisites"
+    },
+    {
+      "action": "navigate",
+      "path": "/subpkg-detail/pages/detail/index?id=officer_chasbb029"
+    },
+    {
+      "action": "waitUntil",
+      "timeoutMs": 30000,
+      "condition": {
+        "kind": "text",
+        "selector": ".dossier-name",
+        "equals": "顏思齊"
+      }
+    },
+    {
+      "action": "scrollElement",
+      "selector": ".detail-page",
+      "distance": 6000
+    },
+    {
+      "action": "assertExists",
+      "selector": "#recruitment-prerequisites",
+      "exists": false
+    },
+    {
+      "action": "assertVisible",
+      "selector": "#recruitment-condition"
+    },
+    {
+      "action": "assertText",
+      "selector": "#recruitment-condition",
+      "equals": "條件待確認"
+    },
+    {
+      "action": "screenshot",
+      "name": "yan-pending-condition"
+    }
+  ]
+}

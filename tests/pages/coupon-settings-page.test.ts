@@ -19,6 +19,7 @@ interface SettingsPageConfig {
   onSaveProfile(): void
   onRequestDeleteProfile(event: WechatMiniprogram.BaseEvent): void
   onConfirmDeleteProfile(): void
+  onEditProfile(event: WechatMiniprogram.BaseEvent): void
   onUseProfile(event: WechatMiniprogram.BaseEvent): void
 }
 
@@ -70,6 +71,25 @@ const settingsWxss = fs.readFileSync(
 )
 
 describe('兌換設定頁', () => {
+  it('刪除其他玩家保留草稿，刪除正在編輯的玩家才重設表單', () => {
+    const page = createPageInstance()
+    for (const userNo of ['甲', '乙']) {
+      page.data.form = { gameServerId: 'UWOGL-US-01', userNo }
+      page.onSaveProfile()
+    }
+    const profiles = JSON.parse(String(storageValue)).profiles as Array<{ id: string }>
+    const tap = (id: string) => ({ currentTarget: { dataset: { id } } }) as never
+    page.onEditProfile(tap(profiles[0]!.id))
+    page.data.form.userNo = '未儲存的名稱'
+    page.onRequestDeleteProfile(tap(profiles[1]!.id))
+    page.onConfirmDeleteProfile()
+    expect(page.data.form.userNo).toBe('未儲存的名稱')
+    page.onRequestDeleteProfile(tap(profiles[0]!.id))
+    page.onConfirmDeleteProfile()
+    expect(page.data.editingId).toBeNull()
+    expect(page.data.form.userNo).toBe('')
+  })
+
   it('空設定時顯示新增狀態', () => {
     const page = createPageInstance()
     page.onLoad()

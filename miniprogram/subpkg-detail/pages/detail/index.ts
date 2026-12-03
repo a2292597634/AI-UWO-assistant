@@ -120,7 +120,17 @@ Page({
     if (!skill) return
 
     this.setData({ sheetSkill: null })
-    wx.redirectTo({ url: '/pages/catalog/index?skillId=' + skill.id })
+    const pages = getCurrentPages()
+    const previous = pages[pages.length - 2]
+    if (
+      previous?.route === 'pages/catalog/index' &&
+      previous.options.skillId &&
+      typeof previous.showSkillOwners === 'function'
+    ) {
+      wx.navigateBack({ delta: 1, success: () => previous.showSkillOwners(skill) })
+      return
+    }
+    wx.redirectTo({ url: '/pages/catalog/index?skillId=' + encodeURIComponent(skill.id) })
   },
 
   onReportError() {

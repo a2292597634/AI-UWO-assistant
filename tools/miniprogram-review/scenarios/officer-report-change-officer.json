@@ -2,6 +2,7 @@
   "name": "錯誤回報更換航海士",
   "entry": "/pages/officer-editor/index",
   "watchPaths": [
+    "miniprogram/runtime/officer-error-report-service.ts",
     "miniprogram/pages/officer-editor/",
     "miniprogram/presenters/officer-error-report-presenter.ts"
   ],

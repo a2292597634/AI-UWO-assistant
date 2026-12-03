@@ -7,7 +7,6 @@ import type { CanonicalTradeDataset } from './types'
 
 const RAW_DIR = 'archive/voyage-tw-2026052501-trade-20260904/raw-data'
 const CANDIDATE_PATH = 'artifacts/import-candidates/trades/trade-goods.json'
-const MASTER_PATH = 'data/master/trade-goods.json'
 
 const readRequired = (path: string): string => {
   if (!existsSync(path)) {
@@ -63,8 +62,11 @@ export const runTradeImport = (
   writeDataset(CANDIDATE_PATH, transformed.dataset)
   console.log('Candidate: ' + CANDIDATE_PATH)
   if (options.promoteToMaster) {
-    writeDataset(MASTER_PATH, transformed.dataset)
-    console.log('Master: ' + MASTER_PATH)
+    throw new Error(
+      'TRADE_PROMOTION_REQUIRES_REVIEW：候選已產生於 ' +
+        CANDIDATE_PATH +
+        '。請比對現有 data/master/trade-goods.json，逐項採納後執行 npm run data:check。',
+    )
   }
   return transformed.dataset
 }

@@ -17,6 +17,7 @@ interface DetailPageConfig {
   retryAssetLoading(): Promise<void>
   onPortraitError(): void
   onSkillImageError(event: WechatMiniprogram.BaseEvent): void
+  onReverseLookup(): void
   onReportError(): void
 }
 
@@ -29,6 +30,7 @@ let detailPage: DetailPageConfig
 const wxStub = {
   setNavigationBarTitle: vi.fn(),
   navigateTo: vi.fn(),
+  redirectTo: vi.fn(),
   navigateBack: vi.fn((options: { success?: () => void }) => options.success?.()),
 }
 
@@ -52,6 +54,22 @@ beforeEach(() => {
 })
 
 describe('detail page CDN assets', () => {
+  it('重複反查返回並更新現有的技能名冊，首次反查保留原名冊', () => {
+    const page = createPageInstance()
+    const skill = { id: 's1', name: '補給' }
+    const showSkillOwners = vi.fn()
+    const prior = { route: 'pages/catalog/index', options: { skillId: 'old' }, showSkillOwners }
+    vi.stubGlobal('getCurrentPages', () => [prior, page])
+    page.data.sheetSkill = skill
+    page.onReverseLookup()
+    expect(wxStub.navigateBack).toHaveBeenCalled()
+    expect(showSkillOwners).toHaveBeenCalledWith(skill)
+    vi.stubGlobal('getCurrentPages', () => [{ ...prior, options: {} }, page])
+    page.data.sheetSkill = skill
+    page.onReverseLookup()
+    expect(wxStub.redirectTo).toHaveBeenCalledWith({ url: '/pages/catalog/index?skillId=s1' })
+  })
+
   it('renders detail text and direct image URLs without package navigation', async () => {
     const page = createPageInstance()
     await page.onLoad({ id: 'officer_chast089' })

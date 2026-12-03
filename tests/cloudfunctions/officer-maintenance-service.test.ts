@@ -8,6 +8,7 @@ const serviceModule = require('../../cloudfunctions/officer-maintenance/service'
       adminOpenIds: Set<string>
       syncToken: string
       referenceData: ReferenceData
+      portraitJournal?: Record<string, unknown>
       cloud?: Record<string, unknown>
       uploadPortrait?: (...args: unknown[]) => Promise<Record<string, unknown>>
     },
@@ -19,6 +20,9 @@ const serviceModule = require('../../cloudfunctions/officer-maintenance/service'
     ) => Promise<Result>
   }
 }
+const {
+  uploadPortrait: uploadMaintenancePortrait,
+} = require('../../cloudfunctions/officer-maintenance/portrait-upload')
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 interface ReferenceData {
@@ -280,6 +284,58 @@ describe('航海士維護工單狀態機', () => {
     )
   })
 
+  it('重疊保存的兩個頭像都先登記，只有寫入成功的檔案可立即結案', async () => {
+    const pending = new Set<string>()
+    let savedFiles = 0
+    const journal = {
+      begin: vi.fn(async (intent: { cloudPath: string }) => {
+        pending.add(intent.cloudPath)
+      }),
+      identify: vi.fn(async () => {}),
+      confirm: vi.fn(async (path: string) => {
+        pending.delete(path)
+      }),
+      recover: vi.fn(async () => {}),
+    }
+    const storage = {
+      uploadFile: vi.fn(async ({ cloudPath }: { cloudPath: string }) => {
+        savedFiles++
+        return { fileID: 'cloud://bucket/' + cloudPath }
+      }),
+    }
+    const svc = serviceModule.createOfficerMaintenanceService(repo, {
+      adminOpenIds: new Set(),
+      syncToken: '',
+      referenceData,
+      cloud: storage,
+      portraitJournal: journal,
+      uploadPortrait: uploadMaintenancePortrait,
+    })
+    const first = saved(await svc.dispatch('saveDraft', updateDraft(), 'owner-user'))
+    const png = Buffer.alloc(24)
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(png)
+    png.writeUInt32BE(256, 16)
+    png.writeUInt32BE(256, 20)
+    const edit = {
+      ...updateDraft(),
+      workOrderId: first.workOrderId,
+      revision: first.revision,
+      updatedAt: first.updatedAt,
+      portraitUpload: { base64: png.toString('base64'), meta: { mimeType: 'image/png' } },
+    }
+    const results = await Promise.all(
+      ['a', 'b'].map((id) =>
+        svc.dispatch('saveDraft', { ...edit, idempotencyKey: id }, 'owner-user'),
+      ),
+    )
+    expect(savedFiles).toBe(2)
+    expect(results.filter((result) => result.ok)).toHaveLength(1)
+    expect(journal.begin).toHaveBeenCalledTimes(2)
+    expect(pending.size).toBe(1)
+    const winner = repo.records[0]!.portraitFileId as string
+    expect(winner.endsWith([...pending][0]!)).toBe(false)
+  })
+
   async function createPendingWorkOrder(overrides: Record<string, unknown> = {}) {
     const draft = await service.dispatch('saveDraft', updateDraft(overrides), 'owner-user')
     if (!draft.ok || Array.isArray(draft.data) || !draft.data) throw new Error('建立草稿失敗')
@@ -495,6 +551,33 @@ describe('航海士維護工單狀態機', () => {
     const approved = saved(await service.dispatch('approve', second, 'admin-user'))
     expect(approved.referenceCandidates).toEqual([])
     expect(approved.reviewedData?.name).toBe('合併至正式技能')
+  })
+
+  it('原稿實際引用候選職業，管理員合併到正式職業後可核准', async () => {
+    const pending = await createPendingWorkOrder({
+      proposedData: { ...officerData(), jobId: 'candidate_job' },
+      referenceCandidates: [{ key: 'candidate_job', kind: 'job', name: '候選職業', aliases: [] }],
+    })
+    const review = saved(
+      await service.dispatch(
+        'saveReview',
+        {
+          ...pending,
+          reviewedData: officerData(),
+          referenceCandidates: [],
+          reason: '合併到正式職業',
+        },
+        'admin-user',
+      ),
+    )
+    expect(await service.dispatch('approve', review, 'admin-user')).toMatchObject({
+      ok: true,
+      data: {
+        status: 'approvedPendingPublish',
+        proposedData: { jobId: 'candidate_job' },
+        reviewedData: { jobId: 'job_navigator' },
+      },
+    })
   })
 
   it('管理員保存與核准時允許 reviewedData 暫時引用候選 key', async () => {

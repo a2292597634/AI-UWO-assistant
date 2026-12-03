@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { isProjectGitRoot } from './git'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { readInputTree } from '../workflow/read-inputs'
@@ -113,11 +114,12 @@ export function captureReviewSource(
     executionFiles = root === execution ? sourceFiles : collect(execution)
   let gitCommit: string | null = null
   try {
-    gitCommit = execFileSync('git', ['rev-parse', 'HEAD'], {
-      cwd: root,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim()
+    if (isProjectGitRoot(root))
+      gitCommit = execFileSync('git', ['rev-parse', 'HEAD'], {
+        cwd: root,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim()
   } catch {
     /* 非 Git 的編譯副本以候選 hash 綁定，不捏造版本。 */
   }

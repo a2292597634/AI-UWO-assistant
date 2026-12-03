@@ -72,7 +72,21 @@ function createWorker(
       await tx.put('subscriptions', job.subId, sub)
     }
   }
-  async function claim(id, deferOnly = false) {
+  // 單輪平台期限以秒計。預留交易回寫與收尾時間，再決定是否能開始一次完整投遞。
+  function createBudget(deadline, duration) {
+    // 先為掃描、交易與收尾各留一段時間。短時限同步縮短微信等待，長時限仍最多等待 20 秒。
+    const reserve = Math.max(1, Math.min(5, duration / 5))
+    const sendWindow = duration - 2 * reserve
+    const sendTimeout = Math.min(timeoutMilliseconds, Math.floor(sendWindow * 1000))
+    return {
+      insufficient: sendWindow < 1,
+      sendTimeout,
+      canSend: () => sendWindow >= 1 && now() + sendTimeout / 1000 + reserve < deadline,
+      canMaintain: () => now() + 1 < deadline,
+    }
+  }
+
+  async function claim(id, deferOnly, budget) {
     const attemptId = randomUUID()
     return repo.transaction(async (tx) => {
       const job = await tx.get('jobs', id)
@@ -146,6 +160,7 @@ function createWorker(
           await updateSlot(tx, previous, 'unknown')
         }
       }
+      if (!budget.canSend()) return null
       job.status = 'sending'
       job.attemptId = attemptId
       job.claimEpoch = sub.epoch
@@ -229,6 +244,12 @@ function createWorker(
         code !== 0
       )
         status = 'cancelled'
+      if (internalStatus === 'pending') {
+        // 領取交易耗盡預算，尚未呼叫微信；下一輪可安全再領取。
+        current.attempts -= 1
+        current.nextRunAt = time
+        if (cancelledDuringSend) status = 'cancelled'
+      }
       current.status = status
       current.resultCode = internalStatus ? response.reason : (code ?? 'network-unknown')
       current.updatedAt = time
@@ -242,7 +263,7 @@ function createWorker(
       }
     })
   }
-  async function deliver(job) {
+  async function deliver(job, budget) {
     // 領取後進程暫停超過租約／窗口時不再進入外部 API。
     if (
       now() >= job.leaseUntil ||
@@ -250,6 +271,10 @@ function createWorker(
       now() >= job.occurrence.triggerAtUnixSeconds
     ) {
       await finish(job, { reason: 'window-expired-before-send' }, 'missed')
+      return
+    }
+    if (!budget.canSend()) {
+      await finish(job, { reason: 'deferred-before-send' }, 'pending')
       return
     }
     const profile = resolveOwnerProfile(config, job.ownerUid)
@@ -277,7 +302,7 @@ function createWorker(
       response = await Promise.race([
         profile.appId === 'wx8f961bcd8b26996a' ? send(payload) : send(payload, profile.appId),
         new Promise((resolve) => {
-          timer = setTimeout(() => resolve(null), timeoutMilliseconds)
+          timer = setTimeout(() => resolve(null), budget.sendTimeout)
         }),
       ])
     } catch (error) {
@@ -289,8 +314,9 @@ function createWorker(
     }
     await finish(job, response, null, diagnostic)
   }
-  async function cleanup() {
+  async function cleanup(deadline = Infinity) {
     const time = now()
+    const budget = createBudget(deadline, deadline - time)
     let deleted = 0
     for (const collection of ['operations', 'sessions', 'jobs', 'subscriptions', 'locks']) {
       const records = []
@@ -302,6 +328,7 @@ function createWorker(
             ? [{ cleanupEligible: true }]
             : [{}]
       for (const filter of filters) {
+        if (!budget.canMaintain()) return { deleted }
         if (records.length >= 50) break
         records.push(
           ...(await repo.scan(
@@ -313,6 +340,7 @@ function createWorker(
         )
       }
       for (const row of records) {
+        if (!budget.canMaintain()) return { deleted }
         await repo.transaction(async (tx) => {
           const record = await tx.get(collection, row._id)
           if (!record || record.expiresAt > time) return
@@ -330,65 +358,77 @@ function createWorker(
     }
     return { deleted }
   }
-  async function run() {
+  async function run(deadline = Infinity, duration = deadline - now()) {
+    const budget = createBudget(deadline, duration)
     const shared = resolveSharedConfig(config)
     const profiles = [config, ...(shared ? [shared] : [])]
-    if (
-      !profiles.some(
-        (profile) => validateConfig(profile).enabled || validateBatchConfig(profile).enabled,
-      )
+    const enabled = profiles.some(
+      (profile) => validateConfig(profile).enabled || validateBatchConfig(profile).enabled,
     )
-      return { enabled: false, claimed: 0 }
+    const result = {
+      enabled,
+      claimed: 0,
+      ...(budget.insufficient ? { budgetInsufficient: true } : {}),
+    }
+    if (!enabled || !budget.canMaintain()) return result
+
     const time = now()
+    const due = { status: 'pending', nextRunAt: { lte: time } }
+    // 快照只查一次，防止把掃描 pending 後才並發領取的任務混入本輪舊租約。
     const stale = await repo.scan(
       'jobs',
       { status: 'sending', nextRunAt: { lte: time } },
       'nextRunAt',
       50,
     )
-    for (const row of stale) await staleSending(row._id)
-    const pending = await repo.scan(
-      'jobs',
-      { status: 'pending', nextRunAt: { lte: time } },
-      'nextRunAt',
-      50,
-    )
-    // 可解析模板各自有界查詢，避免再多未知模板積壓遮蔽legacy／其他有效模板。
-    // 全域首批仍負責未知模板；固定兩端至多八個模板，加全域至多九批各50筆。
+    if (!budget.canMaintain()) return result
+    const candidates = new Map()
+    const maintenance = new Map()
+    const addCandidate = (row) => {
+      // 過期或缺模板的任務仍須推進狀態，但不能擠佔有效投遞的前 50 筆。
+      const outsideWindow = time > row.dueAt + 300 || time >= row.occurrence?.triggerAtUnixSeconds
+      const queue =
+        !outsideWindow && resolveJobConfig(config, row.templateId, row.ownerUid)
+          ? candidates
+          : maintenance
+      queue.set(row._id, row)
+    }
+    for (const row of await repo.scan('jobs', due, 'nextRunAt', 50)) addCandidate(row)
     const templateIds = new Set(
       profiles.flatMap((profile) => [
         ...(validateConfig(profile).enabled ? [profile.templateId] : []),
         ...validateBatchConfig(profile).templates.map((template) => template.templateId),
       ]),
     )
-    const candidates = new Map()
-    for (const row of pending) {
-      if (resolveJobConfig(config, row.templateId, row.ownerUid)) candidates.set(row._id, row)
-      else await claim(row._id, true)
-    }
     for (const templateId of templateIds) {
-      const rows = await repo.scan(
-        'jobs',
-        { status: 'pending', templateId, nextRunAt: { lte: time } },
-        'nextRunAt',
-        50,
-      )
-      for (const row of rows) candidates.set(row._id, row)
+      if (!budget.canSend()) break
+      const rows = await repo.scan('jobs', { ...due, templateId }, 'nextRunAt', 50)
+      for (const row of rows) addCandidate(row)
     }
-    // 每輪每個用戶模板最多發一次，避免一輪長時間佔用以及鎖釋放後搶第二項。
+
     const seen = new Set()
-    let claimed = 0
     const ready = [...candidates.values()].sort((a, b) => a.nextRunAt - b.nextRunAt).slice(0, 50)
     for (const row of ready) {
+      if (!budget.canSend()) break
       const identity = lockIdFor(row.ownerUid, row.templateId)
       if (seen.has(identity)) continue
-      const job = await claim(row._id)
+      const job = await claim(row._id, false, budget)
       if (!job) continue
       seen.add(identity)
-      claimed += 1
-      await deliver(job)
+      result.claimed += 1
+      await deliver(job, budget)
     }
-    return { enabled: true, claimed }
+
+    // 領取停下後還有收尾預留，交錯處理延期與過期租約，兩類各最多 50 筆。
+    if (!budget.canMaintain()) return result
+    const deferred = [...maintenance.values()].slice(0, 50)
+    for (let i = 0; i < Math.max(deferred.length, stale.length); i++) {
+      if (!budget.canMaintain()) break
+      if (deferred[i]) await claim(deferred[i]._id, true, budget)
+      if (!budget.canMaintain()) break
+      if (stale[i]) await staleSending(stale[i]._id)
+    }
+    return result
   }
   return { run, cleanup }
 }

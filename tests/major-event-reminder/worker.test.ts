@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { configured, event, load, memoryRepository, reference, require } from './helpers'
 
 const module = existsSync('cloudfunctions/major-event-reminder-worker/worker.js')
@@ -61,6 +61,74 @@ async function fixture(leads = [600]) {
   }
 }
 describe('排程原子領取及未知結果', () => {
+  it.each([20, 25, 60])('%s 秒配置可領取並為寫回預留時間', async (seconds) => {
+    const f = await fixture()
+    const due = event.triggerAtUnixSeconds - 600
+    const timer = vi.spyOn(globalThis, 'setTimeout')
+    try {
+      await f.worker().run(due + seconds)
+      expect(f.jobs()[0]?.status).toBe('sent')
+      const wait = Number(timer.mock.lastCall?.[1])
+      expect(wait).toBeGreaterThan(0)
+      expect(wait).toBeLessThan(seconds * 1000)
+      if (seconds === 60) expect(wait).toBe(20000)
+    } finally {
+      timer.mockRestore()
+    }
+  })
+
+  it('兩秒只夠維護，仍將超出發送窗口的待辦記為錯過', async () => {
+    const f = await fixture()
+    const time = event.triggerAtUnixSeconds - 299
+    f.setNow(time)
+    const result = await f.worker().run(time + 2)
+    expect(f.jobs()[0]?.status).toBe('missed')
+    expect(f.deliveries).toHaveLength(0)
+    expect(result).toMatchObject({ claimed: 0, budgetInsufficient: true })
+  })
+
+  it.each([
+    [40, 1],
+    [60, 2],
+  ])('%s 秒預算遇上每次 18 秒的慢發送，其餘用戶下輪補齊', async (seconds, expected) => {
+    const f = await fixture()
+    f.setNow(event.triggerAtUnixSeconds - 12000)
+    for (const owner of ['owner-b', 'owner-c']) {
+      const prepared = await f.service.dispatch(
+        'prepare',
+        {
+          occurrence: {
+            zoneId: event.zoneId,
+            eventTypeId: event.eventTypeId,
+            triggerAtUnixSeconds: event.triggerAtUnixSeconds,
+          },
+          requestId: 'prep',
+        },
+        owner,
+      )
+      const sessionId = prepared.data.sessionId
+      await f.service.dispatch(
+        'authorize',
+        { sessionId, leadSeconds: 600, requestId: 'auth' },
+        owner,
+      )
+      await f.service.dispatch('completeAd', { sessionId, requestId: 'ad' }, owner)
+    }
+    const due = event.triggerAtUnixSeconds - 600
+    let time = due
+    f.setNow(time)
+    const slow = f.worker(async () => {
+      time += 18
+      f.setNow(time)
+      return { errcode: 0 }
+    })
+    await slow.run(due + seconds)
+    expect(f.jobs().filter((job) => job.status === 'sent')).toHaveLength(expected)
+    expect(f.jobs().filter((job) => job.status === 'pending')).toHaveLength(3 - expected)
+    await f.worker().run(time + 60)
+    expect(f.jobs().filter((job) => job.status === 'sent')).toHaveLength(3)
+  })
+
   it.each([
     [
       { errCode: -501007, errMsg: 'missing wxCloudApiToken secret owner-a' },
@@ -477,6 +545,44 @@ async function unknownBacklog(f: Awaited<ReturnType<typeof fixture>>, count: num
     .filter((j) => j.templateId === 'B'.repeat(43))
     .map((j) => ({ id: String(j.id), subId: String(j.subId) }))
 }
+
+it('每筆交易一秒時合法模板先投遞，三輪逐步延後125筆未知模板', async () => {
+  const f = await fixture()
+  await unknownBacklog(f, 125)
+  const due = event.triggerAtUnixSeconds - 600
+  let time = due
+  const repo = {
+    ...f.repo,
+    transaction: (work: Parameters<typeof f.repo.transaction>[0]) => {
+      time += 1
+      return f.repo.transaction(work)
+    },
+  }
+  const sent: number[] = []
+  const worker = module.createWorker(repo, {
+    reference,
+    fingerprint: 'data-v1',
+    config: configured,
+    now: () => time,
+    send: async () => {
+      sent.push(time)
+      return { errcode: 0 }
+    },
+  })
+  const moved = () =>
+    f.jobs().filter((row) => row.templateId === 'B'.repeat(43) && Number(row.nextRunAt) > due)
+      .length
+  await worker.run(time + 60)
+  expect(sent).toHaveLength(1)
+  expect(moved()).toBeGreaterThan(0)
+  const first = moved()
+  time = due + 60
+  await worker.run(time + 60)
+  expect(moved()).toBeGreaterThan(first)
+  time = due + 120
+  await worker.run(time + 60)
+  expect(moved()).toBe(125)
+}, 15000)
 
 it('超過50筆未知模板積壓不阻斷後方legacy，且未知pending有界延後', async () => {
   const f = await fixture()

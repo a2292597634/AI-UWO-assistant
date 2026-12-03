@@ -154,6 +154,65 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
+describe('原生返回編隊保護', () => {
+  it('系統返回前提示，側滑卸載後重開頁面恢復未保存副本', async () => {
+    const storage = new Map<string, unknown>()
+    const enableAlertBeforeUnload = vi.fn()
+    const disableAlertBeforeUnload = vi.fn()
+    const api = {
+      ...wxStub,
+      enableAlertBeforeUnload,
+      disableAlertBeforeUnload,
+      getStorageInfoSync: () => ({ keys: [...storage.keys()] }),
+      getStorageSync: (key: string) => storage.get(key),
+      setStorageSync: (key: string, value: unknown) => storage.set(key, value),
+      removeStorageSync: (key: string) => storage.delete(key),
+    }
+    vi.stubGlobal('wx', api)
+    try {
+      const first = createPageInstance()
+      await first.onLoad()
+      const tap = (id: string) => ({ currentTarget: { dataset: { id } } }) as never
+      first.onShipTabTap(tap('ship-2'))
+      first.onAddTarget()
+      first.onSkillSelect(tap('skill_skill400591'))
+      const target = first.data.targets[0] as { id: string }
+      first.onTargetLevelBlur({
+        currentTarget: { dataset: { id: target.id } },
+        detail: { value: '4' },
+      } as never)
+      first.onOfficerSelect(tap('officer_chast089'))
+      expect(first.data.targets[0]).toMatchObject({ targetLevel: 4 })
+      expect(first.data.configStatus).toBe('unsaved')
+      expect(enableAlertBeforeUnload).toHaveBeenCalled()
+      first.onUnload()
+      const next = createPageInstance()
+      api.showModal.mockImplementationOnce(({ success }) => success({ confirm: true }))
+      await next.onLoad()
+      expect(next.data.configStatus).toBe('unsaved')
+      expect(next.data.activeConfigId).toBeNull()
+      expect(next.data.targets).toEqual(first.data.targets)
+      expect(next.data.currentShipId).toBe('ship-2')
+      expect(next.data.currentShip.slots).toContainEqual(
+        expect.objectContaining({ officer: expect.objectContaining({ id: 'officer_chast089' }) }),
+      )
+      expect(next.data.currentShip).toEqual(first.data.currentShip)
+      expect(next.data.authStatus).toBe('guest')
+      expect(mockCallFunction).not.toHaveBeenCalled()
+      next.onConfigNew()
+      next.onUnsavedGuardDiscard()
+      expect(disableAlertBeforeUnload).toHaveBeenCalled()
+      expect(storage.size).toBe(0)
+      next.onUnload()
+      api.showModal.mockClear()
+      await createPageInstance().onLoad()
+      expect(api.showModal).not.toHaveBeenCalled()
+    } finally {
+      vi.stubGlobal('wx', wxStub)
+    }
+  })
+})
+
 describe('battle fleet page', () => {
   it('renders direct assets during the initial lifecycle without package navigation', async () => {
     const page = createPageInstance()

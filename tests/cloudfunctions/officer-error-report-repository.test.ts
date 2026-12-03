@@ -34,6 +34,7 @@ interface FakeDatabase {
 
 interface ErrorReportRepository {
   insert(record: RecordShape): Promise<RecordShape>
+  insertOnce(documentId: string, record: RecordShape): Promise<RecordShape>
   findByReportId(reportId: string): Promise<RecordShape | null>
   listByOwner(ownerOpenId: string): Promise<RecordShape[]>
   listByStatus(status: string): Promise<RecordShape[]>
@@ -113,6 +114,48 @@ describe('錯誤回報儲存庫', () => {
       { reportId: 'report_1' },
     ])
     await expect(repo.listByStatus('pending')).resolves.toHaveLength(3)
+  })
+
+  it('交易首次建單相容空資料與兩種缺文件訊息；其他錯誤不能寫入', async () => {
+    const id = '0123456789abcdef0123456789abcdef'
+    const notFound = (code: number, message: string) =>
+      Object.assign(new Error(message), { errCode: code })
+    const pg = 'document.get:fail -501001 resource system error. Document not found'
+    for (const initial of [
+      null,
+      notFound(-501001, pg),
+      notFound(-1, `document.get:fail document with _id ${id} does not exist`),
+      notFound(-501001, pg + '; permission denied'),
+    ]) {
+      let row: RecordShape | undefined
+      let writes = 0
+      const document = {
+        get: async () => {
+          if (!row && initial) throw initial
+          return { data: row ?? null }
+        },
+        set: async ({ data }: { data: RecordShape }) => {
+          writes++
+          row = data
+        },
+      }
+      const tx = { collection: () => ({ doc: () => document }) }
+      const db = {
+        ...createFakeDatabase(),
+        runTransaction: (work: (value: typeof tx) => unknown) => work(tx),
+      }
+      const repo = createErrorReportRepository(db)
+      if (initial?.message.endsWith('permission denied')) {
+        await expect(repo.insertOnce(id, report())).rejects.toBe(initial)
+        expect(writes).toBe(0)
+      } else {
+        await expect(repo.insertOnce(id, report())).resolves.toMatchObject({ reportId: 'report_1' })
+        await expect(repo.insertOnce(id, report({ reportId: 'another' }))).resolves.toMatchObject({
+          reportId: 'report_1',
+        })
+        expect(writes).toBe(1)
+      }
+    }
   })
 
   it('只在 reportId、revision 與 updatedAt 同時匹配時更新', async () => {

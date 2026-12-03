@@ -63,6 +63,11 @@ const evidenceSummary = (sourceUrl: string, screenshotCount: number): string => 
 
 Page({
   identityVersion: 0,
+  pendingReport: null as {
+    signature: string
+    operationId: string
+    screenshotFileIds?: readonly string[]
+  } | null,
   data: {
     officerOptions: [] as OfficerReportOfficerOption[],
     officerQuery: '',
@@ -269,6 +274,18 @@ Page({
   },
 
   onReturnFromSuccess() {
+    const pages = getCurrentPages()
+    const previous = pages[pages.length - 2]
+    const id = this.data.returnToOfficerId
+    if (
+      (id &&
+        previous?.route === 'subpkg-detail/pages/detail/index' &&
+        previous.options.id === id) ||
+      (!id && previous?.route === 'pages/catalog/index')
+    ) {
+      wx.navigateBack({ delta: 1 })
+      return
+    }
     const url = this.data.returnToOfficerId
       ? `/subpkg-detail/pages/detail/index?id=${this.data.returnToOfficerId}`
       : '/pages/catalog/index'
@@ -322,8 +339,20 @@ Page({
     this.setData({ submitting: true, submitError: '', errorAnchor: '', focusedField: '' })
     try {
       const service = getOfficerErrorReportService()
-      const screenshotFileIds = await service.uploadScreenshots(screenshotTempPaths)
-      const report = await service.createReport({ ...draft, screenshotFileIds })
+      const signature = JSON.stringify([draft, screenshotTempPaths])
+      if (this.pendingReport?.signature !== signature) {
+        this.pendingReport = {
+          signature,
+          operationId: `report-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`,
+        }
+      }
+      const attempt = this.pendingReport
+      attempt.screenshotFileIds ??= await service.uploadScreenshots(screenshotTempPaths)
+      const report = await service.createReport({
+        ...draft,
+        screenshotFileIds: attempt.screenshotFileIds,
+        operationId: attempt.operationId,
+      })
       this.setData({ submittedReportId: report.reportId, submitting: false })
     } catch (error) {
       const message = error instanceof Error ? error.message : '提交失敗，請稍後再試。'

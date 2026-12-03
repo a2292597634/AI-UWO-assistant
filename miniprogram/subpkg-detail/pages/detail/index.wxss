@@ -354,6 +354,7 @@
 
 .recruitment-row {
   display: flex;
+  column-gap: var(--uwo-space-2);
   align-items: flex-start;
   padding: var(--uwo-space-2) 0;
   font-size: var(--uwo-font-size-supporting);
@@ -362,7 +363,7 @@
 }
 
 .recruitment-label {
-  width: 80rpx;
+  width: 5em;
   flex-shrink: 0;
   color: var(--uwo-color-text-secondary);
 }

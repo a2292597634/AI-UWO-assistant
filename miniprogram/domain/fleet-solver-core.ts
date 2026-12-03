@@ -173,7 +173,10 @@ function* genericDp(
 ): FleetCalculation<Selection> {
   const seed = score(lockedIds, { ...lockedTotals }, targets)
   const key = (s: Selection) =>
-    targets.map((t) => Math.min(s.totals[t.skillId] ?? 0, t.targetLevel)).join(',')
+    [
+      s.officerIds.length,
+      ...targets.map((t) => Math.min(s.totals[t.skillId] ?? 0, t.targetLevel)),
+    ].join(',')
   const dp = new Map([[key(seed), seed]])
   for (let c = 0; c < candidates.length; c++) {
     const candidate = candidates[c]
@@ -190,11 +193,9 @@ function* genericDp(
         const old = dp.get(k)
         if (
           !old ||
-          next.officerIds.length < old.officerIds.length ||
-          (next.officerIds.length === old.officerIds.length &&
-            (next.overageTotal < old.overageTotal ||
-              (next.overageTotal === old.overageTotal &&
-                next.officerIds.join(',') < old.officerIds.join(','))))
+          next.overageTotal < old.overageTotal ||
+          (next.overageTotal === old.overageTotal &&
+            next.officerIds.join(',') < old.officerIds.join(','))
         )
           dp.set(k, next)
       }
@@ -298,6 +299,9 @@ export function* calculateFleetSelection(
   const byKey: (State | undefined)[] = new Array(space)
   byKey[seedKey] = initial
   const states = [initial]
+  // 同一截斷向量的最少人數方案走快路徑；較多人但較低溢出的方案仍可贏得部分達標排序。
+  const alternatives = new Map<number, State>()
+
   const transitions = new Map<string, { keys: Int32Array; overages: Float64Array }>()
   for (let c = 0; c < candidates.length; c++) {
     const candidate = candidates[c]
@@ -328,21 +332,37 @@ export function* calculateFleetSelection(
           transition.overages[state.key] = extra
         }
         const overage = state.overage + transition.overages[state.key]
-        const old = byKey[key]
         const count = state.count + 1
-        // 先排除大多數無收益轉移，僅可能替換時建立持久選人位元集合。
-        if (!old || count < old.count || (count === old.count && overage <= old.overage)) {
+        const primary = byKey[key]
+        const isPrimary = !primary || count <= primary.count
+        // 已全部達標後先比人數；其他向量只有人數和溢出都不優時才能剪枝。
+        if (isPrimary || (key !== space - 1 && overage < primary.overage)) {
+          const alternateKey = key + count * space
+          const sameCount = isPrimary
+            ? primary?.count === count
+              ? primary
+              : undefined
+            : alternatives.get(alternateKey)
           if (
-            !old ||
-            count < old.count ||
-            overage < old.overage ||
-            compareMasks(state.mask, old.mask, word, bit) > 0
+            !sameCount ||
+            overage < sameCount.overage ||
+            (overage === sameCount.overage &&
+              compareMasks(state.mask, sameCount.mask, word, bit) > 0)
           ) {
+            let slot = sameCount?.slot ?? states.length
+            if (isPrimary && primary && count < primary.count) {
+              if (key !== space - 1 && primary.overage < overage) {
+                alternatives.set(key + primary.count * space, primary)
+              } else {
+                slot = primary.slot
+              }
+            }
             const mask = state.mask.slice()
             mask[word] |= bit
-            const next: State = { key, slot: old?.slot ?? states.length, count, mask, overage }
-            byKey[key] = next
-            states[next.slot] = next
+            const next: State = { key, slot, count, mask, overage }
+            if (isPrimary) byKey[key] = next
+            else alternatives.set(alternateKey, next)
+            states[slot] = next
           }
         }
       }

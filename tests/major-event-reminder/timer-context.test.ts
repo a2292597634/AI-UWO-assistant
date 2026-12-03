@@ -22,6 +22,30 @@ const platform = {
 }
 const wxTimer = { SOURCE: 'wx_trigger', APPID: 'wx8f961bcd8b26996a' }
 
+it('毫秒級期限明確回報預算不足，沒有啟動資料庫工作', async () => {
+  const cloud = {
+    database: () => ({
+      collection: () => {
+        throw new Error('不可讀取')
+      },
+    }),
+    getWXContext: () => wxTimer,
+    openapi: {
+      subscribeMessage: {
+        send: () => {
+          throw new Error('不可發送')
+        },
+      },
+    },
+  }
+  const result = await createHandler(
+    cloud,
+    { ...env, WX_API_TOKEN: 'ticket' },
+    () => 100,
+  )(timer, { ...platform, time_limit_in_ms: 1 })
+  expect(result).toMatchObject({ ok: false, code: 'insufficient-time-budget' })
+})
+
 it('精確微信 Timer 不要求官方 Message 等於 SCF 私密參數', () => {
   expect(trustedTimer(timer, wxTimer, platform, env)).toBe(true)
   expect(trustedTimer({ ...timer, Message: 'official-message' }, wxTimer, platform, env)).toBe(true)

@@ -203,6 +203,44 @@ describe('素材下载批次节流', () => {
     }
   })
 
+  it.each(['sourceId', 'url', 'kind', 'localPath', 'unchanged'] as const)(
+    '快取身份欄位 %s 必須與本次請求一致',
+    async (field) => {
+      const root = mkdtempSync(join(tmpdir(), 'uwo-asset-identity-'))
+      try {
+        const [request] = buildAssetEntries([], [{ id: 'test', imageOverrideId: 'newImage' }])
+        const entry = { ...request!, localPath: join(root, 'current.png') }
+        const oldPath = field === 'localPath' ? join(root, 'previous.png') : entry.localPath
+        const cached = Buffer.from('cache')
+        writeFileSync(oldPath, cached)
+        const previous = {
+          canonicalId: entry.ownerCanonicalId,
+          kind: field === 'kind' ? ('portrait' as const) : entry.kind,
+          sourceId: field === 'sourceId' ? 'oldImage' : entry.sourceId,
+          url: field === 'url' ? entry.url.replace('newImage', 'oldImage') : entry.url,
+          localPath: oldPath,
+          status: 200,
+          byteSize: cached.length,
+          sha256: sha256(cached),
+        }
+        const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response('fresh'))
+        const [result] = await downloadAssets([entry], [previous], { fetcher })
+        expect(fetcher).toHaveBeenCalledTimes(field === 'unchanged' ? 0 : 1)
+        expect(result).toMatchObject({
+          sourceId: entry.sourceId,
+          url: entry.url,
+          kind: entry.kind,
+          localPath: entry.localPath,
+        })
+        expect(readFileSync(entry.localPath, 'utf8')).toBe(
+          field === 'unchanged' ? 'cache' : 'fresh',
+        )
+      } finally {
+        rmSync(root, { recursive: true, force: true })
+      }
+    },
+  )
+
   it('缓存文件摘要不一致时重新下载并更新清单', async () => {
     const root = mkdtempSync(join(tmpdir(), 'uwo-download-cache-'))
     const [entry] = buildAssetEntries(

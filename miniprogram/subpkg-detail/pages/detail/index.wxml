@@ -147,9 +147,13 @@
         <text class="recruitment-label">城市</text>
         <text class="recruitment-value">{{officer.recruitment.cityText}}</text>
       </view>
+      <view class="recruitment-row" wx:if="{{officer.recruitment.requiredOfficerText}}">
+        <text class="recruitment-label">前置航海士</text>
+        <text class="recruitment-value" id="recruitment-prerequisites">{{officer.recruitment.requiredOfficerText}}</text>
+      </view>
       <view class="recruitment-row" wx:if="{{officer.recruitment.requirementName}}">
         <text class="recruitment-label">條件</text>
-        <text class="recruitment-value">{{officer.recruitment.requirementName}}</text>
+        <text class="recruitment-value" id="recruitment-condition">{{officer.recruitment.requirementName}}</text>
       </view>
       <view class="recruitment-row" wx:if="{{officer.recruitment.note}}">
         <text class="recruitment-label">備註</text>

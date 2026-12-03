@@ -37,6 +37,23 @@ describe('小程序页面变更触发器', () => {
     expect(plan.scenarios.map(({ name }) => name)).toEqual(['catalog'])
   })
 
+  it.each(['iterate', 'final'] as const)('明確監聽的主資料進入 %s 的場景匹配', (mode) => {
+    const scenarioFile = 'data/master/trade-goods.json'
+    const matched = scenario('world-map-refresh', 1, [scenarioFile])
+    const plan = createTriggerPlan({
+      mode,
+      changedFiles: [
+        scenarioFile,
+        'miniprogram/subpkg-trade/trade-goods.js',
+        'data/master/unwatched.json',
+      ],
+      scenarios: [matched],
+    })
+    expect(plan.outcome).toBe('run')
+    expect(plan.pageFiles).toEqual([scenarioFile])
+    expect(plan.scenarios).toEqual([matched])
+  })
+
   it('路由要求獨立覆蓋，導航覆蓋必須明確 watch 目標頁目錄', () => {
     const detail = '/subpkg-detail/pages/detail/index'
     const catalog = {
