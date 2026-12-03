@@ -1,5 +1,7 @@
 # 開發現況與證據入口
 
+任務接續入口為 [HANDOFF](../../HANDOFF.md)，長期決策入口為 [DECISIONS](../../DECISIONS.md)，流程見[交接與決策機制](handoff-and-decisions.md)。下文保留各輪歷史基線與驗收；不以本文標題或歷史 SHA 判定當前工作區、遠端 main 或發布狀態。
+
 ## 新端主線（2026-11-12）
 
 使用者確認新端已上線，舊端停止更新。保留原 GitHub 倉庫，新端成為唯一開發目標；固定入口 `E:\AI-UWO-new`，AppID `wxd0bc7afdc9cd334a`。共享舊雲資源繼續保留。實際整合版本見 [main 提交](https://github.com/a2292597634/AI-UWO-assistant/commits/main)，精確 SHA 的驗證見 [main Verify](https://github.com/a2292597634/AI-UWO-assistant/actions/workflows/verify.yml?query=branch%3Amain)。下表保留本輪整合前基線與來源，不把舊 SHA 當作之後的最新 main。
