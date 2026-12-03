@@ -35,7 +35,8 @@
 
 .catalog-page__mode-tab--active {
   border-bottom-color: var(--uwo-color-accent-brass);
-  color: var(--uwo-color-accent-text);
+  background: var(--uwo-color-ink);
+  color: var(--uwo-color-surface);
 }
 
 .catalog-page__mode-content {
