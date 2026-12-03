@@ -4,6 +4,8 @@
 
 開發規則見 [AGENTS](AGENTS.md)；當前版本、流程能力、驗收證據與未完成項集中在 [開發現況](docs/development/current-state.md)。
 
+接續任務先看 [HANDOFF](HANDOFF.md)，重要選擇與取捨查 [DECISIONS](DECISIONS.md)；填寫與更新方式見[交接與決策機制](docs/development/handoff-and-decisions.md)。
+
 ## 當前開發入口
 
 新端為唯一開發目標，固定入口 `E:\AI-UWO-new`，AppID `wxd0bc7afdc9cd334a`。新端代碼統一整合到 `main`；日常從最新 `main` 建短期分支，PR 目標統一為 `main`。實際主線提交與 CI 以開發現況的遠端入口為準。舊端已停更，代碼與共享舊雲資源保留。
