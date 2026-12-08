@@ -12,6 +12,8 @@
 | phase-20261203-10402701-freeze-p1         | 2026-12-03 10:45 +08:00 | ready | [固化前兩項 P1 修復](docs/superpowers/handoffs/2026-12-03-freeze-p1.md)         | 審查候選及最終驗證證據後確認是否提交                       |
 | phase-20261203-11022401-freeze-followup   | 2026-12-03 11:16 +08:00 | ready | [固化整合候選](docs/superpowers/handoffs/2026-12-03-freeze-followup.md)         | 核對逐項證據、頁面與外部缺口後確認是否提交                 |
 
+| phase-20261208-10320001-world-map-salvage | 2026-12-08 11:26 +08:00 | ready | [世界地圖打撈與兌換預填](docs/superpowers/handoffs/2026-12-08-world-map-salvage.md) | 核對 PR 合併和遠端 Verify |
+
 ## 已完成
 
 目前尚無按新格式登記的完成任務；之後移動索引列即可，保留原記錄連結與完成範圍。

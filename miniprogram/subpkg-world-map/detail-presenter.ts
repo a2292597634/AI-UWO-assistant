@@ -63,11 +63,12 @@ export function searchWorldMapPlaces(
 
   const matches = (name: string) => normalizeSearchText(name).includes(value)
   return places.filter(
-    ({ name, searchAliases, goods, barters }) =>
+    ({ name, searchAliases, goods, barters, salvage }) =>
       matches(name) ||
       searchAliases?.some(matches) ||
       goods?.some((good) => matches(good.name)) ||
-      barters?.some(({ product }) => matches(product.name)),
+      barters?.some(({ product }) => matches(product.name)) ||
+      salvage?.findings.some((finding) => matches(finding.name)),
   )
 }
 
@@ -91,6 +92,7 @@ export function presentWorldMapDetail(
   thumbnail: (id: string) => TradeThumbnail | null,
 ) {
   const constellationClue = isConstellationClue(place)
+  const salvage = place.salvage ?? null
   const { latitude, longitude } =
     place.location?.kind === 'game'
       ? place.location
@@ -104,8 +106,9 @@ export function presentWorldMapDetail(
     title: place.name,
     layer: place.layer,
     caption: describeMapPlace(place) + rank,
-    coordinateLabel:
-      place.location?.kind === 'reference'
+    coordinateLabel: salvage
+      ? '打撈經緯'
+      : place.location?.kind === 'reference'
         ? '參考位置'
         : constellationClue
           ? '線索經緯'
@@ -115,7 +118,8 @@ export function presentWorldMapDetail(
     locationNote: constellationClue
       ? (place.method === '沉船線索' ? '在標示位置附近調查沉船。' : '') +
         '取得線索後，可在遊戲世界地圖查看發現位置。'
-      : '',
+      : (place.note ?? ''),
+    salvage,
     sourceCoordinates: `X ${position.x} · Y ${position.y}`,
     languages: place.languages?.join('、') ?? '',
     belief: place.belief ?? '',

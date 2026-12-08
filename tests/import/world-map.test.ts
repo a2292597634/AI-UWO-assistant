@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { MasterMapPlace } from '../../miniprogram/subpkg-world-map/map-data'
 import { importWorldMap } from '../../tools/import/import-world-map'
 import { buildWorldMapPlaces } from '../../tools/data-pipeline/build-world-map'
 
@@ -108,6 +109,66 @@ describe('世界地圖資料', () => {
       }),
       expect.objectContaining({ id: 'discov002', name: '飛魚', layer: 'sea', method: '線索' }),
     ])
+  })
+
+  it('只在釣魚記錄缺少結構化點位時採用來源的多點座標', () => {
+    const extended = {
+      ...discovery,
+      discov001: { ...discovery.discov001, xy: '300,300' },
+      discov004: { m: 'fish', r: '5', xy: '10,20|10,20|30,40|0,601|,30|4,5,6|0,0|10000,200' },
+    }
+    const data = importWorldMap(
+      source.replace(JSON.stringify(discovery), JSON.stringify(extended)),
+      `lang_js[1] = ${JSON.stringify({ ...labels, discov004: '抹香鯨' })};`,
+    )
+    expect(data.places.find(({ id }) => id === 'discov004')?.positions).toEqual([
+      { x: 10, y: 20 },
+      { x: 30, y: 40 },
+      { x: 0, y: 601 },
+    ])
+    expect(data.places.find(({ id }) => id === 'discov001')?.positions).toEqual([
+      { x: 14, y: 400 },
+      { x: 0, y: 401 },
+    ])
+  })
+
+  it('只允許有一個明確座標且圖鑑資料有效的打撈點', () => {
+    const data = importWorldMap(source, language)
+    const spot: MasterMapPlace = {
+      id: 'salvage-atlantic',
+      name: '冰島南方打撈點',
+      layer: 'salvage',
+      category: '初級淺海',
+      positions: [{ x: 4115, y: 1022 }],
+      location: { kind: 'game', latitude: 57.13, longitude: -20.05 },
+      salvage: {
+        aestheticsLevel: 5,
+        reward: '淺海的被遺忘箱子',
+        findings: [{ id: 'balmung', name: '巴魯姆克', grade: 'S' }],
+      },
+    }
+    const ports = [{ id: 'town1301', name: '里斯本' }]
+    const build = (place: MasterMapPlace) =>
+      buildWorldMapPlaces({ ...data, places: [...data.places, place] }, ports, []).find(
+        ({ id }) => id === place.id,
+      )
+    expect(build(spot)).toEqual(spot)
+    expect(build({ ...spot, salvage: { ...spot.salvage!, findings: [] } })?.salvage).toMatchObject({
+      findings: [],
+    })
+    expect(() => build({ ...spot, layer: 'sea' })).toThrow(spot.id)
+    expect(() => build({ ...spot, location: { kind: 'reference' } })).toThrow(spot.id)
+    expect(() => build({ ...spot, positions: [{ x: 1000, y: 1000 }] })).toThrow(spot.id)
+    expect(() => build({ ...spot, positions: [...spot.positions, { x: 4000, y: 1000 }] })).toThrow(
+      spot.id,
+    )
+    expect(() => build({ ...spot, salvage: { ...spot.salvage!, aestheticsLevel: 0 } })).toThrow(
+      spot.id,
+    )
+    const duplicated = [spot.salvage!.findings[0], spot.salvage!.findings[0]]
+    expect(() => build({ ...spot, salvage: { ...spot.salvage!, findings: duplicated } })).toThrow(
+      spot.id,
+    )
   })
 
   it('以主資料港口名稱與販售關係生成資料，並拒絕超出海圖的座標', () => {

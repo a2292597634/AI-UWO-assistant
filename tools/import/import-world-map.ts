@@ -22,6 +22,7 @@ interface SourcePort {
 }
 
 interface SourceDiscovery extends SourcePort {
+  xy?: string
   xy2?: string[]
   m?: string
   t2?: string
@@ -74,6 +75,19 @@ const positionKey = ({ x, y }: Point) => `${x}_${y}`
 
 function getPositions(source: SourceDiscovery): Point[] {
   const pairs = [[source.x, source.y], ...(source.xy2 ?? []).map((pair) => pair.split('_'))]
+  // 舊版釣魚資料可能只把點位放在 xy。已有 x/y 或 xy2 時，沿用原有的結構化資料。
+  if (
+    source.m === 'fish' &&
+    (source.x === undefined || source.x === '') &&
+    (source.y === undefined || source.y === '') &&
+    !source.xy2?.length &&
+    source.xy
+  ) {
+    for (const pair of source.xy.split('|')) {
+      const match = /^\s*(\d+)\s*,\s*(\d+)\s*$/.exec(pair)
+      if (match) pairs.push([match[1], match[2]])
+    }
+  }
   const positions = new Map<string, Point>()
   for (const [a, b] of pairs) {
     if (a === '' || b === '') continue

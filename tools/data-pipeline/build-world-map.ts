@@ -1,13 +1,20 @@
 import {
   MAP_LAYERS,
   type MapCoordinateResources,
+  type MapPlace,
   type MapPortGood,
+  type MapSalvageDetails,
   type MapTradeQuantity,
   type MapTradeQuantityReference,
   type RuntimeMapPlace,
   type WorldMapData,
 } from '../../miniprogram/subpkg-world-map/map-data'
-import { MAP_HEIGHT, MAP_WIDTH, type Point } from '../../miniprogram/subpkg-world-map/viewport'
+import {
+  MAP_HEIGHT,
+  MAP_WIDTH,
+  projectMapCoordinate,
+  type Point,
+} from '../../miniprogram/subpkg-world-map/viewport'
 
 const isNonEmptyText = (value: unknown): value is string =>
   typeof value === 'string' && Boolean(value.trim())
@@ -33,6 +40,40 @@ function isCoordinateResourceList(
           group.items.every((item) => isNonEmptyText(item?.id) && isNonEmptyText(item?.name)),
       ))
   )
+}
+
+function isSalvageDetails(salvage: MapSalvageDetails | undefined): boolean {
+  if (
+    !salvage ||
+    !isQuantity(salvage.aestheticsLevel) ||
+    !isNonEmptyText(salvage.reward) ||
+    !Array.isArray(salvage.findings)
+  ) {
+    return false
+  }
+  return (
+    salvage.findings.every(
+      (item) =>
+        isNonEmptyText(item?.id) &&
+        isNonEmptyText(item.name) &&
+        ['S', 'A', 'B', 'C', 'D'].includes(item.grade) &&
+        (item.note === undefined || isNonEmptyText(item.note)),
+    ) && new Set(salvage.findings.map(({ id }) => id)).size === salvage.findings.length
+  )
+}
+
+function isSalvagePlace({ positions, location, category, salvage }: MapPlace): boolean {
+  if (
+    positions.length !== 1 ||
+    location?.kind !== 'game' ||
+    !isNonEmptyText(category) ||
+    !isSalvageDetails(salvage)
+  ) {
+    return false
+  }
+  const projected = projectMapCoordinate(location.longitude, location.latitude)
+  const [position] = positions
+  return Math.round(projected.x) === position.x && Math.round(projected.y) === position.y
 }
 
 export function buildWorldMapPlaces(
@@ -94,8 +135,19 @@ export function buildWorldMapPlaces(
     ) {
       throw new Error(`無效的世界地圖點位：${id}`)
     }
-    const { region, category, method, belief, languages, rank, resources, discoveries, location } =
-      place
+    const {
+      region,
+      category,
+      method,
+      belief,
+      languages,
+      rank,
+      note,
+      resources,
+      discoveries,
+      location,
+      salvage,
+    } = place
     if (
       [region, category, method, belief].some(
         (value) => value !== undefined && typeof value !== 'string',
@@ -110,10 +162,12 @@ export function buildWorldMapPlaces(
           Math.abs(location.latitude) > 90 ||
           !Number.isFinite(location.longitude) ||
           Math.abs(location.longitude) > 180)) ||
+      (note !== undefined && !isNonEmptyText(note)) ||
       (place.searchAliases !== undefined && !isTextList(place.searchAliases)) ||
       !isCoordinateResourceList(resources, positions) ||
       !isCoordinateResourceList(discoveries, positions) ||
-      (discoveries !== undefined && layer !== 'village')
+      (discoveries !== undefined && layer !== 'village') ||
+      (layer === 'salvage' ? !isSalvagePlace(place) : salvage !== undefined)
     ) {
       throw new Error(`無效的世界地圖詳情欄位：${id}`)
     }

@@ -6,6 +6,7 @@ export const MAP_LAYERS = [
   { id: 'sea', label: '海上' },
   { id: 'village', label: '村莊' },
   { id: 'fishing', label: '釣魚' },
+  { id: 'salvage', label: '打撈' },
 ] as const
 
 export type MapLayer = (typeof MAP_LAYERS)[number]['id']
@@ -22,6 +23,12 @@ export interface MapCoordinateResources {
   items: MapItem[]
 }
 
+export interface MapSalvageDetails {
+  aestheticsLevel: number
+  reward: string
+  findings: Array<MapItem & { grade: 'S' | 'A' | 'B' | 'C' | 'D'; note?: string }>
+}
+
 export interface MapPlace {
   id: string
   name: string
@@ -35,8 +42,10 @@ export interface MapPlace {
   category?: string
   method?: string
   rank?: number
+  note?: string
   resources?: MapCoordinateResources[]
   discoveries?: MapCoordinateResources[]
+  salvage?: MapSalvageDetails
 }
 
 export interface MapPortGood extends MapItem {

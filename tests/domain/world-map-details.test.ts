@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import worldMap from '../../data/master/world-map.json'
 import { getMapDisplayPoint } from '../../miniprogram/subpkg-world-map/chart-anchors'
 import {
   getWorldMapLayer,
@@ -6,8 +7,45 @@ import {
   searchWorldMapPlaces,
   selectWorldMapPosition,
 } from '../../miniprogram/subpkg-world-map/detail-presenter'
-import type { RuntimeMapPlace } from '../../miniprogram/subpkg-world-map/map-data'
+import { MAP_LAYERS, type RuntimeMapPlace } from '../../miniprogram/subpkg-world-map/map-data'
 import { unprojectMapCoordinate } from '../../miniprogram/subpkg-world-map/viewport'
+
+it('用搜尋和圖層查找同處的打撈發現物，並呈現門檻和稀有獎勵', () => {
+  const position = { x: 4115, y: 1022 }
+  const spot: RuntimeMapPlace = {
+    id: 'salvage-atlantic',
+    name: '冰島南方打撈點',
+    layer: 'salvage',
+    category: '初級淺海',
+    positions: [position],
+    location: { kind: 'game', latitude: 57.13, longitude: -20.05 },
+    salvage: {
+      aestheticsLevel: 5,
+      reward: '淺海的被遺忘箱子',
+      findings: [
+        { id: 'balmung', name: '巴魯姆克', grade: 'S' },
+        { id: 'teutonic', name: '條頓騎士團團長之劍', grade: 'A', note: '名稱暫譯' },
+      ],
+    },
+  }
+  expect(MAP_LAYERS).toContainEqual({ id: 'salvage', label: '打撈' })
+  expect(getWorldMapLayer([spot], 'salvage')).toEqual([spot])
+  expect(searchWorldMapPlaces([spot], '条顿骑士团')).toEqual([spot])
+  expect(searchWorldMapPlaces([spot], '巴魯姆克')).toEqual([spot])
+  expect(presentWorldMapDetail(spot, position, () => null)).toMatchObject({
+    caption: '打撈 · 初級淺海',
+    coordinateLabel: '打撈經緯',
+    coordinates: '北緯 57.13° · 西經 20.05°',
+    salvage: spot.salvage,
+  })
+})
+
+it.each(['瑪琳切的項鍊', '玛琳切的项炼', '玛琳切的项链'])('可搜尋繁簡和常見寫法 %s', (query) => {
+  const spots = worldMap.places.filter(({ layer }) => layer === 'salvage') as RuntimeMapPlace[]
+  expect(searchWorldMapPlaces(spots, query).map(({ id }) => id)).toEqual([
+    'official-salvage-soda-island',
+  ])
+})
 
 const site: RuntimeMapPlace = {
   id: 'village',
