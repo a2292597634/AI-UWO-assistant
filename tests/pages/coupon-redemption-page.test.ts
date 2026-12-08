@@ -157,7 +157,7 @@ describe('兌換結果與發起玩家綁定', () => {
       name: 'coupon-redemption',
       data: {
         action: 'redeemBatch',
-        couponNo: 'UPDATE2611',
+        couponNo: 'UPDATE2612',
         players: [{ gameServerId: 'UWOGL-US-01', userNo: '玩家丙' }],
       },
     })
@@ -308,8 +308,13 @@ const redemptionWxss = fs.readFileSync(
 )
 
 describe('兌換碼頁', () => {
-  it('首次進入時預填指定兌換碼', () => {
-    expect(redemptionPage.data.couponNo).toBe('UPDATE2611')
+  it('首次進入預填當期兌換碼，返回時保留手動輸入', () => {
+    const page = createPageInstance()
+    page.onLoad()
+    expect(page.data.couponNo).toBe('UPDATE2612')
+    page.onCouponInput({ detail: { value: 'UPDATE2611' } } as never)
+    page.onShow()
+    expect(page.data.couponNo).toBe('UPDATE2611')
   })
 
   it('沒有目前設定時禁用提交並可導向設定頁', () => {
