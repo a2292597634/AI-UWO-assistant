@@ -16,7 +16,7 @@ import {
   type CouponResultViewModel,
 } from '../../../presenters/coupon-redemption-presenter'
 
-const DEFAULT_COUPON_CODE = 'UPDATE2611'
+const DEFAULT_COUPON_CODE = 'UPDATE2612'
 
 interface PlayerOption extends CouponProfile {
   serverName: string

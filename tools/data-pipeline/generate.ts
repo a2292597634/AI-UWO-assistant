@@ -174,7 +174,11 @@ export const buildGeneratedOutputs = (stageRoot: string): void => {
       name,
       ...(searchAliases ?? []),
     ]),
-    ...worldMapPlaces.map(({ name }) => name),
+    ...worldMapPlaces.flatMap(({ name, searchAliases, salvage }) => [
+      name,
+      ...(searchAliases ?? []),
+      ...(salvage?.findings.map((item) => item.name) ?? []),
+    ]),
   ])
   writeFileSync(
     join(OUTPUT_DIR, 'search-variants.js'),

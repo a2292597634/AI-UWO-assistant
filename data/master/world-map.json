@@ -45987,6 +45987,28 @@
           "conditions": ["友好", "協商戰略 23"],
           "maxQuantity": 25
         }
+      ],
+      "discoveries": [
+        {
+          "position": {
+            "x": 4950,
+            "y": 1440
+          },
+          "items": [
+            {
+              "id": "official-discovery-hawthorn",
+              "name": "山楂樹"
+            },
+            {
+              "id": "official-discovery-swan",
+              "name": "天鵝"
+            },
+            {
+              "id": "official-discovery-burrowing-owl-franks",
+              "name": "穴鴞"
+            }
+          ]
+        }
       ]
     },
     {
@@ -52427,7 +52449,9 @@
           "y": 676
         }
       ],
-      "location": { "kind": "reference" },
+      "location": {
+        "kind": "reference"
+      },
       "rank": 5,
       "region": "卑爾根附近"
     },
@@ -52443,7 +52467,9 @@
           "y": 749
         }
       ],
-      "location": { "kind": "reference" },
+      "location": {
+        "kind": "reference"
+      },
       "rank": 4,
       "region": "斯德哥爾摩附近"
     },
@@ -52459,7 +52485,9 @@
           "y": 298
         }
       ],
-      "location": { "kind": "reference" },
+      "location": {
+        "kind": "reference"
+      },
       "rank": 2,
       "region": "那維克附近"
     },
@@ -52475,7 +52503,9 @@
           "y": 1108
         }
       ],
-      "location": { "kind": "reference" },
+      "location": {
+        "kind": "reference"
+      },
       "rank": 4,
       "region": "阿姆斯特丹附近"
     },
@@ -52491,7 +52521,9 @@
           "y": 1564
         }
       ],
-      "location": { "kind": "reference" },
+      "location": {
+        "kind": "reference"
+      },
       "barters": [
         {
           "id": "official-barter-smoked-saffron",
@@ -52838,6 +52870,714 @@
       },
       "rank": 2,
       "region": "雅典附近"
+    },
+    {
+      "id": "discov08sT001",
+      "name": "抹香鯨",
+      "positions": [
+        {
+          "x": 1680,
+          "y": 3099
+        },
+        {
+          "x": 3882,
+          "y": 3385
+        },
+        {
+          "x": 3740,
+          "y": 873
+        },
+        {
+          "x": 9090,
+          "y": 4203
+        },
+        {
+          "x": 8054,
+          "y": 4469
+        },
+        {
+          "x": 6760,
+          "y": 3593
+        },
+        {
+          "x": 9256,
+          "y": 1328
+        }
+      ],
+      "layer": "fishing",
+      "method": "釣魚",
+      "category": "哺乳類",
+      "rank": 5
+    },
+    {
+      "id": "discov08sT002",
+      "name": "大王魷",
+      "positions": [
+        {
+          "x": 3646,
+          "y": 2097
+        },
+        {
+          "x": 942,
+          "y": 1445
+        },
+        {
+          "x": 1670,
+          "y": 4106
+        },
+        {
+          "x": 4758,
+          "y": 215
+        },
+        {
+          "x": 9552,
+          "y": 2297
+        }
+      ],
+      "layer": "fishing",
+      "method": "釣魚",
+      "category": "無脊椎動物",
+      "rank": 5
+    },
+    {
+      "id": "discov08sT003",
+      "name": "大白鯊",
+      "positions": [
+        {
+          "x": 3325,
+          "y": 4268
+        },
+        {
+          "x": 2161,
+          "y": 3404
+        },
+        {
+          "x": 912,
+          "y": 2036
+        },
+        {
+          "x": 2564,
+          "y": 2082
+        },
+        {
+          "x": 8132,
+          "y": 2004
+        },
+        {
+          "x": 8272,
+          "y": 4024
+        },
+        {
+          "x": 9514,
+          "y": 4342
+        }
+      ],
+      "layer": "fishing",
+      "method": "釣魚",
+      "category": "魚類",
+      "rank": 5
+    },
+    {
+      "id": "discov08sT004",
+      "name": "灰鯖鯊",
+      "positions": [
+        {
+          "x": 6110,
+          "y": 3951
+        },
+        {
+          "x": 4190,
+          "y": 3791
+        },
+        {
+          "x": 1568,
+          "y": 2479
+        },
+        {
+          "x": 750,
+          "y": 3629
+        }
+      ],
+      "layer": "fishing",
+      "method": "釣魚",
+      "category": "魚類",
+      "rank": 5
+    },
+    {
+      "id": "discov05a001",
+      "name": "鼯猴",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "哺乳類",
+      "positions": [
+        {
+          "x": 8497,
+          "y": 3093
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 4,
+      "region": "班達附近"
+    },
+    {
+      "id": "discov11c010",
+      "name": "龍眼",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "雙子葉",
+      "positions": [
+        {
+          "x": 8497,
+          "y": 3093
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 2,
+      "region": "班達附近"
+    },
+    {
+      "id": "official-discovery-ice-wave",
+      "name": "冰浪",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "氣象現象",
+      "positions": [
+        {
+          "x": 3419,
+          "y": 479
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 4,
+      "region": "格陵蘭南部"
+    },
+    {
+      "id": "official-discovery-lewis-island",
+      "name": "路易斯島",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "地理",
+      "positions": [
+        {
+          "x": 4680,
+          "y": 984
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 3,
+      "region": "倫敦附近"
+    },
+    {
+      "id": "official-discovery-trilobite-fossil",
+      "name": "三葉蟲化石",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "化石",
+      "positions": [
+        {
+          "x": 4911,
+          "y": 1410
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 3,
+      "region": "萊茵河上游"
+    },
+    {
+      "id": "official-discovery-araucaria-fossil",
+      "name": "南洋杉化石",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "化石",
+      "positions": [
+        {
+          "x": 4911,
+          "y": 1410
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 3,
+      "region": "萊茵河上游"
+    },
+    {
+      "id": "official-discovery-du-guesclin-lance",
+      "name": "蓋克蘭之騎馬槍",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "寶物",
+      "positions": [
+        {
+          "x": 4911,
+          "y": 1410
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 4,
+      "region": "萊茵河上游"
+    },
+    {
+      "id": "official-discovery-european-anchovy",
+      "name": "歐洲鯷",
+      "layer": "fishing",
+      "method": "釣魚",
+      "category": "魚類",
+      "positions": [
+        {
+          "x": 4840,
+          "y": 1190
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 2,
+      "region": "萊茵河下游"
+    },
+    {
+      "id": "official-discovery-zander",
+      "name": "白梭吻鱸",
+      "layer": "fishing",
+      "method": "釣魚",
+      "category": "魚類",
+      "positions": [
+        {
+          "x": 4840,
+          "y": 1190
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 1,
+      "region": "萊茵河下游"
+    },
+    {
+      "id": "official-discovery-white-tailed-eagle-narvik",
+      "name": "白尾海鵰",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "鳥類",
+      "positions": [
+        {
+          "x": 5091,
+          "y": 298
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 5,
+      "region": "那維克附近"
+    },
+    {
+      "id": "official-discovery-tristan-sword",
+      "name": "崔斯坦的劍",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "寶物",
+      "positions": [
+        {
+          "x": 4882,
+          "y": 1178
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 5,
+      "region": "萊茵河下游",
+      "note": "名稱暫譯"
+    },
+    {
+      "id": "official-discovery-lion-king-armor",
+      "name": "獅王的鎧甲",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "寶物",
+      "positions": [
+        {
+          "x": 4680,
+          "y": 984
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 4,
+      "region": "倫敦附近",
+      "note": "名稱暫譯"
+    },
+    {
+      "id": "official-discovery-roland-horn",
+      "name": "羅蘭的號角",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "寶物",
+      "positions": [
+        {
+          "x": 4633,
+          "y": 1362
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 5,
+      "region": "南特附近",
+      "note": "名稱暫譯"
+    },
+    {
+      "id": "official-discovery-svarog-relief",
+      "name": "斯瓦羅格的浮雕",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "宗教遺物",
+      "positions": [
+        {
+          "x": 5365,
+          "y": 1724
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 2,
+      "region": "雅典附近"
+    },
+    {
+      "id": "official-discovery-african-wild-dog",
+      "name": "非洲野狗",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "哺乳類",
+      "positions": [
+        {
+          "x": 5612,
+          "y": 3504
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 4,
+      "region": "贊比西河"
+    },
+    {
+      "id": "official-discovery-maximilian-hunt",
+      "name": "馬克西米利安狩獵圖",
+      "layer": "land",
+      "method": "陸地探索",
+      "category": "美術品",
+      "positions": [
+        {
+          "x": 4633,
+          "y": 1362
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "rank": 5,
+      "region": "南特附近"
+    },
+    {
+      "id": "official-discovery-hawthorn",
+      "name": "山楂樹",
+      "layer": "village",
+      "method": "村莊探索",
+      "category": "雙子葉",
+      "positions": [
+        {
+          "x": 4950,
+          "y": 1440
+        }
+      ],
+      "rank": 2,
+      "region": "法蘭克族的村莊"
+    },
+    {
+      "id": "official-discovery-swan",
+      "name": "天鵝",
+      "layer": "village",
+      "method": "村莊探索",
+      "category": "鳥類",
+      "positions": [
+        {
+          "x": 4950,
+          "y": 1440
+        }
+      ],
+      "rank": 2,
+      "region": "法蘭克族的村莊"
+    },
+    {
+      "id": "official-discovery-burrowing-owl-franks",
+      "name": "穴鴞",
+      "layer": "village",
+      "method": "村莊探索",
+      "category": "鳥類",
+      "positions": [
+        {
+          "x": 4950,
+          "y": 1440
+        }
+      ],
+      "rank": 4,
+      "region": "法蘭克族的村莊"
+    },
+    {
+      "id": "official-discovery-blue-whale",
+      "name": "藍鯨",
+      "layer": "fishing",
+      "method": "釣魚",
+      "category": "哺乳類",
+      "positions": [
+        {
+          "x": 3889,
+          "y": 672
+        }
+      ],
+      "location": {
+        "kind": "game",
+        "latitude": 63.38,
+        "longitude": -28.2
+      },
+      "rank": 5,
+      "region": "雷克雅維克附近"
+    },
+    {
+      "id": "official-salvage-iceland",
+      "name": "雷克雅維克南方打撈點",
+      "layer": "salvage",
+      "category": "初級淺海",
+      "positions": [
+        {
+          "x": 4115,
+          "y": 1022
+        }
+      ],
+      "location": {
+        "kind": "game",
+        "latitude": 57.13,
+        "longitude": -20.05
+      },
+      "salvage": {
+        "aestheticsLevel": 5,
+        "reward": "淺海的被遺忘箱子",
+        "findings": [
+          {
+            "id": "balmung",
+            "name": "巴魯姆克",
+            "grade": "S"
+          },
+          {
+            "id": "teutonic-sword",
+            "name": "條頓騎士團團長之劍",
+            "grade": "A",
+            "note": "名稱暫譯"
+          }
+        ]
+      }
+    },
+    {
+      "id": "official-salvage-soda-island",
+      "name": "蘇打島附近打撈點",
+      "searchAliases": ["瑪琳切的項鏈"],
+      "layer": "salvage",
+      "category": "初級淺海",
+      "positions": [
+        {
+          "x": 4456,
+          "y": 3589
+        }
+      ],
+      "location": {
+        "kind": "game",
+        "latitude": -22.15,
+        "longitude": -7.73
+      },
+      "salvage": {
+        "aestheticsLevel": 5,
+        "reward": "古代的寶箱",
+        "findings": [
+          {
+            "id": "malinche-necklace",
+            "name": "瑪琳切的項鍊",
+            "grade": "B"
+          }
+        ]
+      }
+    },
+    {
+      "id": "official-salvage-santa-island",
+      "name": "聖誕島附近打撈點",
+      "layer": "salvage",
+      "category": "初級深海",
+      "positions": [
+        {
+          "x": 3682,
+          "y": 1950
+        }
+      ],
+      "location": {
+        "kind": "game",
+        "latitude": 34.22,
+        "longitude": -35.68
+      },
+      "salvage": {
+        "aestheticsLevel": 5,
+        "reward": "深海的被遺忘箱子",
+        "findings": [
+          {
+            "id": "battersea-shield",
+            "name": "巴特西盾牌",
+            "grade": "B",
+            "note": "名稱暫譯"
+          },
+          {
+            "id": "ichthyosaur-fossil",
+            "name": "魚龍化石",
+            "grade": "B",
+            "note": "名稱暫譯"
+          }
+        ]
+      }
+    },
+    {
+      "id": "official-salvage-madagascar",
+      "name": "馬達加斯加東南方打撈點",
+      "layer": "salvage",
+      "category": "初級深海",
+      "positions": [
+        {
+          "x": 6204,
+          "y": 3922
+        }
+      ],
+      "location": {
+        "kind": "game",
+        "latitude": -32.79,
+        "longitude": 55.39
+      },
+      "salvage": {
+        "aestheticsLevel": 5,
+        "reward": "深淵寶箱",
+        "findings": []
+      }
+    },
+    {
+      "id": "official-salvage-ceylon",
+      "name": "錫蘭南方打撈點",
+      "layer": "salvage",
+      "category": "高級淺海",
+      "positions": [
+        {
+          "x": 6940,
+          "y": 3217
+        }
+      ],
+      "location": {
+        "kind": "game",
+        "latitude": -9.23,
+        "longitude": 81.95
+      },
+      "salvage": {
+        "aestheticsLevel": 18,
+        "reward": "淺海的被遺忘箱子",
+        "findings": []
+      }
+    },
+    {
+      "id": "official-salvage-hawaii",
+      "name": "夏威夷東南方打撈點",
+      "layer": "salvage",
+      "category": "高級淺海",
+      "positions": [
+        {
+          "x": 455,
+          "y": 2832
+        }
+      ],
+      "location": {
+        "kind": "game",
+        "latitude": 4.63,
+        "longitude": -152.17
+      },
+      "salvage": {
+        "aestheticsLevel": 18,
+        "reward": "古代的寶箱",
+        "findings": []
+      }
+    },
+    {
+      "id": "official-salvage-north-pacific",
+      "name": "北太平洋打撈點",
+      "layer": "salvage",
+      "category": "高級深海",
+      "positions": [
+        {
+          "x": 9746,
+          "y": 1525
+        }
+      ],
+      "location": {
+        "kind": "game",
+        "latitude": 45.91,
+        "longitude": -176.76
+      },
+      "salvage": {
+        "aestheticsLevel": 18,
+        "reward": "深海的被遺忘箱子",
+        "findings": [
+          {
+            "id": "empress-irina-chest",
+            "name": "皇后伊琳娜的裝飾盒",
+            "grade": "S"
+          },
+          {
+            "id": "kolt",
+            "name": "科爾特",
+            "grade": "B",
+            "note": "掉落點待遊戲核對"
+          }
+        ]
+      }
+    },
+    {
+      "id": "official-salvage-suva",
+      "name": "蘇瓦東南方打撈點",
+      "layer": "salvage",
+      "category": "高級深海",
+      "positions": [
+        {
+          "x": 9823,
+          "y": 3677
+        }
+      ],
+      "location": {
+        "kind": "game",
+        "latitude": -25.05,
+        "longitude": -173.96
+      },
+      "salvage": {
+        "aestheticsLevel": 18,
+        "reward": "深淵寶箱",
+        "findings": []
+      }
     }
   ]
 }

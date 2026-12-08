@@ -1,0 +1,306 @@
+{
+  "name": "世界地圖打撈與發現物補錄",
+  "entry": "/subpkg-world-map/pages/index/index",
+  "watchPaths": ["miniprogram/subpkg-world-map/", "data/master/world-map.json"],
+  "state": "normal",
+  "devices": ["iphone-small", "iphone-standard", "android-large"],
+  "steps": [
+    {
+      "action": "waitFor",
+      "selector": "#map-reset"
+    },
+    {
+      "action": "assertVisible",
+      "selector": "#map-layer-salvage"
+    },
+    {
+      "action": "tap",
+      "selector": "#map-layer-salvage"
+    },
+    {
+      "action": "waitFor",
+      "selector": "#map-layer-salvage.map-layers__button--selected"
+    },
+    {
+      "action": "screenshot",
+      "name": "salvage-map"
+    },
+    {
+      "action": "input",
+      "selector": ".map-search__input",
+      "value": "打捞"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-results__heading",
+        "contains": "找到 8 個點位"
+      }
+    },
+    {
+      "action": "input",
+      "selector": ".map-search__input",
+      "value": "条顿骑士团"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-results__row",
+        "contains": "雷克雅維克南方打撈點"
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".map-results__row"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-sheet__title",
+        "contains": "雷克雅維克南方打撈點"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-sheet__coordinates",
+      "contains": "北緯 57.13° · 西經 20.05°"
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-salvage__requirement",
+      "contains": "審美學 Lv.5"
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-salvage__reward",
+      "contains": "淺海的被遺忘箱子"
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-salvage__findings",
+      "contains": "巴魯姆克"
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-salvage__findings",
+      "contains": "條頓騎士團團長之劍"
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-salvage__findings",
+      "contains": "名稱暫譯"
+    },
+    {
+      "action": "screenshot",
+      "name": "salvage-discoveries"
+    },
+    {
+      "action": "tap",
+      "selector": ".map-sheet__close"
+    },
+    {
+      "action": "input",
+      "selector": ".map-search__input",
+      "value": "錫蘭南方打撈點"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-results__row",
+        "contains": "錫蘭南方打撈點"
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".map-results__row"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-sheet__title",
+        "contains": "錫蘭南方打撈點"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-salvage__requirement",
+      "contains": "審美學 Lv.18"
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-salvage__findings",
+      "contains": "目前未收錄此點位的發現物"
+    },
+    {
+      "action": "screenshot",
+      "name": "salvage-reward-only"
+    },
+    {
+      "action": "tap",
+      "selector": ".map-sheet__close"
+    },
+    {
+      "action": "input",
+      "selector": ".map-search__input",
+      "value": "抹香鯨"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-results__row",
+        "contains": "抹香鯨"
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".map-results__row"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-sheet__title",
+        "contains": "抹香鯨"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-sheet__coordinates",
+      "contains": "X 1680 · Y 3099"
+    },
+    {
+      "action": "assertExists",
+      "selector": "#map-layer-fishing.map-layers__button--selected",
+      "exists": true
+    },
+    {
+      "action": "screenshot",
+      "name": "restored-fishing-spot"
+    },
+    {
+      "action": "tap",
+      "selector": ".map-sheet__close"
+    },
+    {
+      "action": "input",
+      "selector": ".map-search__input",
+      "value": "白梭吻鱸"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-results__row",
+        "contains": "白梭吻鱸"
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".map-results__row"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-sheet__title",
+        "contains": "白梭吻鱸"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-sheet__coordinates",
+      "contains": "參考位置"
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-sheet__coordinates",
+      "contains": "X 4840 · Y 1190"
+    },
+    {
+      "action": "screenshot",
+      "name": "fishing-reference"
+    },
+    {
+      "action": "tap",
+      "selector": ".map-sheet__close"
+    },
+    {
+      "action": "input",
+      "selector": ".map-search__input",
+      "value": "斯瓦羅格的浮雕"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-results__row",
+        "contains": "斯瓦羅格的浮雕"
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".map-results__row"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-sheet__title",
+        "contains": "斯瓦羅格的浮雕"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-sheet__coordinates",
+      "contains": "參考位置"
+    },
+    {
+      "action": "screenshot",
+      "name": "land-reference"
+    },
+    {
+      "action": "tap",
+      "selector": ".map-sheet__close"
+    },
+    {
+      "action": "input",
+      "selector": ".map-search__input",
+      "value": "法蘭克族的村莊"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-results__row",
+        "contains": "法蘭克族的村莊"
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".map-results__row"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-sheet__title",
+        "contains": "法蘭克族的村莊"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-sheet__findings",
+      "contains": "山楂樹"
+    },
+    {
+      "action": "screenshot",
+      "name": "frankish-village-discoveries"
+    }
+  ]
+}

@@ -33,8 +33,8 @@
       <view class="map-search__icon" aria-hidden="true"></view>
       <input
         class="map-search__input"
-        placeholder="搜尋港口、星座或交易品"
-        aria-label="搜尋港口、星座或交易品"
+        placeholder="搜尋港口、發現物或交易品"
+        aria-label="搜尋港口、發現物或交易品"
         value="{{query}}"
         bindinput="onSearch"
         confirm-type="search"
@@ -105,7 +105,7 @@
       <scroll-view
         wx:if="{{detail}}"
         scroll-y
-        class="map-sheet__scroll map-sheet__scroll--detail {{detail.layer === 'port' || detail.layer === 'village' || detail.resources.length ? 'map-sheet__scroll--expanded' : ''}}"
+        class="map-sheet__scroll map-sheet__scroll--detail {{detail.layer === 'port' || detail.layer === 'village' || detail.salvage || detail.resources.length ? 'map-sheet__scroll--expanded' : ''}}"
         scroll-into-view="map-detail-start-{{detail.id}}"
       >
         <view id="map-detail-start-{{detail.id}}" class="map-sheet__coordinates">
@@ -122,6 +122,24 @@
           <text class="map-sheet__section-title">交易品（{{detail.goods.length}}）</text>
           <template wx:for="{{detail.goods}}" wx:key="id" is="map-trade" data="{{ trade: item, kind: 'port' }}" />
           <text wx:if="{{!detail.goods.length}}" class="map-sheet__empty">目前未收錄此港的交易品</text>
+        </view>
+
+        <view wx:if="{{detail.salvage}}" class="map-sheet__section map-salvage">
+          <view class="map-sheet__row map-salvage__requirement">
+            <text>打撈條件</text><text>審美學 Lv.{{detail.salvage.aestheticsLevel}}</text>
+          </view>
+          <view class="map-sheet__row map-salvage__reward">
+            <text>稀有獎勵</text><text>{{detail.salvage.reward}}</text>
+          </view>
+        </view>
+        <view wx:if="{{detail.salvage}}" class="map-sheet__section map-salvage__findings">
+          <text class="map-sheet__section-title">打撈發現物（{{detail.salvage.findings.length}}）</text>
+          <view wx:if="{{detail.salvage.findings.length}}" class="map-sheet__findings">
+            <text wx:for="{{detail.salvage.findings}}" wx:key="id" class="map-sheet__finding">
+              {{item.grade}} 級 · {{item.name}}<text wx:if="{{item.note}}" class="map-sheet__empty">（{{item.note}}）</text>
+            </text>
+          </view>
+          <text wx:else class="map-sheet__empty">目前未收錄此點位的發現物</text>
         </view>
 
         <template is="map-findings" data="{{ title: '採集物', items: detail.resources }}" />
