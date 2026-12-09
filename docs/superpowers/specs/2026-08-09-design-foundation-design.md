@@ -1,41 +1,20 @@
 # Design Foundation 設計規格
 
-## 目標
+最近一次按新端主線核對為 2026-12-09（`4e4f0c6`）。以下以現有頁面為例，說明新增或修改介面時如何套用。
 
-在不改變任何頁面業務、資料、Controller、Solver 或互動流程的前提下，建立《Uncharted Waters Origin》航海士資料查詢微信小程序的 Design Foundation。此基礎包含單一來源的 Design Token、全局排版與盒模型規則、可逐步採用的按鈕樣式，以及不只依賴顏色的狀態表達規範。
+## 適用範圍
 
-本階段只讓頁面底色、正文顏色、正文系統無襯線字體和既有盒模型 reset 全局生效。按鈕、狀態與展示性襯線標題採 opt-in 類別，留給 P4 及後續頁面按需套用，不批量修改既有頁面 WXML 或頁面 WXSS。
+本規格用於《Uncharted Waters Origin》微信小程序的頁面與共享元件。界面採繁體中文、原生 WXML 和 WXSS，類名沿用英文 BEM。視覺延續「古典航海資料館」：首頁以港景和展示標題建立氛圍；進入名鑒、時刻表或配隊後，玩家應先看見要查的資料和可執行的操作。
 
-## 視覺定位
+## 樣式從哪裡取
 
-Design Foundation 延續「古典航海資料館」方向：以工具效率為主體，以海圖、黃銅儀器和航海檔案為輕度裝飾。遊戲氛圍來自低飽和色彩、航海士素材、標題語氣與少量紋理，不以厚重邊框、複雜背景或大量動畫承擔資訊層級。
+| 修改對象 | 實作入口與使用方式 |
+| --- | --- |
+| 跨頁顏色、字級、間距、圓角及陰影 | [全局樣式入口](../../../miniprogram/app.wxss) 只引入 [Design Foundation WXSS](../../../miniprogram/styles/design-foundation.wxss)。新增樣式引用對應的 `--uwo-*` Token。 |
+| 多頁共用的互動 | 先找已有元件，例如 [模式切換](../../../miniprogram/components/mode-tabs/index.wxml)、[狀態標籤](../../../miniprogram/components/status-badge/index.wxml) 和 [空狀態](../../../miniprogram/components/empty-state/index.wxml)。使用全局類別前確認元件的樣式隔離設定，可參照 [empty-state 的 apply-shared](../../../miniprogram/components/empty-state/index.ts)。 |
+| 單一頁面或元件的版面 | 在同目錄的 WXSS 組合 Token，沿用該處的行、欄、分隔與操作層級。歷史硬編碼值隨該處改動逐步替換。 |
 
-## 文件與樣式架構
-
-本 Change 使用以下邊界：
-
-- `docs/superpowers/specs/2026-08-09-design-foundation-design.md`：Design Foundation 的權威規格，記錄 Token 與使用規則。
-- `AGENTS.md`：為所有 Agent 提供強制入口；涉及 UI、WXML 或 WXSS 的任務在編碼前必須完整閱讀本規格。
-- `CLAUDE.md`：在「觸發式參考文檔」中提供相同強制入口，確保 Claude 類開發流程也會載入本規格。
-- `miniprogram/styles/design-foundation.wxss`：所有 WXSS Token、全局基礎規則、按鈕與狀態樣式的唯一實作來源。
-- `miniprogram/app.wxss`：只引入 `styles/design-foundation.wxss`，不重複定義 Token。
-- `tests/architecture/design-foundation.test.ts`：以靜態契約保護 Token 色值、全局字體、按鈕狀態、最小熱區與狀態類別。
-
-現有頁面中的歷史硬編碼樣式不在 P3 批量替換。此處的「單一來源」是指新的 Design Foundation Token 只在 `design-foundation.wxss` 定義；後續 Change 採用 Token 時，逐頁移除對應硬編碼值。
-
-## 後續 Agent 觸發機制
-
-Design Foundation 不能只依賴 Agent 主動搜尋 `docs/`。P3 必須在根目錄的兩份入口文件加入同一項強制規則：
-
-> 涉及 UI、WXML 或 WXSS 的任務，編碼前必須完整閱讀 `docs/superpowers/specs/2026-08-09-design-foundation-design.md`；新增或修改樣式必須遵守其中的 Token、字體、間距、圓角、陰影、狀態、按鈕、觸控和安全區規範。
-
-觸發機制分為三層：
-
-1. `AGENTS.md` 與 `CLAUDE.md` 負責在任務開始時提示必讀規格；兩者引用同一權威路徑，不複製整份規格。
-2. 後續 UI 實施計畫的 Global Constraints 必須重申「編碼前完整閱讀 Design Foundation」。
-3. `tests/architecture/design-foundation.test.ts` 驗證兩份入口文件仍引用正確路徑，並以樣式契約阻止 Token、字體、按鈕和狀態規則漂移。
-
-規格內容仍只維護在本文件；`AGENTS.md` 和 `CLAUDE.md` 只保存觸發條件與連結，避免三份文檔日後互相矛盾。
+[AGENTS.md](../../../AGENTS.md) 與 [CLAUDE.md](../../../CLAUDE.md) 指向本文件。UI 實施計畫沿用編碼前完整閱讀的要求。實際頁面驗收、迭代與截圖證據統一依 [小程序頁面驗收規格](2026-09-16-miniprogram-review-html-report-design.md)。
 
 ## 色彩 Token
 
@@ -80,7 +59,7 @@ Design Foundation 不能只依賴 Agent 主動搜尋 `docs/`。P3 必須在根�
 - 正文與操作 Token `--uwo-font-family-body`：`-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif`。
 - 展示標題 Token `--uwo-font-family-display`：`Georgia, "Times New Roman", "Noto Serif TC", "PMingLiU", serif`。
 - 不引入自訂字體文件或字體依賴。
-- 襯線字體只能透過 `.ui-display-title` 明確啟用，用於 Hero、人物檔案標題或同等展示性區域；正文、表單、按鈕、狀態和導航不得使用襯線字體。
+- 襯線限於展示標題。新標題優先使用 `.ui-display-title`，例如 [首頁港景標題](../../../miniprogram/pages/home/index.wxml)。既有[交易品詳情標題](../../../miniprogram/subpkg-trade/pages/detail/index.wxss)也在局部類別引用同一個展示字體 Token。正文、表單、按鈕、狀態和導覽使用正文字體。
 
 ### 字體層級
 
@@ -93,7 +72,9 @@ Design Foundation 不能只依賴 Agent 主動搜尋 `docs/`。P3 必須在根�
 | 輔助正文 | `--uwo-font-size-supporting` | `24rpx` | `400` |
 | 小型標籤與操作下限 | `--uwo-font-size-minimum-action` | `22rpx` | `400–600` |
 
-獨立操作文字不得小於 `22rpx`。低於此尺寸的文字只能承擔非必要裝飾或輔助資訊，不能成為唯一操作入口。
+獨立操作文字不得小於 `22rpx`。標題和操作預設可換行；交易品名、航海士名等放在彈性欄位時，先讓文字欄可收縮（`min-width: 0`）。摘要行若需省略，完整名稱須可在對應詳情讀到。確認、刪除和錯誤原因須完整可讀，空間不足時讓操作換行。
+
+倒數、經過時間、百分比及逐列比較的數值使用 `font-variant-numeric: tabular-nums`。位數改變時，按預期最長值預留欄寬或靠同一側對齊；等寬數字只能穩定同位數的字寬。用「9% → 10% → 100%」檢查相鄰標籤是否移動。[配隊計算面板](../../../miniprogram/components/fleet-calculation-panel/index.wxss)
 
 ## 間距、圓角與陰影
 
@@ -109,7 +90,7 @@ Design Foundation 不能只依賴 Agent 主動搜尋 `docs/`。P3 必須在根�
 | `--uwo-space-8` | `32rpx` |
 | `--uwo-space-12` | `48rpx` |
 
-新樣式只從此序列取值。既有頁面的歷史間距不在 P3 批量重寫。
+新增內距、欄距與區塊間隔從此序列取值。名鑒這類密集清單以共用底面、對齊的欄位和行間細線維持掃讀節奏；首頁入口以圖示和名稱成組。兩者各自按內容安排留白。[名鑒列表](../../../miniprogram/pages/catalog/index.wxss) · [首頁入口](../../../miniprogram/pages/home/index.wxss)
 
 ### 圓角
 
@@ -120,35 +101,30 @@ Design Foundation 不能只依賴 Agent 主動搜尋 `docs/`。P3 必須在根�
 | `--uwo-radius-sheet` | `28rpx` | Bottom Sheet 頂部圓角 |
 | `--uwo-radius-pill` | `999rpx` | Chip、Badge 與 Pill |
 
+相鄰且平行的內外圓角以「外半徑 ≈ 內半徑 + 兩輪廓間距」檢查，再選最接近的既有 Token。例如模式切換列的外框為 `16rpx`、內距 `8rpx`、按鈕為 `10rpx`。同心規則適用於沿同一輪廓內縮的表面，獨立頭像、膠囊和狀態角標保留自己的形狀。[模式切換列](../../../miniprogram/components/mode-tabs/index.wxss)
+
 ### 陰影
 
 - 普通內容卡不使用陰影，以 `surface`、間距和邊框建立層級。
-- `--uwo-shadow-elevated` 為 `0 12rpx 32rpx rgba(38, 51, 47, 0.18)`，只供 Hero、浮層等離開普通文流的內容使用。
-- `--uwo-shadow-sheet` 為 `0 -12rpx 32rpx rgba(38, 51, 47, 0.16)`，只供 Bottom Sheet 使用。
+- `--uwo-shadow-elevated` 為 `0 12rpx 32rpx rgba(38, 51, 47, 0.18)`，用於有層次需求的 Hero 或浮層。表單輪廓、選中態和行分隔仍用結構邊界。
+- `--uwo-shadow-sheet` 為 `0 -12rpx 32rpx rgba(38, 51, 47, 0.16)`，用於 Bottom Sheet 或像[計算面板](../../../miniprogram/components/fleet-calculation-panel/index.wxss)這樣需要和上方內容分層的底部區塊。
 - 同一區塊最多一層實體容器，禁止連續使用「頁面卡片 → 區塊卡片 → 條目卡片」。
 
 ## 全局基礎規則
 
-`design-foundation.wxss` 對所有頁面立即生效的規則只有：
-
-- `page` 使用 `canvas`、`text-primary` 與系統無襯線字體。
-- `page` 保持至少滿版高度，並禁止由基礎層引入頁面級橫向溢出。
-- `view`、`text`、`button`、`input`、`textarea`、`image`、`scroll-view` 使用 `border-box`。
-- 表單與按鈕繼承系統無襯線字體，但不覆寫既有頁面按鈕的顏色、間距或布局。
-
-不在基礎層使用通配選擇器重置 margin、padding 或 display，避免改變既有頁面布局。
+`page` 使用 `canvas`、`text-primary`、正文字體與滿版最小高度。`view`、`text`、`button`、`input`、`textarea`、`image`、`scroll-view` 使用 `border-box`。按鈕和表單繼承字體。原生 `button` 已全局使用 flex 水平／垂直置中、置中文字及 `line-height: 1.35`，並由 `button::after` 清除預設邊框。需要靠左的清單按鈕在所屬元件局部調整。保留既有盒模型範圍，避免用通配選擇器重設所有節點。
 
 ## 按鈕規範
 
 ### 結構與尺寸
 
-- 基礎類別：`.ui-button`。
-- 變體：`.ui-button--primary`、`.ui-button--secondary`、`.ui-button--danger`。
-- 狀態：原生 `[disabled]`、`.ui-button--disabled`、`:active`、`.ui-button--pressed`、`:focus`、`.ui-button--focused`。
-- 重要操作最小高度為 `88rpx`，水平內距為 `32rpx`，操作文字為 `26rpx`。
-- 純圖形按鈕不屬於 P3 基礎按鈕；後續若新增，必須同時提供可見文字或可讀的無障礙名稱，且熱區仍不得小於 `88rpx × 88rpx`。
-- 分別設計控件的視覺尺寸與實際可點範圍。次要控件和篩選項優先按內容決定寬度，短標籤集中排列，保留對應的最小熱區。並排操作只在文字與熱區都容得下時使用。
-- `.ui-button::after` 移除微信原生按鈕邊框，視覺邊界由基礎類別統一管理。
+| 操作 | 尺寸與行為 |
+| --- | --- |
+| 頁面主操作、確認、主要導覽 | `.ui-button` 最小高度 `88rpx`，水平內距 `32rpx`、文字 `26rpx`。按用途搭配 `.ui-button--primary`、`.ui-button--secondary` 或 `.ui-button--danger`。 |
+| 緊湊的列內操作 | `.ui-button--compact` 與基礎類別、變體並用，最小高度 `64rpx`、文字 `22rpx`。適合「使用」「編輯」等有清楚分組的次要操作。同列按鈕各自可點，放不下時換行。[玩家設定](../../../miniprogram/subpkg-coupon/pages/settings/index.wxml) |
+| 純圖形操作 | 可點外層至少 `88rpx × 88rpx`，提供說明動作的名稱。名鑒的技能圖示由獨立外層接收 `catchtap`；點技能開技能詳情，點列表行開航海士詳情。[名鑒結構](../../../miniprogram/pages/catalog/index.wxml) |
+
+觸控目標以綁定事件的元素為準。行動裝置優先爭取 `44 × 44px` 可點範圍；在 375px 視口，`88rpx` 對應 44px，在 320px 視口約為 37.5px。緊湊外觀也不保證有足夠熱區。可用外層按鈕、留白或整行單一操作增加可點範圍，避開相鄰操作；不要用跨過鄰項的透明層擴大點擊。短篩選標籤按內容排寬，保留熱區及項目間距。
 
 ### 主要按鈕
 
@@ -176,7 +152,7 @@ Design Foundation 不能只依賴 Agent 主動搜尋 `docs/`。P3 必須在根�
 
 ### 按下與焦點狀態
 
-- 按下狀態使用 `translateY(2rpx)` 與 `opacity: 0.88`，不能只靠另一個近似色值表達。
+- 基礎按鈕沿用 `translateY(2rpx)` 與 `opacity: 0.88`。在 WXML 中可用 `hover-class="ui-button--pressed"` 表達觸按，鬆開即恢復。沿用單一按壓效果，外層與圖示避免同時位移或縮放。
 - 焦點狀態使用 `4rpx` 的 `accent-brass` 外框與 `4rpx` offset；`:focus` 供平台焦點使用，`.ui-button--focused` 供程式狀態或 DevTools 驗收使用。
 - 按下與焦點不得縮小實際熱區。
 
@@ -195,9 +171,25 @@ Design Foundation 不能只依賴 Agent 主動搜尋 `docs/`。P3 必須在根�
 
 - 狀態色只能增強辨識，不能代替文字。
 - 單獨的彩色圓點、邊框或背景不構成完整狀態表達。
-- 圖形語義若在後續 Change 加入，必須使用本地資產並搭配文字；P3 不新增圖標素材，也不使用 Emoji 充當正式圖標。
+- 選中、展開、載入、失敗和空結果各自給出可讀提示。能重新操作時給明確動詞，例如名鑒在載入失敗時提供「重試」，篩選無結果時可「清除篩選」。表單錯誤緊鄰對應欄位，沿用 [玩家設定](../../../miniprogram/subpkg-coupon/pages/settings/index.wxml) 的 `aria-invalid` 和說明文字關聯。
 - 錯誤訊息必須描述發生什麼事或下一步，不只顯示紅色。
+- 密集資料保留欄列標籤和文字或符號。交易品月份矩陣把月份與各港口同欄對齊，並以符號及可讀名稱說明格子；資料待確認時顯示對應說明，避免排出看似已知的月份狀態。[交易品詳情](../../../miniprogram/subpkg-trade/pages/detail/index.wxml)
 - `需復核` 與 `錯誤` 分開：前者表示結果可存在但需要確認，後者表示操作或資料無法正確完成。
+
+## 圖示與遊戲素材
+
+- **操作圖示**和同列文字對照可見圖形的中心、線條粗細與基線。以外層對齊熱區，在圖示內調整不對稱的留白。可隨文字著色的線條或邊框沿用 `currentColor`；選中或展開同時給可見的字樣、勾選或形狀變化，並讓 `aria-selected`、`aria-checked` 或 `aria-expanded` 對應實際狀態。裝飾圖層可用 `aria-hidden`，操作名稱放在可點元素上。
+- **航海士和技能圖**沿用既有遊戲素材、來源與分層。技能圖用 `aspectFit` 保留輪廓，失敗時保留同尺寸底面和替代文字。已有品質框或結構邊界時避免再描一圈；普通縮圖與底面難以辨識時才加一層細邊。正式圖示沿用現有資產，不用 Emoji 代替。參照 [技能圖示](../../../miniprogram/components/skill-icon/index.wxml)、[頭像分層規範](2026-09-16-officer-avatar-visual-convention-design.md) 和 [技能角標規範](2026-09-13-skill-level-and-badge-convention-design.md)。
+
+## 動效與效能
+
+| 情境 | 實施與檢查 |
+| --- | --- |
+| 搜尋、連續篩選、切頁籤、捲動長清單 | 直接更新結果與選中態。按壓或顏色改變如需過渡，只列出實際變動的屬性，允許下一次操作立即打斷。首屏和每批列表資料直接顯示。 |
+| 使用者打開技能詳情 | [技能 Sheet](../../../miniprogram/components/skill-sheet/index.wxss) 用 `180ms ease-out` 在小段位移中淡入。此類一次性進場可用 keyframes。若設計退場，採更短的位移，快速關閉或重開仍須能操作。`wx:if` 卸載後即無節點可播放退場。 |
+| 等候配隊計算 | [計算面板](../../../miniprogram/components/fleet-calculation-panel/index.wxml) 已區分有進度值與仍在等待的狀態。進度條的過渡限於填充層；狀態文字與可用操作持續顯示。沿用面板和技能 Sheet 的 `prefers-reduced-motion: reduce` 分支，關閉動效時仍可辨識進度和操作結果。 |
+
+移動或淡入優先使用 `transform`、`opacity`。避免 `transition: all` 或替整張清單預設 `will-change`。只有在可重現的首幀卡頓經對照改善時，才為具體元素和屬性加入 `will-change`。現有進度條的 `width 100ms linear` 限於單一填充層，不作為列表布局動畫的範例。
 
 ## 數值輸入與狀態變更
 
@@ -205,62 +197,21 @@ Design Foundation 不能只依賴 Agent 主動搜尋 `docs/`。P3 必須在根�
 
 ## 安全區、長文字與窄屏規則
 
-- 固定底部操作區使用 `calc(... + env(safe-area-inset-bottom))`；P3 只記錄並提供規範，不批量改寫既有頁面。
+- 固定或貼底操作區的下內距加上 `env(safe-area-inset-bottom)`，並為底欄保留實際高度。Sheet 的長內容可捲動，測到最後一項，確認最後一個操作與系統手勢區都有空間。[技能選擇器](../../../miniprogram/components/skill-picker-sheet/index.wxss)
 - 基礎類別不得設定超出視口的固定寬度。
-- 長文字按鈕預設允許換行並維持至少 `88rpx` 高度；不得以裁切重要操作文字維持單行。
+- 長文字操作允許換行並撐開高度，主操作維持至少 `88rpx`。
 - 核心分類或切換選項超出首屏時，提供可見的全部選項入口，或讓溢出和滑動方向有明確提示。
 - 320px 寬設備不得由 Design Foundation 新增頁面級橫向滾動。
 - 375px、393px、430px 寬設備需確認字體替換後不造成標題、按鈕或狀態文字溢出。
 
 ## 測試與驗收
 
-### 自動化契約
+[Design Foundation 靜態契約](../../../tests/architecture/design-foundation.test.ts)涵蓋兩份文件入口、唯一 WXSS 引入、色彩與事件配色對比、字級與間距尺度、按鈕和狀態選擇器，以及指定高頻頁面的色值使用。可用 `npm test -- tests/architecture/design-foundation.test.ts` 針對性檢查。實際點擊範圍、字形與動畫流暢度需在受影響頁面觀察。
 
-`tests/architecture/design-foundation.test.ts` 驗證：
+| 改動涉及 | 在實際頁面觀察什麼 |
+| --- | --- |
+| 排版、列表、矩陣 | 在上述寬度以長繁體名稱、最長按鈕文案與位數變化檢查換行、欄位對齊及溢出。橫向捲動限於需要的技能列、頁籤或資料區，頁面本身保持可縱向閱讀。 |
+| 控件或狀態 | 依功能走過預設、觸按、焦點、選中、禁用、載入、空結果、失敗後重試。點小圖示中心及與鄰項交界，確認只觸發預期操作；檢查缺圖時文字與熱區仍在。 |
+| Sheet、底欄或動效 | 捲到底、關閉、立即重開，再以減少動態效果設定觀察一次。有動畫時先按原速操作，工具可調速時再以 0.1 倍速觀察首尾幀及中斷。記錄實測環境和未覆蓋狀態。 |
 
-- `app.wxss` 正確且只引入一份 Design Foundation；
-- `AGENTS.md` 與 `CLAUDE.md` 都包含 UI／WXML／WXSS 觸發條件，並引用同一份 Design Foundation；
-- 13 個指定色彩 Token 的名稱與色值完全一致；
-- 正文使用系統無襯線字體，展示性襯線字體只存在於 opt-in 類別；
-- 間距、圓角與字體 Token 符合本規格；
-- `.ui-button` 的最小高度與操作文字下限符合規範；
-- 主要、次要、危險、禁用、按下與焦點狀態均有實作；
-- 已達成、未達成、需復核與錯誤四種狀態類別均有實作。
-
-### 微信 DevTools
-
-在 320px、375px、393px、430px 寬度檢查：
-
-- 首頁、資料頁、詳情頁、戰鬥配隊、冒險配隊與技能 Sheet 均可載入；
-- 全局無襯線字體與指定頁面底色、正文色生效；
-- 字體替換沒有新增頁面級橫向溢出或重要長文字裁切；
-- 既有安全區行為沒有回退；
-- P3 新按鈕基礎類別的 `88rpx` 熱區、禁用、按下和焦點規則可由樣式檢查確認；
-- 既有頁面尚未採用基礎按鈕／狀態類別的地方如實記錄為後續 Change，不在 P3 夾帶修復。
-
-### 工程門禁
-
-- 執行 `npm run verify`。
-- 執行 `git diff --check`。
-- 確認 `archive/`、`data/master/`、`miniprogram/generated/`、Cloud Function、Controller、Presenter、Domain 與 Solver 沒有變更。
-- 確認沒有新增依賴、遠程請求、`wx.request`、`wx.cloud` 或 Node.js Runtime API。
-
-## 不在本 Change
-
-- 不抽取 P4 的共享 WXML 元件。
-- 不重構首頁、資料頁、詳情頁、編輯頁、戰鬥配隊、冒險配隊或技能 Sheet。
-- 不修改任何業務流程、配置保存、未保存攔截、版本衝突或 Cloud Function。
-- 不新增大型視覺素材、圖標集、自訂字體或 CSS 框架。
-- 不批量將現有頁面硬編碼值替換為 Token。
-- 不處理 Change 4 及以後的元件與頁面任務。
-
-## 完成條件
-
-- Design Foundation 文檔完整定義本規格中的色彩、字體、間距、圓角、陰影、按鈕與狀態。
-- `AGENTS.md` 與 `CLAUDE.md` 都能在 UI／WXML／WXSS 編碼前觸發本規格，且只引用同一權威文件。
-- Design Token 只有一個 WXSS 定義來源，`app.wxss` 全局引入該來源。
-- 全局正文使用系統無襯線字體；襯線字體只能由展示性標題類別 opt-in。
-- 基礎按鈕提供主要、次要、危險、禁用、按下與焦點狀態，重要操作熱區至少 `88rpx`，操作文字至少 `22rpx`。
-- 已達成、未達成、需復核與錯誤狀態必須有文字或圖形語義，不能只靠顏色。
-- 自動化契約、`npm run verify` 與指定 DevTools 驗收完成。
-- 提交前展示變更文件、驗證結果、DevTools 結果和擬用 Commit Message，未經確認不 commit。
+實際修改頁面時，按[頁面驗收規格](2026-09-16-miniprogram-review-html-report-design.md)選場景與保存證據。純規格修訂核對文件、連結和對應契約；提交前的完整門禁與授權依 [AGENTS.md](../../../AGENTS.md)。

@@ -11,6 +11,7 @@
 | phase-20261203-07531701-handoff-decisions | 2026-12-03 08:37 +08:00 | ready | [交接與決策機制完善](docs/superpowers/handoffs/2026-12-03-handoff-decisions.md) | 已獲提交／合併／推送授權；整合與 CI 結果查記錄中的 PR 入口 |
 | phase-20261203-10402701-freeze-p1         | 2026-12-03 10:45 +08:00 | ready | [固化前兩項 P1 修復](docs/superpowers/handoffs/2026-12-03-freeze-p1.md)         | 審查候選及最終驗證證據後確認是否提交                       |
 | phase-20261203-11022401-freeze-followup   | 2026-12-03 11:16 +08:00 | ready | [固化整合候選](docs/superpowers/handoffs/2026-12-03-freeze-followup.md)         | 核對逐項證據、頁面與外部缺口後確認是否提交                 |
+| phase-20261209-15034301-ui-foundation     | 2026-12-09 15:10 +08:00 | ready | [UI 規範修訂](docs/superpowers/handoffs/2026-12-09-ui-foundation.md)            | 已獲整合授權，合併與 CI 結果見任務 PR                      |
 
 | phase-20261208-10320001-world-map-salvage | 2026-12-08 11:26 +08:00 | ready | [世界地圖打撈與兌換預填](docs/superpowers/handoffs/2026-12-08-world-map-salvage.md) | 核對 PR 合併和遠端 Verify |
 
