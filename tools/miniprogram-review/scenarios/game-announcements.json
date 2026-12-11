@@ -4,7 +4,8 @@
   "watchPaths": [
     "miniprogram/subpkg-game-announcements/",
     "miniprogram/runtime/game-announcements-service.ts",
-    "miniprogram/pages/home/"
+    "miniprogram/pages/home/",
+    "miniprogram/assets/ui/feature-game-announcements.png"
   ],
   "state": "normal",
   "devices": ["iphone-small", "iphone-standard", "android-large"],
@@ -13,6 +14,15 @@
       "action": "assertText",
       "selector": "#home-game-announcements",
       "contains": "遊戲公告"
+    },
+    {
+      "action": "assertVisible",
+      "selector": "#home-game-announcements .module-grid__icon"
+    },
+    {
+      "action": "assertText",
+      "selector": "#home-game-announcements .module-grid__new",
+      "contains": "NEW"
     },
     {
       "action": "screenshot",

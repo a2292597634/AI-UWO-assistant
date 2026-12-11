@@ -57,9 +57,10 @@ Page({
       {
         id: 'game-announcements',
         name: '遊戲公告',
-        iconPath: '',
+        iconPath: '/assets/ui/feature-game-announcements.png',
         route: '/subpkg-game-announcements/pages/list/index',
         iconFailed: false,
+        isNew: true,
       },
       {
         id: 'world-map',
@@ -67,7 +68,6 @@ Page({
         iconPath: '/assets/ui/feature-world-map.png',
         route: '/subpkg-world-map/pages/index/index',
         iconFailed: false,
-        isNew: true,
       },
     ],
     supportEntries: [{ ...errorReportEntry, hint: '校正航海士資料，查看處理進度' }],

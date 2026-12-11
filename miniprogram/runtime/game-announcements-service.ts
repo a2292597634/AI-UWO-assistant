@@ -17,6 +17,8 @@ export interface AnnouncementDetail extends AnnouncementSummary {
   body: ArticleNode[]
 }
 
+export const announcementTableColumnMinWidth = 68
+
 const idPattern = /^\d{19}$/
 const allowedImage =
   /^https:\/\/static-bbs\.line\.games\/(?:qa\/)?floor\/bbs\/article\/\d{8}\/[a-z0-9_-]+\.(?:png|gif|jpe?g|webp)$/i
@@ -87,7 +89,8 @@ function renderNodes(source: unknown[], depth = 0): ArticleNode[] {
     }
     if (node.name === 'td' || node.name === 'th') {
       attrs.style =
-        'min-width:68px;padding:6px;border:1px solid #c8bda4;' + (style ? style + ';' : '')
+        `min-width:${announcementTableColumnMinWidth}px;padding:6px;border:1px solid #c8bda4;` +
+        (style ? style + ';' : '')
       for (const key of ['colspan', 'rowspan']) {
         const span = sourceAttrs[key]
         if (typeof span === 'string' && /^(?:[1-9]|[1-3]\d|40)$/.test(span)) attrs[key] = span

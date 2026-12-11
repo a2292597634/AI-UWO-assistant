@@ -2,41 +2,8 @@ import {
   formatAnnouncementTime,
   getAnnouncement,
   isAnnouncementId,
-  type ArticleNode,
 } from '../../../runtime/game-announcements-service'
-
-type ArticleBlock =
-  { kind: 'image'; src: string; alt: string } | { kind: 'table' | 'content'; nodes: ArticleNode[] }
-
-function standaloneImage(nodes: ArticleNode[]): ArticleBlock | null {
-  const visible = nodes.filter((node) => !('type' in node) || Boolean(node.text.trim()))
-  const node = visible[0]
-  if (visible.length !== 1 || !node || 'type' in node) return null
-  if (node.name === 'img' && node.attrs?.src) {
-    return { kind: 'image', src: node.attrs.src, alt: node.attrs.alt || '公告配圖' }
-  }
-  if (['p', 'span', 'div'].includes(node.name) && node.children?.length) {
-    return standaloneImage(node.children)
-  }
-  return null
-}
-
-function articleBlocks(nodes: ArticleNode[]): ArticleBlock[] {
-  const blocks: ArticleBlock[] = []
-  for (const node of nodes) {
-    const image = standaloneImage([node])
-    if (image) {
-      blocks.push(image)
-    } else if ('name' in node && node.name === 'table') {
-      blocks.push({ kind: 'table', nodes: [node] })
-    } else {
-      const previous = blocks[blocks.length - 1]
-      if (previous?.kind === 'content') previous.nodes.push(node)
-      else blocks.push({ kind: 'content', nodes: [node] })
-    }
-  }
-  return blocks.map((block, key) => ({ ...block, key }))
-}
+import { buildAnnouncementBlocks } from './article-blocks'
 
 Page({
   id: '',
@@ -46,7 +13,7 @@ Page({
     timeLabel: '',
     loading: true,
     error: '',
-    blocks: [] as ReturnType<typeof articleBlocks>,
+    blocks: [] as ReturnType<typeof buildAnnouncementBlocks>,
     failedImageIndexes: {} as Record<string, boolean>,
     loadedImageIndexes: {} as Record<string, boolean>,
   },
@@ -88,7 +55,7 @@ Page({
       this.setData({
         title: article.title,
         timeLabel: formatAnnouncementTime(article.publishedAt),
-        blocks: articleBlocks(article.body),
+        blocks: buildAnnouncementBlocks(article.body),
       })
     } catch (error) {
       if (version !== this.requestVersion) return

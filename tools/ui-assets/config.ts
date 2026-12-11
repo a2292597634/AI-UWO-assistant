@@ -120,6 +120,17 @@ export const UI_ASSET_RECIPES: readonly UiAssetRecipe[] = [
     group: 'feature',
   },
   {
+    id: 'feature-game-announcements',
+    source: 'feature-game-announcements-source.png',
+    output: 'feature-game-announcements.png',
+    mode: 'resize-png',
+    width: 96,
+    height: 96,
+    paletteColors: 8,
+    maxBytes: 4 * 1024,
+    group: 'feature',
+  },
+  {
     id: 'feature-world-map',
     source: 'feature-world-map-source.png',
     output: 'feature-world-map.png',

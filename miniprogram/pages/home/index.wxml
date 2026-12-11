@@ -29,9 +29,8 @@
         data-route="{{item.route}}"
       >
         <view class="module-grid__badge">
-          <view wx:if="{{item.id === 'game-announcements'}}" class="module-grid__notice-icon" aria-hidden="true"></view>
           <image
-            wx:elif="{{!item.iconFailed}}"
+            wx:if="{{!item.iconFailed}}"
             class="module-grid__icon {{item.id === 'battle-fleet' || item.id === 'adventure-fleet' ? 'module-grid__icon--large' : ''}}"
             src="{{item.iconPath}}"
             mode="aspectFit"

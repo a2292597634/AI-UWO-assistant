@@ -11,8 +11,7 @@
   "steps": [
     { "action": "assertText", "selector": "#home-world-map", "contains": "世界地圖" },
     { "action": "assertVisible", "selector": "#home-world-map .module-grid__icon" },
-    { "action": "assertText", "selector": "#home-world-map .module-grid__new", "contains": "NEW" },
-    { "action": "assertVisible", "selector": "#home-world-map .module-grid__new" },
+    { "action": "assertExists", "selector": "#home-world-map .module-grid__new", "exists": false },
     { "action": "screenshot", "name": "home-world-map-entry" },
     { "action": "tap", "selector": "#home-world-map" },
     {

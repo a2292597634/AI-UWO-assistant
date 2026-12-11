@@ -47,6 +47,18 @@
   margin: var(--uwo-space-4) 0;
 }
 
+.announcement-article__table {
+  max-width: 100%;
+}
+
+.announcement-article__table-content {
+  width: 100%;
+}
+
+.announcement-article__table-text {
+  display: block;
+}
+
 .announcement-article__image-fallback {
   margin: var(--uwo-space-4) 0;
   padding: var(--uwo-space-3);

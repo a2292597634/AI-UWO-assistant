@@ -1,6 +1,14 @@
 @import '../../styles/announcements.wxss';
 
+.notice-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--uwo-space-3);
+}
+
 .notice-search {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--uwo-space-2);
@@ -96,20 +104,74 @@
 
 .notice-reminder {
   display: flex;
-  flex-wrap: wrap;
+  flex: 0 0 184rpx;
   align-items: center;
-  gap: var(--uwo-space-3);
-  margin-top: var(--uwo-space-4);
+  justify-content: flex-end;
+  gap: var(--uwo-space-2);
+  min-width: 0;
+  max-width: 184rpx;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0;
+  border-radius: var(--uwo-radius-control);
+  background: transparent;
+  color: var(--uwo-color-text-primary);
+  font-size: var(--uwo-font-size-supporting);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.notice-reminder::after {
+  border: 0;
+}
+
+button.notice-reminder[disabled]:not([type]) {
+  background: transparent;
+  color: var(--uwo-color-text-secondary);
+  opacity: 0.62;
+}
+
+.notice-reminder:active:not([disabled]) {
+  transform: translateY(2rpx);
+  opacity: 0.88;
+}
+
+.notice-reminder:focus {
+  outline: 4rpx solid var(--uwo-color-accent-brass);
+  outline-offset: 4rpx;
+}
+
+.notice-reminder__track {
+  display: flex;
+  flex: 0 0 68rpx;
+  align-items: center;
+  width: 68rpx;
+  height: 40rpx;
+  padding: var(--uwo-space-1);
+  border: 1rpx solid var(--uwo-color-border-strong);
+  border-radius: var(--uwo-radius-pill);
+  background: var(--uwo-color-surface-muted);
+}
+
+.notice-reminder__thumb {
+  width: 28rpx;
+  height: 28rpx;
+  border-radius: var(--uwo-radius-pill);
+  background: var(--uwo-color-text-secondary);
+}
+
+.notice-reminder--checked .notice-reminder__track {
+  justify-content: flex-end;
+  background: var(--uwo-color-ink);
+}
+
+.notice-reminder--checked .notice-reminder__thumb {
+  background: var(--uwo-color-surface);
+}
+
+.notice-reminder__message text {
+  display: block;
+  margin-top: var(--uwo-space-2);
   color: var(--uwo-color-text-secondary);
   font-size: var(--uwo-font-size-supporting);
-}
-
-.notice-reminder__action {
-  width: auto;
-  max-width: 100%;
-  margin: 0;
-}
-
-.notice-reminder__message {
-  flex-basis: 100%;
 }

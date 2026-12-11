@@ -158,6 +158,7 @@ describe('首頁功能入口', () => {
     expect(homePage.data.modules[6]).toMatchObject({
       id: 'game-announcements',
       name: '遊戲公告',
+      iconPath: '/assets/ui/feature-game-announcements.png',
       route: '/subpkg-game-announcements/pages/list/index',
     })
     expect(homePage.data.modules[7]).toMatchObject({
@@ -167,7 +168,7 @@ describe('首頁功能入口', () => {
       iconPath: '/assets/ui/feature-world-map.png',
     })
     expect(homePage.data.modules.filter(({ isNew }) => isNew).map(({ id }) => id)).toEqual([
-      'world-map',
+      'game-announcements',
     ])
     expect(homeWxml).toContain('id="home-{{item.id}}"')
     expect(homeWxml).not.toContain('home-map-entry')

@@ -10,17 +10,17 @@
   "steps": [
     {
       "action": "waitFor",
-      "selector": "#notice-reminder-action",
+      "selector": ".notice-toolbar #notice-reminder-action",
       "timeoutMs": 15000
     },
     {
       "action": "assertVisible",
-      "selector": "#notice-reminder-action"
+      "selector": ".notice-toolbar #notice-reminder-action"
     },
     {
       "action": "assertText",
-      "selector": "#notice-reminder-action",
-      "contains": "訂閱下一則公告"
+      "selector": ".notice-toolbar #notice-reminder-action",
+      "contains": "公告提醒"
     },
     {
       "timeoutMs": 15000,
