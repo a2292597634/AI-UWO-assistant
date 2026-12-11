@@ -220,3 +220,30 @@
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
+
+.module-grid__notice-icon {
+  position: relative;
+  width: 34rpx;
+  height: 42rpx;
+  border: 2rpx solid currentColor;
+  border-radius: var(--uwo-space-1);
+  color: var(--uwo-color-accent-text);
+}
+
+.module-grid__notice-icon::before,
+.module-grid__notice-icon::after {
+  position: absolute;
+  left: 6rpx;
+  right: 6rpx;
+  height: 2rpx;
+  background: currentColor;
+  content: '';
+}
+
+.module-grid__notice-icon::before {
+  top: 12rpx;
+}
+
+.module-grid__notice-icon::after {
+  top: 24rpx;
+}

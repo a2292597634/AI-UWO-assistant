@@ -1,0 +1,26 @@
+{
+  "name": "直接開啟遊戲公告列表",
+  "entry": "/subpkg-game-announcements/pages/list/index",
+  "state": "normal",
+  "devices": ["iphone-standard"],
+  "steps": [
+    {
+      "action": "waitFor",
+      "selector": ".notice-row",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "assertVisible",
+      "selector": "#notice-search-input"
+    },
+    {
+      "action": "assertText",
+      "selector": ".notice-row__time",
+      "contains": "UTC+9"
+    },
+    {
+      "action": "screenshot",
+      "name": "announcement-list-direct"
+    }
+  ]
+}

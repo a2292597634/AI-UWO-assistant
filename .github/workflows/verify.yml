@@ -35,6 +35,20 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Install announcement sync dependencies
+        run: |
+          $dependencies = Join-Path $env:RUNNER_TEMP 'uwo-announcement-sync-deps'
+          New-Item -ItemType Directory -Path $dependencies | Out-Null
+          Copy-Item cloudfunctions/game-announcements-sync/package*.json $dependencies
+          Push-Location $dependencies
+          try {
+            npm ci
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Pop-Location
+          }
+          "NODE_PATH=$(Join-Path $dependencies 'node_modules')" >> $env:GITHUB_ENV
+
       - name: Prepare published test assets
         run: npm run assets:ci
 

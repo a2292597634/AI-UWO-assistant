@@ -1,0 +1,90 @@
+{
+  "name": "遊戲公告列表、搜尋與詳情",
+  "entry": "/pages/home/index",
+  "watchPaths": [
+    "miniprogram/subpkg-game-announcements/",
+    "miniprogram/runtime/game-announcements-service.ts",
+    "miniprogram/pages/home/"
+  ],
+  "state": "normal",
+  "devices": ["iphone-small", "iphone-standard", "android-large"],
+  "steps": [
+    {
+      "action": "assertText",
+      "selector": "#home-game-announcements",
+      "contains": "遊戲公告"
+    },
+    {
+      "action": "screenshot",
+      "name": "home-game-announcements"
+    },
+    {
+      "action": "tap",
+      "selector": "#home-game-announcements"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "page",
+        "path": "/subpkg-game-announcements/pages/list/index"
+      }
+    },
+    {
+      "action": "waitFor",
+      "selector": ".notice-row",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "assertText",
+      "selector": ".notice-row__time",
+      "contains": "UTC+9"
+    },
+    {
+      "action": "screenshot",
+      "name": "game-announcements-list"
+    },
+    {
+      "action": "input",
+      "selector": "#notice-search-input",
+      "value": "維護"
+    },
+    {
+      "action": "tap",
+      "selector": "#notice-search-submit"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".announcements__query",
+        "contains": "維護"
+      }
+    },
+    {
+      "action": "screenshot",
+      "name": "game-announcements-search"
+    },
+    {
+      "action": "tap",
+      "selector": ".notice-row"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".announcement-article__body",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "assertVisible",
+      "selector": ".announcement-article__title"
+    },
+    {
+      "timeoutMs": 15000,
+      "action": "waitFor",
+      "selector": ".announcement-article__image--loaded"
+    },
+    {
+      "action": "screenshot",
+      "name": "game-announcements-detail"
+    }
+  ]
+}

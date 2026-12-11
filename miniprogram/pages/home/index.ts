@@ -55,6 +55,13 @@ Page({
         iconFailed: false,
       },
       {
+        id: 'game-announcements',
+        name: '遊戲公告',
+        iconPath: '',
+        route: '/subpkg-game-announcements/pages/list/index',
+        iconFailed: false,
+      },
+      {
         id: 'world-map',
         name: '世界地圖',
         iconPath: '/assets/ui/feature-world-map.png',

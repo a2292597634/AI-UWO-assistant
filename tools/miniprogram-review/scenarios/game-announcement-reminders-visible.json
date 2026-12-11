@@ -1,0 +1,35 @@
+{
+  "name": "遊戲公告提醒入口",
+  "entry": "/subpkg-game-announcements/pages/list/index",
+  "watchPaths": [
+    "miniprogram/runtime/game-announcement-subscription-service.ts",
+    "miniprogram/subpkg-game-announcements/pages/list/"
+  ],
+  "state": "normal",
+  "devices": ["iphone-standard"],
+  "steps": [
+    {
+      "action": "waitFor",
+      "selector": "#notice-reminder-action",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "assertVisible",
+      "selector": "#notice-reminder-action"
+    },
+    {
+      "action": "assertText",
+      "selector": "#notice-reminder-action",
+      "contains": "訂閱下一則公告"
+    },
+    {
+      "timeoutMs": 15000,
+      "action": "waitFor",
+      "selector": ".notice-row"
+    },
+    {
+      "action": "screenshot",
+      "name": "game-announcement-reminder"
+    }
+  ]
+}

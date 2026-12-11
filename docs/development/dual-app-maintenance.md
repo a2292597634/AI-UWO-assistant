@@ -25,6 +25,9 @@
 - 用戶於 2026-10-29 明確批准的唯一新增例外：`miniprogram/runtime/major-event-reminder-service.ts` 僅可使用 `wx.cloud.callFunction` 呼叫固定的 `major-event-reminder` 提醒函數；同步精確白名單與契約，既有白名單維持原狀，其餘 API 與檔案禁令不變。
 - 用戶於 2026-11-02 批准新 AppID `wxd0bc7afdc9cd334a` 的共享連線例外：`miniprogram/runtime/shared-cloud-client.ts` 可使用 `wx.cloud.Cloud`、`init`、`callFunction`、`uploadFile`，共享資源方僅限舊 AppID `wx8f961bcd8b26996a` 與環境 `cloud1-d7gxfuxfe813b4eaa`。函數僅限原已登記的六個業務函數，上傳僅限既有 `officer-error-reports/` 截圖流程；同步精確白名單與契約，不授權資料庫直連、任意函數或其他網路 API。
 
+- 用戶於 2026-12-11 批准「遊戲公告」自動同步。僅新 AppID 的 `miniprogram/runtime/shared-cloud-client.ts` 可透過既有 `wx.cloud.callFunction` 新增固定只讀函數 `game-announcements`。公告詳情只接受 runtime 服務驗證的 `static-bbs.line.games` 正文圖片原始路徑。小程序不直接訪問官網資料、雲資料庫或採集函數。
+- 用戶於 2026-12-11 批准新 AppID 共用客戶端新增固定 `game-announcement-subscriptions`，用於公告提醒狀態和使用者主動授權的登記、取消。發送只由受控雲端定時入口處理。
+
 ## 歷史雙端維護記錄
 
 以下保留原文及本機路徑修訂，用於追溯；「兩端維護／同步／上傳」等歷史操作由上述新規則取代，不作目前授權。

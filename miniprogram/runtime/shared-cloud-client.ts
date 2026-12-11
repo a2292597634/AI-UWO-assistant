@@ -50,7 +50,10 @@ export const createCloudConnection = (appId: string): CloudConnection => {
   return {
     init,
     async callFunction({ name, data }) {
-      if (!functions.has(name)) throw unavailable()
+      const isNewAppAnnouncement =
+        appId === CONSUMER_APP_ID &&
+        (name === 'game-announcements' || name === 'game-announcement-subscriptions')
+      if (!functions.has(name) && !isNewAppAnnouncement) throw unavailable()
       if (appId === CONSUMER_APP_ID && !ready) init()
       if (ready && !initialized) await ready
       return wx.cloud.callFunction({ name, data })
