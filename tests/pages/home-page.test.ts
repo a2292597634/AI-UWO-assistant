@@ -116,7 +116,7 @@ describe('首頁功能入口', () => {
     expect(wxStub.navigateTo).toHaveBeenCalledWith({ url: '/subpkg-fleet/pages/index/index' })
   })
 
-  it('顯示七個同款主要模組並將資料錯誤回報留在次級入口', () => {
+  it('顯示八個同款主要模組並將資料錯誤回報留在次級入口', () => {
     expect(homePage.data.modules.map((module) => module.id)).toEqual([
       'officer-catalog',
       'battle-fleet',
@@ -124,9 +124,10 @@ describe('首頁功能入口', () => {
       'trade-goods',
       'major-events',
       'coupon-redemption',
+      'game-announcements',
       'world-map',
     ])
-    expect(homePage.data.modules).toHaveLength(7)
+    expect(homePage.data.modules).toHaveLength(8)
     expect(homePage.data.modules[3]).toMatchObject({
       name: '貿易品查詢',
       iconPath: '/assets/ui/feature-trade-goods.png',
@@ -155,6 +156,11 @@ describe('首頁功能入口', () => {
       route: '/subpkg-coupon/pages/redemption/index',
     })
     expect(homePage.data.modules[6]).toMatchObject({
+      id: 'game-announcements',
+      name: '遊戲公告',
+      route: '/subpkg-game-announcements/pages/list/index',
+    })
+    expect(homePage.data.modules[7]).toMatchObject({
       id: 'world-map',
       name: '世界地圖',
       route: '/subpkg-world-map/pages/index/index',

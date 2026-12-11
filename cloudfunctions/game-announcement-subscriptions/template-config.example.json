@@ -1,0 +1,12 @@
+{
+  "appId": "wxd0bc7afdc9cd334a",
+  "templateNumber": 78825,
+  "title": "服务公告发布通知",
+  "kind": "once",
+  "envVariables": {
+    "GAME_ANNOUNCEMENT_TEMPLATE_ID": "OKG79eL52OGyshYMAjR2kbRCNJudAyTi9Urd9IOQ7fg",
+    "GAME_ANNOUNCEMENT_TITLE_FIELD": "thing1",
+    "GAME_ANNOUNCEMENT_TIME_FIELD": "time4",
+    "GAME_ANNOUNCEMENT_MINIPROGRAM_STATE": "developer"
+  }
+}

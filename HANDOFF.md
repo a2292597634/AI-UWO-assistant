@@ -14,6 +14,7 @@
 | phase-20261209-15034301-ui-foundation     | 2026-12-09 15:10 +08:00 | ready | [UI 規範修訂](docs/superpowers/handoffs/2026-12-09-ui-foundation.md)            | 已獲整合授權，合併與 CI 結果見任務 PR                      |
 
 | phase-20261208-10320001-world-map-salvage | 2026-12-08 11:26 +08:00 | ready | [世界地圖打撈與兌換預填](docs/superpowers/handoffs/2026-12-08-world-map-salvage.md) | 核對 PR 合併和遠端 Verify |
+| phase-20261211-10571901-game-announcements | 2026-12-11 21:09 +08:00 | ready | [遊戲公告雲端同步與訂閱](docs/superpowers/handoffs/2026-12-11-game-announcements.md) | 二期微信定時已核驗，待真機授權與實收 |
 
 ## 已完成
 

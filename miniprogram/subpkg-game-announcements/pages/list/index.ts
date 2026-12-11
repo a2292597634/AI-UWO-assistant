@@ -1,0 +1,158 @@
+import {
+  formatAnnouncementTime,
+  isAnnouncementId,
+  listAnnouncements,
+  type AnnouncementCursor,
+  type AnnouncementSummary,
+} from '../../../runtime/game-announcements-service'
+
+import {
+  cancelAnnouncementReminder,
+  getAnnouncementReminder,
+  requestAnnouncementReminder,
+  type AnnouncementReminderStatus,
+} from '../../../runtime/game-announcement-subscription-service'
+
+type ListItem = AnnouncementSummary & { timeLabel: string }
+
+Page({
+  requestVersion: 0,
+  reminderVersion: 0,
+  loadedAt: 0,
+  data: {
+    keyword: '',
+    activeKeyword: '',
+    items: [] as ListItem[],
+    cursor: null as AnnouncementCursor | null,
+    loading: true,
+    loadingMore: false,
+    error: '',
+    retryAppend: false,
+    reminder: { templateId: '', state: 'idle', revision: 0 } as AnnouncementReminderStatus,
+    reminderBusy: false,
+    reminderMessage: '',
+  },
+
+  onShow() {
+    if (!this.data.reminderBusy) void this.loadReminder()
+    if (!this.loadedAt || Date.now() - this.loadedAt > 90_000) {
+      void this.loadList(this.data.activeKeyword)
+    }
+  },
+
+  onUnload() {
+    this.requestVersion++
+    this.reminderVersion++
+  },
+
+  async loadReminder() {
+    const version = ++this.reminderVersion
+    try {
+      const reminder = await getAnnouncementReminder()
+      if (version === this.reminderVersion) this.setData({ reminder })
+    } catch {
+      // 讀取公告列表時，提醒服務可能還未啟用。
+    }
+  },
+
+  async onReminderTap() {
+    const { reminder, reminderBusy } = this.data
+    if (reminderBusy || reminder.state === 'sending') return
+    const version = ++this.reminderVersion
+    this.setData({ reminderBusy: true, reminderMessage: '' })
+    try {
+      const next = await (reminder.state === 'pending'
+        ? cancelAnnouncementReminder(reminder.revision)
+        : requestAnnouncementReminder(reminder))
+      if (version !== this.reminderVersion) return
+      if (next) this.setData({ reminder: next })
+      else this.setData({ reminderMessage: '未開啟公告提醒' })
+    } catch {
+      if (version === this.reminderVersion) {
+        this.setData({ reminderBusy: false, reminderMessage: '暫時無法確認訂閱，請再試一次' })
+        void this.loadReminder()
+      }
+    } finally {
+      if (version === this.reminderVersion) {
+        this.setData({ reminderBusy: false })
+      }
+    }
+  },
+
+  onKeywordInput(event: WechatMiniprogram.Input) {
+    this.setData({ keyword: event.detail.value })
+  },
+
+  onSearch() {
+    void this.loadList(this.data.keyword.trim())
+  },
+
+  onClear() {
+    this.setData({ keyword: '' })
+    void this.loadList('')
+  },
+
+  onRetry() {
+    void this.loadList(this.data.activeKeyword, this.data.retryAppend)
+  },
+
+  async onPullDownRefresh() {
+    try {
+      await this.loadList(this.data.activeKeyword)
+    } finally {
+      wx.stopPullDownRefresh()
+    }
+  },
+
+  onReachBottom() {
+    if (this.data.cursor && !this.data.loading && !this.data.loadingMore && !this.data.error) {
+      void this.loadList(this.data.activeKeyword, true)
+    }
+  },
+
+  onLoadMore() {
+    if (this.data.cursor && !this.data.loading && !this.data.loadingMore) {
+      void this.loadList(this.data.activeKeyword, true)
+    }
+  },
+
+  onOpen(event: WechatMiniprogram.BaseEvent) {
+    const { id } = event.currentTarget.dataset
+    if (isAnnouncementId(id)) {
+      wx.navigateTo({ url: '/subpkg-game-announcements/pages/detail/index?id=' + id })
+    }
+  },
+
+  async loadList(keyword: string, append = false) {
+    const version = ++this.requestVersion
+    const cursor = append ? this.data.cursor : null
+    const keepItems = append || keyword === this.data.activeKeyword
+    this.setData({
+      activeKeyword: keyword,
+      loading: !append,
+      loadingMore: append,
+      error: '',
+      ...(keepItems ? {} : { items: [], cursor: null }),
+    })
+    try {
+      const page = await listAnnouncements(keyword, cursor)
+      if (version !== this.requestVersion) return
+      const incoming = page.items.map((item) => ({
+        ...item,
+        timeLabel: formatAnnouncementTime(item.publishedAt),
+      }))
+      const previous = append ? this.data.items : []
+      const ids = new Set(previous.map((item) => item.id))
+      this.setData({
+        items: [...previous, ...incoming.filter((item) => !ids.has(item.id))],
+        cursor: page.nextCursor,
+      })
+      this.loadedAt = Date.now()
+    } catch {
+      if (version !== this.requestVersion) return
+      this.setData({ error: '暫時無法載入公告，請再試一次', retryAppend: append })
+    } finally {
+      if (version === this.requestVersion) this.setData({ loading: false, loadingMore: false })
+    }
+  },
+})

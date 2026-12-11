@@ -1,0 +1,15 @@
+.announcements {
+  padding: var(--uwo-space-6) var(--uwo-space-6)
+    calc(var(--uwo-space-12) + env(safe-area-inset-bottom));
+}
+
+.notice-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--uwo-space-4);
+  padding: var(--uwo-space-12) var(--uwo-space-4);
+  color: var(--uwo-color-text-secondary);
+  font-size: var(--uwo-font-size-body);
+  text-align: center;
+}

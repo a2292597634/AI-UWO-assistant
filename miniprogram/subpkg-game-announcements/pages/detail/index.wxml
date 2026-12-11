@@ -1,0 +1,33 @@
+<view class="announcements">
+  <view wx:if="{{loading}}" class="notice-state">正在載入公告…</view>
+  <view wx:elif="{{error}}" class="notice-state">
+    <text>{{error}}</text>
+    <button wx:if="{{error !== '公告連結無效'}}" class="ui-button ui-button--secondary" bindtap="loadArticle">重試</button>
+  </view>
+  <view wx:else class="announcement-article">
+    <view class="announcement-article__header">
+      <text class="announcement-article__title">{{title}}</text>
+      <text class="announcement-article__time">{{timeLabel}}</text>
+    </view>
+    <view class="announcement-article__body">
+      <block wx:for="{{blocks}}" wx:key="key">
+        <image
+          wx:if="{{item.kind === 'image' && !failedImageIndexes[index]}}"
+          class="announcement-article__image {{loadedImageIndexes[index] ? 'announcement-article__image--loaded' : ''}}"
+          src="{{item.src}}"
+          mode="widthFix"
+          lazy-load
+          aria-label="{{item.alt}}"
+          bindload="onImageLoad"
+          binderror="onImageError"
+          data-index="{{index}}"
+        />
+        <view wx:elif="{{item.kind === 'image'}}" class="announcement-article__image-fallback">圖片暫時無法顯示</view>
+        <scroll-view wx:elif="{{item.kind === 'table'}}" class="announcement-article__table" scroll-x>
+          <rich-text nodes="{{item.nodes}}" />
+        </scroll-view>
+        <rich-text wx:else nodes="{{item.nodes}}" />
+      </block>
+    </view>
+  </view>
+</view>
