@@ -1,0 +1,25 @@
+{
+  "name": "遊戲公告寬表格",
+  "entry": "/subpkg-game-announcements/pages/detail/index?id=1761810727906002495",
+  "watchPaths": [
+    "miniprogram/runtime/game-announcements-service.ts",
+    "miniprogram/subpkg-game-announcements/pages/detail/"
+  ],
+  "state": "normal",
+  "devices": ["iphone-small", "iphone-standard", "android-large"],
+  "steps": [
+    {
+      "action": "waitFor",
+      "selector": ".announcement-article__table .announcement-article__table-content",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "assertVisible",
+      "selector": ".announcement-article__title"
+    },
+    {
+      "action": "screenshot",
+      "name": "announcement-wide-table"
+    }
+  ]
+}

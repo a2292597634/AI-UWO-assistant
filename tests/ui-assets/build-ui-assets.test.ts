@@ -147,6 +147,9 @@ const createFixtureSources = async (sourceRoot: string) => {
       .toFile(join(sourceRoot, 'feature-major-events-source.png')),
     sharp({ create: { width: 320, height: 320, channels: 4, background: '#b08a3eff' } })
       .png()
+      .toFile(join(sourceRoot, 'feature-game-announcements-source.png')),
+    sharp({ create: { width: 320, height: 320, channels: 4, background: '#b08a3eff' } })
+      .png()
       .toFile(join(sourceRoot, 'feature-world-map-source.png')),
     sharp({ create: { width: 750, height: 320, channels: 3, background: '#e8dfce' } })
       .png()
@@ -182,6 +185,7 @@ describe('buildUiAssets', () => {
       'feature-data-maintenance',
       'feature-coupon',
       'feature-major-events',
+      'feature-game-announcements',
       'feature-world-map',
     ]
 
@@ -247,6 +251,7 @@ describe('buildUiAssets', () => {
       'feature-data-maintenance',
       'feature-coupon',
       'feature-major-events',
+      'feature-game-announcements',
       'feature-world-map',
     ]
     const featureFiles = report.files.filter((file) => featureIds.includes(file.id))
