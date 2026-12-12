@@ -931,9 +931,11 @@ button.reminder-toggle[disabled][type='default'] {
 }
 
 .major-event-detail__close {
-  min-width: 88rpx;
+  width: auto !important;
+  flex: 0 0 auto;
+  min-width: max(88rpx, 44px);
   min-height: 88rpx;
-  margin: 0;
+  margin: 0 0 0 auto !important;
   padding: 0 var(--uwo-space-3);
 }
 

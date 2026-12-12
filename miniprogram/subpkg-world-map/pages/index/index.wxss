@@ -242,6 +242,12 @@
   font-size: var(--uwo-font-size-supporting);
 }
 
+.map-sheet .map-results__row {
+  width: 100% !important;
+  align-items: flex-start;
+  margin: 0;
+}
+
 .map-results .map-results__row {
   flex-direction: row;
   flex-wrap: wrap;

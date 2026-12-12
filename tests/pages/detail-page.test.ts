@@ -160,6 +160,7 @@ describe('detail page skill hierarchy', () => {
     expect(detailWxml).toContain('bindtap="onSkillTap"')
     expect(detailWxml).toContain('bind:dismiss="onSheetDismiss"')
     expect(detailWxml).toContain('bind:reverselookup="onReverseLookup"')
+    expect(detailWxss).toMatch(/\.skill-card\s*\{[^}]*width:\s*100% !important/)
     expect(detailWxss).toMatch(/\.content-section--skills\s*\{[\s\S]*background:\s*transparent/)
     expect(detailWxss).toMatch(
       /\.skill-action\s*\{[\s\S]*font-size:\s*var\(--uwo-font-size-minimum-action\)/,

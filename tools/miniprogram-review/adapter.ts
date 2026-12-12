@@ -231,7 +231,11 @@ const findElement = async (
     : selector.startsWith('//')
       ? selector
       : undefined
-  if (xpath) return page.getElementByXpath ? page.getElementByXpath(xpath) : null
+  if (xpath) {
+    const match = await page.getElementByXpath?.(xpath)
+    // 開發者工具對未匹配的 XPath 也可能回傳 Element，但沒有節點標籤。
+    return match?.tagName ? match : null
+  }
   // SDK 的 $ 會吞掉協議錯誤；使用 $$ 保留連線錯誤，並逐層进入自訂元件。
   if (!page.$$) return page.$(selector)
   const direct = await page.$$(selector)

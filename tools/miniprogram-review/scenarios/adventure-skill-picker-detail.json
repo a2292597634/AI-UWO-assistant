@@ -51,7 +51,7 @@
     },
     {
       "action": "waitFor",
-      "selector": ".skill-sheet"
+      "selector": "xpath://scroll-view[@class='skill-sheet']"
     },
     {
       "action": "assertVisible",
@@ -72,7 +72,11 @@
     },
     {
       "action": "waitUntil",
-      "condition": { "kind": "exists", "selector": ".skill-sheet", "exists": false },
+      "condition": {
+        "kind": "exists",
+        "selector": "xpath://scroll-view[@class='skill-sheet']",
+        "exists": false
+      },
       "timeoutMs": 5000
     },
     {

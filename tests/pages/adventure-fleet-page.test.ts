@@ -1145,13 +1145,18 @@ describe('adventure fleet shared component wiring', () => {
   it('使用 Token 上下文與可讀操作文字', () => {
     expect(adventureWxss).toMatch(/\.fleet-context\s*\{[\s\S]*var\(--uwo-/)
     expect(adventureWxss).toMatch(/\.target-row\s*\{[\s\S]*min-height:\s*64rpx/)
-    expect(adventureWxss).toMatch(/\.level-input\s*\{[\s\S]*min-height:\s*56rpx/)
-    expect(adventureWxss).toMatch(
-      /\.target-row__remove\s*\{[\s\S]*width:\s*112rpx[\s\S]*min-width:\s*112rpx[\s\S]*min-height:\s*56rpx/,
-    )
-    expect(adventureWxss).toMatch(
-      /\.target-row__remove\s*\{[\s\S]*width:\s*112rpx\s*!important[\s\S]*min-width:\s*112rpx\s*!important[\s\S]*max-width:\s*112rpx\s*!important[\s\S]*flex:\s*0\s+0\s+112rpx\s*!important[\s\S]*margin:\s*0\s*!important[\s\S]*padding:\s*0\s*!important/,
-    )
+    expect(adventureWxss).toMatch(/\.level-input\s*\{[^}]*min-height:\s*56rpx/)
+    expect(adventureWxss).toMatch(/\.target-row__remove\s*\{[^}]*min-height:\s*56rpx/)
+    expect(adventureWxss).toContain('--target-action-gap: max(var(--uwo-space-4), 8px)')
+    expect(adventureWxss).toContain('calc(112rpx + var(--uwo-space-1) - var(--target-action-gap))')
+    for (const selector of [
+      '.target-row__right',
+      '.tracking-row__right',
+      '.tracking-column-header',
+    ]) {
+      const block = adventureWxss.split(selector + ' {')[1]?.split('}')[0]
+      expect(block).toContain('gap: var(--target-action-gap)')
+    }
     expect(adventureWxss).toMatch(/\.candidate-row\s*\{[\s\S]*min-height:\s*88rpx/)
     expect(adventureWxss).toContain('overflow-wrap: anywhere')
     expect(adventureWxss).not.toMatch(/\.candidate-row--disabled\s*\{[\s\S]*opacity\s*:/)

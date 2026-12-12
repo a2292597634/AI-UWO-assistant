@@ -50,12 +50,14 @@
 }
 
 .fleet-share-preview__close {
+  width: auto !important;
+  flex: 0 0 auto;
   display: flex;
-  min-width: 88rpx;
+  min-width: max(88rpx, 44px);
   min-height: 88rpx;
   align-items: center;
   justify-content: center;
-  margin: 0;
+  margin: 0 0 0 auto !important;
   padding: 0 var(--uwo-space-3);
   border: 0;
   background: transparent;
