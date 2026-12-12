@@ -19,12 +19,22 @@ Page({
   },
 
   onLoad(query: Record<string, string | undefined>) {
+    wx.hideShareMenu({ menus: ['shareAppMessage'] })
     if (!isAnnouncementId(query.id)) {
       this.setData({ error: '公告連結無效', loading: false })
       return
     }
     this.id = query.id
     void this.loadArticle()
+  },
+
+  onShareAppMessage() {
+    const { title, loading, error } = this.data
+    if (loading || error || !title) return
+    return {
+      title,
+      path: '/subpkg-game-announcements/pages/detail/index?id=' + this.id,
+    }
   },
 
   onUnload() {
@@ -57,6 +67,7 @@ Page({
         timeLabel: formatAnnouncementTime(article.publishedAt),
         blocks: buildAnnouncementBlocks(article.body),
       })
+      wx.showShareMenu({ menus: ['shareAppMessage'] })
     } catch (error) {
       if (version !== this.requestVersion) return
       this.setData({
