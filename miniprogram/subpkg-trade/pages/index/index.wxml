@@ -11,39 +11,42 @@
     <button wx:if="{{searchText.length > 0}}" class="trade-search__clear" hover-class="trade-control--pressed" bindtap="onSearchClear" aria-label="清除搜尋">清除</button>
   </view>
 
-  <scroll-view class="trade-filters" scroll-x enhanced show-scrollbar="{{false}}" aria-label="貿易品分類">
-    <view class="trade-filters__items" aria-role="tablist">
-      <button
-        class="trade-filter {{activeCategoryId === null ? 'trade-filter--active' : ''}}"
-        bindtap="onCategoryTap"
-        data-category-id=""
-        hover-class="trade-control--pressed"
-        aria-role="tab"
-        aria-selected="{{activeCategoryId === null}}"
-        aria-label="全部貿易品"
-      >全部</button>
-      <button
-        wx:for="{{categories}}"
-        wx:key="id"
-        class="trade-filter {{item.id === activeCategoryId ? 'trade-filter--active' : ''}}"
-        bindtap="onCategoryTap"
-        data-category-id="{{item.id}}"
-        hover-class="trade-control--pressed"
-        aria-role="tab"
-        aria-selected="{{item.id === activeCategoryId}}"
-        aria-label="{{item.name}}"
-      >
-        <image
-          wx:if="{{item.iconPath}}"
-          class="trade-filter__icon"
-          src="{{item.iconPath}}"
-          mode="aspectFit"
-          aria-hidden="true"
-        />
-        <text class="trade-filter__label">{{item.name}}</text>
-      </button>
-    </view>
-  </scroll-view>
+  <view class="trade-filters-wrap">
+    <scroll-view id="filters" class="trade-filters" scroll-x enhanced show-scrollbar="{{false}}" bindscroll="onFiltersScroll" aria-label="貿易品分類，可左右滑動">
+      <view class="trade-filters__items" aria-role="tablist">
+        <button
+          class="trade-filter {{activeCategoryId === null ? 'trade-filter--active' : ''}}"
+          bindtap="onCategoryTap"
+          data-category-id=""
+          hover-class="trade-control--pressed"
+          aria-role="tab"
+          aria-selected="{{activeCategoryId === null}}"
+          aria-label="全部貿易品"
+        >全部</button>
+        <button
+          wx:for="{{categories}}"
+          wx:key="id"
+          class="trade-filter {{item.id === activeCategoryId ? 'trade-filter--active' : ''}}"
+          bindtap="onCategoryTap"
+          data-category-id="{{item.id}}"
+          hover-class="trade-control--pressed"
+          aria-role="tab"
+          aria-selected="{{item.id === activeCategoryId}}"
+          aria-label="{{item.name}}"
+        >
+          <image
+            wx:if="{{item.iconPath}}"
+            class="trade-filter__icon"
+            src="{{item.iconPath}}"
+            mode="aspectFit"
+            aria-hidden="true"
+          />
+          <text class="trade-filter__label">{{item.name}}</text>
+        </button>
+      </view>
+    </scroll-view>
+    <view wx:if="{{moreOnRight.filters}}" class="trade-filters__hint" aria-hidden="true"></view>
+  </view>
 
   <view class="trade-results__heading">
     <text class="trade-results__title">貿易品清單</text>

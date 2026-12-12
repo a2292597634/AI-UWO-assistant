@@ -54,14 +54,33 @@
 }
 
 .announcement-article__image,
-.announcement-article__table {
+.announcement-article__table-wrap {
   display: block;
   width: 100%;
   margin: var(--uwo-space-4) 0;
 }
 
+.announcement-article__table-wrap {
+  position: relative;
+}
+
 .announcement-article__table {
+  display: block;
+  width: 100%;
   max-width: 100%;
+}
+
+/* 箭頭放在表格外既有的頁內距，長表第一列也看得到。 */
+.announcement-article__table-hint {
+  position: absolute;
+  top: var(--uwo-space-4);
+  left: calc(100% + var(--uwo-space-1));
+  width: 6px;
+  height: 6px;
+  border-top: 1.5px solid var(--uwo-color-accent-text);
+  border-right: 1.5px solid var(--uwo-color-accent-text);
+  pointer-events: none;
+  transform: rotate(45deg);
 }
 
 .announcement-article__table-content {

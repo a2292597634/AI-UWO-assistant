@@ -4,11 +4,17 @@ import {
   isAnnouncementId,
 } from '../../../runtime/game-announcements-service'
 import { buildAnnouncementBlocks } from './article-blocks'
+import {
+  clearScrollHints,
+  measureScrollHints,
+  updateScrollHint,
+} from '../../../controllers/horizontal-scroll-hints'
 
 Page({
   id: '',
   requestVersion: 0,
   data: {
+    moreOnRight: {} as Record<string, boolean>,
     title: '',
     timeLabel: '',
     loading: true,
@@ -39,6 +45,30 @@ Page({
 
   onUnload() {
     this.requestVersion++
+    clearScrollHints(this)
+  },
+
+  measureTables() {
+    if (this.data.blocks.some((block) => block.kind === 'table')) {
+      measureScrollHints(
+        this,
+        '.announcement-article__table',
+        '.announcement-article__table-content',
+      )
+    }
+  },
+
+  onResize() {
+    this.measureTables()
+  },
+
+  onTableScroll(event: WechatMiniprogram.ScrollViewScroll) {
+    updateScrollHint(
+      this,
+      event.currentTarget.id,
+      event.detail.scrollWidth,
+      event.detail.scrollLeft,
+    )
   },
 
   onImageLoad(event: WechatMiniprogram.BaseEvent) {
@@ -77,7 +107,10 @@ Page({
             : '暫時無法載入公告，請再試一次',
       })
     } finally {
-      if (version === this.requestVersion) this.setData({ loading: false })
+      if (version === this.requestVersion)
+        this.setData({ loading: false }, () => {
+          if (version === this.requestVersion) this.measureTables()
+        })
     }
   },
 })

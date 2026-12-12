@@ -279,6 +279,7 @@ describe('miniprogram-automator 适配器', () => {
   it('使用 xpath: 选择器穿透 glass-easel 自定义组件边界', async () => {
     const calls: string[] = []
     const target = {
+      tagName: 'button',
       tap: async () => void calls.push('tap'),
       size: async () => ({ width: 100, height: 40 }),
       text: async () => '分享',
@@ -299,6 +300,18 @@ describe('miniprogram-automator 适配器', () => {
     await adapter.tap('xpath://button[contains(@class, "config-bar__share")]')
 
     expect(calls).toEqual(['xpath://button[contains(@class, "config-bar__share")]', 'tap'])
+  })
+
+  it('XPath 匹配的節點卸載後，SDK 的空元素物件應回報不存在', async () => {
+    let visible = true
+    const page = {
+      getElementByXpath: async () => ({ tagName: visible ? 'scroll-view' : undefined }),
+    }
+    const adapter = createAutomatorAdapter({ currentPage: async () => page } as never)
+    const selector = "xpath://scroll-view[@class='skill-sheet']"
+    expect(await adapter.queryElement(selector)).toBe(true)
+    visible = false
+    expect(await adapter.queryElement(selector)).toBe(false)
   })
 
   it('截图响应暂时超时时自动重试一次', async () => {

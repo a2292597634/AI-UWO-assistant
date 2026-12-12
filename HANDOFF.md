@@ -20,7 +20,10 @@
 
 ## 已完成
 
-目前尚無按新格式登記的完成任務；之後移動索引列即可，保留原記錄連結與完成範圍。
+- [第一、二批 UI 修正](docs/superpowers/handoffs/2026-12-12-ui-first-batch.md) · 本地實施及驗收完成，來源提交 `24b01e0`。
+- [第三批 UI 條件性優化](docs/superpowers/handoffs/2026-12-12-ui-third-batch.md) · 本地實施及驗收完成，來源提交 `c92a94f`。
+
+三批已獲提交、合併與推送授權。整合基線為 `8924829`，[整合 PR 與檢查紀錄](https://github.com/a2292597634/AI-UWO-assistant/pulls?q=is%3Apr+head%3Acodex%2Fphase-20261212-14093201-integrate-ui-batches)記錄主線狀態。真機與外部驗收缺口仍見各批交接。
 
 ## 歷史參考
 

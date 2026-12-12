@@ -56,11 +56,13 @@
 }
 .review-message,
 .ui-status,
+.review-back-button,
 .retry-button {
   margin-right: var(--uwo-space-4);
   margin-left: var(--uwo-space-4);
 }
-.retry-button {
+.retry-button,
+.review-back-button {
   min-height: 88rpx;
   margin-top: var(--uwo-space-4);
 }

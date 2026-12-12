@@ -17,10 +17,13 @@ interface DetailPage {
     loading: boolean
     error: string
     blocks: Array<{ kind: string; nodes?: ArticleNode[] }>
+    moreOnRight: Record<string, boolean>
   }
   onLoad(query: Record<string, string | undefined>): void
+  onResize(): void
+  onUnload(): void
   onShareAppMessage(): { title: string; path: string } | undefined
-  setData(patch: Partial<DetailPage['data']>): void
+  setData(patch: Partial<DetailPage['data']>, callback?: () => void): void
 }
 
 let pageDefinition: Omit<DetailPage, 'setData'>
@@ -44,8 +47,9 @@ function openDetail(query: Record<string, string | undefined>): DetailPage {
   const page: DetailPage = {
     ...pageDefinition,
     data: structuredClone(pageDefinition.data),
-    setData(patch) {
+    setData(patch, callback) {
       Object.assign(this.data, patch)
+      callback?.()
     },
   }
   page.onLoad(query)
@@ -53,6 +57,41 @@ function openDetail(query: Record<string, string | undefined>): DetailPage {
 }
 
 describe('分享公告詳情', () => {
+  it('寬表隨視口重測，換公告後不沿用上一頁的提示', async () => {
+    const wideId = '1761810727906002495'
+    const narrowId = '1796885370428028800'
+    const body: ArticleNode[] = [
+      { name: 'table', children: [{ name: 'tr', children: [{ name: 'td' }] }] },
+    ]
+    let viewport = 320
+    const tableQuery = (width: number) => {
+      const query = {
+        selectAll: () => query,
+        fields: () => query,
+        exec: (callback: (result: unknown[]) => void) =>
+          callback([[{ id: 'table0', width: viewport, scrollLeft: 0 }], [{ width }]]),
+      }
+      return query
+    }
+    getArticle.mockResolvedValueOnce({ id: wideId, title: '寬表', publishedAt: 1, body })
+    const wide = openDetail({ id: wideId })
+    Object.assign(wide, { createSelectorQuery: () => tableQuery(484) })
+    await vi.waitFor(() => expect(wide.data.moreOnRight.table0).toBe(true))
+    viewport = 600
+    wide.onResize()
+    expect(wide.data.moreOnRight.table0).toBeFalsy()
+    wide.onUnload()
+
+    viewport = 320
+    getArticle.mockResolvedValueOnce({ id: narrowId, title: '窄表', publishedAt: 2, body })
+    const narrow = openDetail({ id: narrowId })
+    Object.assign(narrow, { createSelectorQuery: () => tableQuery(320) })
+    await vi.waitFor(() => expect(narrow.data.loading).toBe(false))
+    expect(narrow.data.moreOnRight.table0).toBeFalsy()
+    expect(narrow.onShareAppMessage()?.path).toBe(
+      '/subpkg-game-announcements/pages/detail/index?id=' + narrowId,
+    )
+  })
   it.each([
     ['1796885370428028800', '臨時維護公告'],
     ['1761810727906002495', '欄位擴充費用詳細說明'],

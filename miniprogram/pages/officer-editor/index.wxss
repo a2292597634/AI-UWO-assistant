@@ -405,7 +405,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--uwo-space-4);
-  width: 100%;
+  width: 100% !important;
   min-height: 88rpx;
   margin: 0;
   padding: 0;

@@ -44,8 +44,7 @@
 }
 
 .coupon-settings__list,
-.coupon-settings__form,
-.coupon-settings__confirm {
+.coupon-settings__form {
   margin: var(--uwo-space-6) var(--uwo-space-6) 0;
   padding: var(--uwo-space-4);
   background: var(--uwo-color-surface);
@@ -201,7 +200,9 @@
 }
 
 .coupon-settings__confirm {
-  box-shadow: var(--uwo-shadow-elevated);
+  padding: var(--uwo-space-4);
+  background: var(--uwo-color-surface-muted);
+  border-radius: var(--uwo-radius-control);
 }
 
 .coupon-settings__confirm-title,

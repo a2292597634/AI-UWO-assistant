@@ -52,6 +52,7 @@ Page({
     loading: false,
     actionLoading: false,
     loadError: '',
+    reviewForbidden: false,
     evidenceImageErrors: {} as Record<string, boolean>,
   },
 
@@ -65,7 +66,7 @@ Page({
     const requestVersion = ++this.listRequestVersion
     const isCurrent = () =>
       requestVersion === this.listRequestVersion && requestedStatus === this.data.activeStatus
-    this.setData({ loading: true, loadError: '' })
+    this.setData({ loading: true, loadError: '', reviewForbidden: false })
     try {
       const names = new Map(getCatalog().map(({ id, name }) => [id, name]))
       const records = await getOfficerErrorReportService().listAdmin(requestedStatus)
@@ -85,8 +86,17 @@ Page({
       })
     } catch (error) {
       if (!isCurrent()) return
+      const reviewForbidden = error instanceof OfficerErrorReportError && error.code === 'forbidden'
       this.setData({
         loadError: error instanceof Error ? error.message : '審核列表載入失敗，請重試',
+        reviewForbidden,
+        ...(reviewForbidden && {
+          reports: [],
+          selectedReportId: '',
+          reviewReply: '',
+          datasetVersion: '',
+          evidenceImageErrors: {},
+        }),
       })
     } finally {
       if (isCurrent()) this.setData({ loading: false })
@@ -116,6 +126,17 @@ Page({
 
   onRetry() {
     void this.loadReports()
+  },
+
+  onReturnToMyReports() {
+    const route = 'subpkg-maintenance/pages/work-orders/index'
+    const history = getCurrentPages().slice(0, -1)
+    const index = history.map((page) => page.route).lastIndexOf(route)
+    if (index >= 0) {
+      wx.navigateBack({ delta: history.length - index })
+      return
+    }
+    wx.redirectTo({ url: '/' + route })
   },
 
   onPreviewEvidence(event: WechatMiniprogram.BaseEvent) {

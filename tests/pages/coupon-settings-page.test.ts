@@ -18,6 +18,7 @@ interface SettingsPageConfig {
   onUserNoInput(event: WechatMiniprogram.Input): void
   onSaveProfile(): void
   onRequestDeleteProfile(event: WechatMiniprogram.BaseEvent): void
+  onCancelDeleteProfile(): void
   onConfirmDeleteProfile(): void
   onEditProfile(event: WechatMiniprogram.BaseEvent): void
   onUseProfile(event: WechatMiniprogram.BaseEvent): void
@@ -71,6 +72,28 @@ const settingsWxss = fs.readFileSync(
 )
 
 describe('兌換設定頁', () => {
+  it('只在所選玩家的操作後展開確認，取消後保留四位玩家與原有排序', () => {
+    const page = createPageInstance()
+    for (const userNo of ['甲', '乙', '丙', '丁']) {
+      page.data.form = { gameServerId: 'UWOGL-US-01', userNo }
+      page.onSaveProfile()
+    }
+    const saved = storageValue
+    const first = JSON.parse(String(saved)).profiles[0].id
+    page.onRequestDeleteProfile({ currentTarget: { dataset: { id: first } } } as never)
+    expect(page.data.deleteTargetId).toBe(first)
+    page.onCancelDeleteProfile()
+    expect(page.data.deleteTargetId).toBeNull()
+    expect(storageValue).toBe(saved)
+    const row =
+      settingsWxml.match(/<block wx:for="{{profiles}}"[^>]*>([\s\S]*?)<\/block>/)?.[1] ?? ''
+    expect(row).toMatch(
+      /onRequestDeleteProfile[\s\S]*wx:if="{{deleteTargetId === item.id}}"[^>]*class="coupon-settings__confirm"/,
+    )
+    expect(row).toContain('bindtap="onConfirmDeleteProfile"')
+    expect(row).toContain('bindtap="onCancelDeleteProfile"')
+  })
+
   it('刪除其他玩家保留草稿，刪除正在編輯的玩家才重設表單', () => {
     const page = createPageInstance()
     for (const userNo of ['甲', '乙']) {

@@ -196,6 +196,12 @@
 
 /* ── 目标技能面板 ── */
 
+/* 從刪除按鈕原有的水平留白挪出間距，保留文字欄寬與原本列高。 */
+.target-workspace {
+  --target-action-gap: max(var(--uwo-space-4), 8px);
+  --target-remove-width: calc(112rpx + var(--uwo-space-1) - var(--target-action-gap));
+}
+
 .target-row {
   display: flex;
   min-height: 64rpx;
@@ -248,7 +254,7 @@
 .target-row__right {
   display: flex;
   align-items: center;
-  gap: var(--uwo-space-1);
+  gap: var(--target-action-gap);
   flex: 0 0 auto;
   margin-left: var(--uwo-space-1);
 }
@@ -268,11 +274,11 @@
 
 .target-row__remove {
   display: flex;
-  width: 112rpx !important;
-  min-width: 112rpx !important;
-  max-width: 112rpx !important;
+  width: var(--target-remove-width) !important;
+  min-width: var(--target-remove-width) !important;
+  max-width: var(--target-remove-width) !important;
   min-height: 56rpx;
-  flex: 0 0 112rpx !important;
+  flex: 0 0 var(--target-remove-width) !important;
   align-items: center;
   justify-content: center;
   margin: 0 !important;
@@ -366,7 +372,7 @@
 .tracking-row__right {
   display: flex;
   align-items: center;
-  gap: var(--uwo-space-1);
+  gap: var(--target-action-gap);
   flex: 0 0 auto;
   margin-left: var(--uwo-space-1);
 }
@@ -375,7 +381,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--uwo-space-1);
+  gap: var(--target-action-gap);
   margin: var(--uwo-space-2) 0 var(--uwo-space-1);
 }
 
@@ -388,8 +394,8 @@
 }
 
 .tracking-column-header__action-spacer {
-  width: 112rpx;
-  flex: 0 0 112rpx;
+  width: var(--target-remove-width);
+  flex: 0 0 var(--target-remove-width);
 }
 
 /* ── 类型分区 ── */

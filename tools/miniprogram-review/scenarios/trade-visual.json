@@ -2,6 +2,7 @@
   "name": "貿易品分類、搜尋與詳情",
   "entry": "/subpkg-trade/pages/index/index",
   "watchPaths": [
+    "miniprogram/controllers/horizontal-scroll-hints.ts",
     "miniprogram/subpkg-trade/pages/index/",
     "miniprogram/subpkg-trade/pages/detail/",
     "miniprogram/subpkg-trade/domain/trade-query.ts",

@@ -195,7 +195,8 @@
 .skill-card {
   display: flex;
   align-items: center;
-  width: 100%;
+  /* 微信原生按鈕預設寬 184px；技能列連同右側提示都可點擊。 */
+  width: 100% !important;
   min-height: max(88rpx, 44px);
   margin: 0;
   padding: var(--uwo-space-2) 0;

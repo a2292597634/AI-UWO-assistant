@@ -18,6 +18,14 @@
           <button class="ui-button ui-button--compact ui-button--secondary coupon-settings__small-button" bindtap="onEditProfile" data-id="{{item.id}}">編輯</button>
           <button class="ui-button ui-button--compact ui-button--danger coupon-settings__small-button" bindtap="onRequestDeleteProfile" data-id="{{item.id}}">刪除</button>
         </view>
+        <view wx:if="{{deleteTargetId === item.id}}" class="coupon-settings__confirm" aria-role="dialog" aria-label="刪除玩家設定">
+          <text class="coupon-settings__confirm-title">刪除玩家設定？</text>
+          <text class="coupon-settings__confirm-copy">確定要刪除「{{deleteTargetName}}」嗎？刪除後無法復原。</text>
+          <view class="coupon-settings__confirm-actions">
+            <button class="ui-button ui-button--secondary coupon-settings__button" bindtap="onCancelDeleteProfile">取消</button>
+            <button class="ui-button ui-button--danger coupon-settings__button" bindtap="onConfirmDeleteProfile">確認刪除</button>
+          </view>
+        </view>
       </view>
     </block>
   </view>
@@ -46,15 +54,6 @@
     <view class="coupon-settings__form-actions">
       <button class="ui-button ui-button--primary coupon-settings__button" bindtap="onSaveProfile">{{editingId ? '保存修改' : '保存設定'}}</button>
       <button class="ui-button ui-button--secondary coupon-settings__button" bindtap="onAddProfile">清空表單</button>
-    </view>
-  </view>
-
-  <view wx:if="{{deleteTargetId}}" class="coupon-settings__confirm" aria-role="dialog">
-    <text class="coupon-settings__confirm-title">刪除玩家設定？</text>
-    <text class="coupon-settings__confirm-copy">確定要刪除「{{deleteTargetName}}」嗎？刪除後無法復原。</text>
-    <view class="coupon-settings__confirm-actions">
-      <button class="ui-button ui-button--secondary coupon-settings__button" bindtap="onCancelDeleteProfile">取消</button>
-      <button class="ui-button ui-button--danger coupon-settings__button" bindtap="onConfirmDeleteProfile">確認刪除</button>
     </view>
   </view>
 </view>
