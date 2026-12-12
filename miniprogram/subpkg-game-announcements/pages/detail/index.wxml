@@ -36,5 +36,11 @@
         <rich-text wx:else nodes="{{item.nodes}}" />
       </block>
     </view>
+    <button
+      class="ui-button ui-button--primary announcement-article__share"
+      size="mini"
+      open-type="share"
+      aria-label="分享這則公告"
+    >分享</button>
   </view>
 </view>

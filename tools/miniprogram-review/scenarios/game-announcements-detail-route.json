@@ -19,8 +19,30 @@
       "selector": ".announcement-article__body"
     },
     {
+      "action": "assertText",
+      "selector": ".announcement-article__title",
+      "contains": "臨時維護公告"
+    },
+    {
+      "action": "assertText",
+      "selector": ".announcement-article__share",
+      "contains": "分享"
+    },
+    {
       "action": "screenshot",
       "name": "announcement-detail-direct"
+    },
+    {
+      "action": "scrollPage",
+      "distance": 4000
+    },
+    {
+      "action": "assertVisible",
+      "selector": ".announcement-article__share"
+    },
+    {
+      "action": "screenshot",
+      "name": "announcement-share-after-scroll"
     }
   ]
 }

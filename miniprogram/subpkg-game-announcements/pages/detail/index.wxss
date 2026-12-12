@@ -2,6 +2,7 @@
 
 .announcement-article {
   min-width: 0;
+  margin-bottom: 88rpx;
   padding: var(--uwo-space-6);
   background: var(--uwo-color-surface);
   border: 1rpx solid var(--uwo-color-border-subtle);
@@ -38,6 +39,18 @@
   font-size: var(--uwo-font-size-body);
   line-height: 1.7;
   overflow-wrap: anywhere;
+}
+
+.announcement-article__share {
+  position: fixed;
+  z-index: 1;
+  right: calc(var(--uwo-space-6) + env(safe-area-inset-right));
+  bottom: calc(var(--uwo-space-8) + env(safe-area-inset-bottom));
+  width: auto !important;
+  min-width: 88rpx;
+  margin: 0;
+  border-radius: var(--uwo-radius-pill);
+  box-shadow: var(--uwo-shadow-elevated);
 }
 
 .announcement-article__image,
