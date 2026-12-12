@@ -37,10 +37,12 @@ interface TestPage {
     loading: boolean
     actionLoading: boolean
     loadError: string
+    reviewForbidden: boolean
     evidenceImageErrors: Record<string, boolean>
   }
   setData(update: Record<string, unknown>): void
   loadReports(): Promise<void>
+  onReturnToMyReports(): void
   onStatusTap(event: WechatMiniprogram.BaseEvent): void
   onUnload(): void
   onPreviewEvidence(event: WechatMiniprogram.BaseEvent): void
@@ -81,6 +83,8 @@ const loadPage = async (): Promise<TestPage> => {
     showLoading: vi.fn(),
     hideLoading: vi.fn(),
     previewImage: vi.fn(),
+    navigateBack: vi.fn(),
+    redirectTo: vi.fn(),
   })
   vi.stubGlobal('Page', (definition: TestPage) => {
     page = {
@@ -103,6 +107,40 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('管理員錯誤回報審核', () => {
+  it('失去審核權限時收起審核資料，其他載入錯誤保留重試', async () => {
+    const page = await loadPage()
+    const { OfficerErrorReportError } =
+      await import('../../miniprogram/runtime/officer-error-report-service')
+    await page.loadReports()
+    page.onSelectReport({ currentTarget: { dataset: { id: 'report_1' } } } as never)
+    service.listAdmin.mockRejectedValueOnce(
+      new OfficerErrorReportError('forbidden', '只有白名單管理員可以執行此操作'),
+    )
+    await page.loadReports()
+    expect(page.data).toMatchObject({
+      reviewForbidden: true,
+      reports: [],
+      selectedReportId: '',
+      loadError: '只有白名單管理員可以執行此操作',
+    })
+    service.listAdmin.mockRejectedValueOnce(new OfficerErrorReportError('network', '請稍後再試'))
+    await page.loadReports()
+    expect(page.data).toMatchObject({ reviewForbidden: false, loadError: '請稍後再試' })
+  })
+
+  it('返回既有的我的回報頁；從獨立入口進入時替換審核頁', async () => {
+    const page = await loadPage()
+    const mine = 'subpkg-maintenance/pages/work-orders/index'
+    const review = 'subpkg-maintenance/pages/work-order-review/index'
+    vi.stubGlobal('getCurrentPages', () => [{ route: mine }, { route: review }])
+    page.onReturnToMyReports()
+    expect(wx.navigateBack).toHaveBeenCalledWith({ delta: 1 })
+    expect(wx.redirectTo).not.toHaveBeenCalled()
+    vi.stubGlobal('getCurrentPages', () => [{ route: review }])
+    page.onReturnToMyReports()
+    expect(wx.redirectTo).toHaveBeenCalledWith({ url: '/' + mine })
+  })
+
   it('原始與每次補充的每張圖片可預覽，非目前報告附件遭拒絕', async () => {
     const original = {
       ...report(),
@@ -261,6 +299,10 @@ describe('管理員錯誤回報審核', () => {
     expect(wxml).toContain('不會直接修改正式名鑑資料')
     expect(wxml).toContain('錯誤說明')
     expect(wxml).toContain('建議的正確內容')
+    expect(wxml).toMatch(
+      /wx:if="{{reviewForbidden}}"[^>]*bindtap="onReturnToMyReports">返回我的回報/,
+    )
+    expect(wxml).toMatch(/wx:elif="{{loadError}}"[^>]*bindtap="onRetry">重試載入/)
   })
 
   it('預設載入待確認並按服務端順序顯示', async () => {

@@ -8,7 +8,8 @@
   </view></scroll-view>
   <view wx:if="{{loading}}" class="review-message">正在載入回報…</view>
   <view wx:if="{{loadError}}" class="ui-status ui-status--error">{{loadError}}</view>
-  <button wx:if="{{loadError}}" class="ui-button ui-button--secondary retry-button" bindtap="onRetry">重試載入</button>
+  <button wx:if="{{reviewForbidden}}" class="ui-button ui-button--secondary review-back-button" bindtap="onReturnToMyReports">返回我的回報</button>
+  <button wx:elif="{{loadError}}" class="ui-button ui-button--secondary retry-button" bindtap="onRetry">重試載入</button>
   <view wx:if="{{!loading && !loadError && !reports.length}}" class="review-message">此狀態目前沒有回報。</view>
   <view wx:for="{{reports}}" wx:key="reportId" class="review-card {{selectedReportId === item.reportId ? 'review-card--selected' : ''}}" data-id="{{item.reportId}}" bindtap="onSelectReport">
     <view class="review-card__heading"><text class="review-card__name">{{item.officerName}}</text><text class="review-card__status">{{item.statusLabel}}</text></view>

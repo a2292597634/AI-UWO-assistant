@@ -1,6 +1,11 @@
 import { queryTradeGoods } from '../../domain/trade-query'
 import { getTradeGoods, getTradeReference } from '../../runtime/trade-data-store'
 import { getTradeCategoryIconPath } from '../../trade-category-icons'
+import {
+  clearScrollHints,
+  measureScrollHints,
+  updateScrollHint,
+} from '../../../controllers/horizontal-scroll-hints'
 import type {
   RuntimeTradeGoodIndexEntry,
   RuntimeTradeReference,
@@ -15,6 +20,7 @@ interface TradeListItem extends RuntimeTradeGoodIndexEntry {
 }
 
 interface TradePageData {
+  moreOnRight: Record<string, boolean>
   searchText: string
   activeCategoryId: string | null
   categories: Array<{ id: string; name: string; iconPath: string | null }>
@@ -28,6 +34,7 @@ interface TradePageData {
 interface TradePageController {
   data: TradePageData
   setData(update: Record<string, unknown>, callback?: () => void): void
+  createSelectorQuery?(): WechatMiniprogram.SelectorQuery
 }
 
 interface TradeQueryResults {
@@ -91,7 +98,8 @@ const refreshResults = (
     const visibleGoods = goods
       .slice(0, PAGE_SIZE)
       .map((entry) => toListItem(entry, reference, failed?.has(entry.id) ?? false))
-    const categories = page.data.categories.length
+    const hasCategories = page.data.categories.length > 0
+    const categories = hasCategories
       ? page.data.categories
       : reference.tradeTypes.map((type) => ({
           id: type.id,
@@ -112,6 +120,9 @@ const refreshResults = (
         scrollTarget: '',
       },
       () => {
+        if (!hasCategories && pageResults.has(page)) {
+          measureScrollHints(page, '.trade-filters', '.trade-filters__items')
+        }
         if (pageResults.get(page) === results) page.setData({ scrollTarget: 'trade-results-start' })
       },
     )
@@ -131,6 +142,7 @@ const refreshResults = (
 
 Page({
   data: {
+    moreOnRight: {},
     searchText: '',
     activeCategoryId: null,
     categories: [],
@@ -149,6 +161,19 @@ Page({
 
   retryLoad() {
     refreshResults(this, this.data.searchText, this.data.activeCategoryId)
+  },
+
+  onResize() {
+    measureScrollHints(this, '.trade-filters', '.trade-filters__items')
+  },
+
+  onFiltersScroll(event: WechatMiniprogram.ScrollViewScroll) {
+    updateScrollHint(this, 'filters', event.detail.scrollWidth, event.detail.scrollLeft)
+  },
+
+  onUnload() {
+    pageResults.delete(this)
+    clearScrollHints(this)
   },
 
   loadMore() {

@@ -23,16 +23,20 @@
           data-index="{{index}}"
         />
         <view wx:elif="{{item.kind === 'image'}}" class="announcement-article__image-fallback">圖片暫時無法顯示</view>
-        <scroll-view
-          wx:elif="{{item.kind === 'table'}}"
-          class="announcement-article__table"
-          scroll-x
-          aria-label="公告表格，可左右滑動"
-        >
-          <view class="announcement-article__table-content" style="min-width: {{item.minWidth}}px;">
-            <rich-text class="announcement-article__table-text" nodes="{{item.nodes}}" />
-          </view>
-        </scroll-view>
+        <view wx:elif="{{item.kind === 'table'}}" class="announcement-article__table-wrap">
+          <scroll-view
+            id="table{{index}}"
+            class="announcement-article__table"
+            scroll-x
+            bindscroll="onTableScroll"
+            aria-label="公告表格，可左右滑動"
+          >
+            <view class="announcement-article__table-content" style="min-width: {{item.minWidth}}px;">
+              <rich-text class="announcement-article__table-text" nodes="{{item.nodes}}" />
+            </view>
+          </scroll-view>
+          <view wx:if="{{moreOnRight['table' + index]}}" class="announcement-article__table-hint" aria-hidden="true"></view>
+        </view>
         <rich-text wx:else nodes="{{item.nodes}}" />
       </block>
     </view>

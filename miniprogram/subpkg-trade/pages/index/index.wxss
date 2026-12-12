@@ -68,9 +68,35 @@
   font-variant-numeric: tabular-nums;
 }
 
-.trade-filters {
+.trade-filters-wrap {
+  position: relative;
   flex: 0 0 auto;
+}
+
+.trade-filters {
   width: 100%;
+}
+
+.trade-filters__hint {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--uwo-space-8);
+  background: linear-gradient(to right, transparent, var(--uwo-color-canvas) 70%);
+  pointer-events: none;
+}
+
+.trade-filters__hint::after {
+  position: absolute;
+  top: 50%;
+  right: var(--uwo-space-2);
+  width: 6px;
+  height: 6px;
+  border-top: 1.5px solid var(--uwo-color-accent-text);
+  border-right: 1.5px solid var(--uwo-color-accent-text);
+  content: '';
+  transform: translateY(-50%) rotate(45deg);
 }
 
 .trade-filters__items {

@@ -24,6 +24,7 @@ interface TradeListItem {
 }
 
 interface TradePageData {
+  moreOnRight: Record<string, boolean>
   searchText: string
   activeCategoryId: string | null
   categories: Array<{ id: string; name: string }>
@@ -39,6 +40,8 @@ interface TradePageConfig {
   onLoad(): void
   loadMore(): void
   retryLoad(): void
+  onFiltersScroll(event: WechatMiniprogram.ScrollViewScroll): void
+  onUnload(): void
   onSearchClear(): void
   onSearchInput(event: WechatMiniprogram.Input): void
   onCategoryTap(event: WechatMiniprogram.BaseEvent): void
@@ -104,6 +107,32 @@ beforeEach(() => {
 })
 
 describe('trade page', () => {
+  it('搜尋和選分類不重置橫滑位置，已卸載的頁面不再量度', () => {
+    const page = createPageInstance()
+    const query = {
+      selectAll: () => query,
+      fields: () => query,
+      exec: (done: (result: unknown[]) => void) =>
+        done([[{ id: 'filters', width: 320, scrollLeft: 0 }], [{ width: 510 }]]),
+    }
+    const measure = vi.fn(() => query)
+    Object.assign(page, { createSelectorQuery: measure })
+    page.onLoad()
+    page.flushUpdates()
+    expect(page.data.moreOnRight.filters).toBe(true)
+    page.onFiltersScroll({ detail: { scrollLeft: 190, scrollWidth: 510 } } as never)
+    page.onSearchInput(inputEvent('葡萄酒'))
+    page.onCategoryTap(categoryEvent('06'))
+    page.flushUpdates()
+    expect(page.data.moreOnRight.filters).toBeFalsy()
+    expect(measure).toHaveBeenCalledTimes(1)
+    const abandoned = createPageInstance()
+    Object.assign(abandoned, { createSelectorQuery: measure })
+    abandoned.onLoad()
+    abandoned.onUnload()
+    abandoned.flushUpdates()
+    expect(measure).toHaveBeenCalledTimes(1)
+  })
   it('loads the trade index and category reference', () => {
     const page = createPageInstance()
 

@@ -2,6 +2,7 @@
   "name": "遊戲公告寬表格",
   "entry": "/subpkg-game-announcements/pages/detail/index?id=1761810727906002495",
   "watchPaths": [
+    "miniprogram/controllers/horizontal-scroll-hints.ts",
     "miniprogram/runtime/game-announcements-service.ts",
     "miniprogram/subpkg-game-announcements/pages/detail/"
   ],
