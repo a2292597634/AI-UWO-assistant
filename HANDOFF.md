@@ -6,14 +6,15 @@
 
 ## 待接續／待審查
 
-| 任務 ID                                       | 更新時間                | 狀態  | 交接記錄                                                                          | 下一步                                                     |
-| --------------------------------------------- | ----------------------- | ----- | --------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| phase-20261203-07531701-handoff-decisions     | 2026-12-03 08:37 +08:00 | ready | [交接與決策機制完善](docs/superpowers/handoffs/2026-12-03-handoff-decisions.md)   | 已獲提交／合併／推送授權；整合與 CI 結果查記錄中的 PR 入口 |
-| phase-20261203-10402701-freeze-p1             | 2026-12-03 10:45 +08:00 | ready | [固化前兩項 P1 修復](docs/superpowers/handoffs/2026-12-03-freeze-p1.md)           | 審查候選及最終驗證證據後確認是否提交                       |
-| phase-20261203-11022401-freeze-followup       | 2026-12-03 11:16 +08:00 | ready | [固化整合候選](docs/superpowers/handoffs/2026-12-03-freeze-followup.md)           | 核對逐項證據、頁面與外部缺口後確認是否提交                 |
-| phase-20261209-15034301-ui-foundation         | 2026-12-09 15:10 +08:00 | ready | [UI 規範修訂](docs/superpowers/handoffs/2026-12-09-ui-foundation.md)              | 已獲整合授權，合併與 CI 結果見任務 PR                      |
-| phase-20261212-10071301-announcement-share    | 2026-12-12 11:35 +08:00 | ready | [遊戲公告分享](docs/superpowers/handoffs/2026-12-12-game-announcement-share.md)   | 已獲整合及開發版上傳授權，完成狀態見本機交付記錄           |
-| phase-20261211-22191001-game-announcements-ui | 2026-12-11 22:43 +08:00 | ready | [遊戲公告介面調整](docs/superpowers/handoffs/2026-12-11-game-announcements-ui.md) | 依授權合併並上傳開發版，收據見本機任務證據                 |
+| 任務 ID                                          | 更新時間                | 狀態  | 交接記錄                                                                                 | 下一步                                                     |
+| ------------------------------------------------ | ----------------------- | ----- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| phase-20261203-07531701-handoff-decisions        | 2026-12-03 08:37 +08:00 | ready | [交接與決策機制完善](docs/superpowers/handoffs/2026-12-03-handoff-decisions.md)          | 已獲提交／合併／推送授權；整合與 CI 結果查記錄中的 PR 入口 |
+| phase-20261203-10402701-freeze-p1                | 2026-12-03 10:45 +08:00 | ready | [固化前兩項 P1 修復](docs/superpowers/handoffs/2026-12-03-freeze-p1.md)                  | 審查候選及最終驗證證據後確認是否提交                       |
+| phase-20261203-11022401-freeze-followup          | 2026-12-03 11:16 +08:00 | ready | [固化整合候選](docs/superpowers/handoffs/2026-12-03-freeze-followup.md)                  | 核對逐項證據、頁面與外部缺口後確認是否提交                 |
+| phase-20261209-15034301-ui-foundation            | 2026-12-09 15:10 +08:00 | ready | [UI 規範修訂](docs/superpowers/handoffs/2026-12-09-ui-foundation.md)                     | 已獲整合授權，合併與 CI 結果見任務 PR                      |
+| phase-20261212-13390101-announcement-share-style | 2026-12-12 16:47 +08:00 | ready | [公告分享按鈕樣式調整](docs/superpowers/handoffs/2026-12-12-announcement-share-style.md) | 已獲整合及開發版上傳授權，進度見本機交付記錄               |
+| phase-20261212-10071301-announcement-share       | 2026-12-12 11:35 +08:00 | ready | [遊戲公告分享](docs/superpowers/handoffs/2026-12-12-game-announcement-share.md)          | 已獲整合及開發版上傳授權，完成狀態見本機交付記錄           |
+| phase-20261211-22191001-game-announcements-ui    | 2026-12-11 22:43 +08:00 | ready | [遊戲公告介面調整](docs/superpowers/handoffs/2026-12-11-game-announcements-ui.md)        | 依授權合併並上傳開發版，收據見本機任務證據                 |
 
 | phase-20261208-10320001-world-map-salvage | 2026-12-08 11:26 +08:00 | ready | [世界地圖打撈與兌換預填](docs/superpowers/handoffs/2026-12-08-world-map-salvage.md) | 核對 PR 合併和遠端 Verify |
 | phase-20261211-10571901-game-announcements | 2026-12-11 21:09 +08:00 | ready | [遊戲公告雲端同步與訂閱](docs/superpowers/handoffs/2026-12-11-game-announcements.md) | 二期微信定時已核驗，待真機授權與實收 |

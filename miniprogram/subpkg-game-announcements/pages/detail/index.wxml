@@ -41,10 +41,21 @@
       </block>
     </view>
     <button
-      class="ui-button ui-button--primary announcement-article__share"
+      class="ui-button announcement-article__share"
       size="mini"
       open-type="share"
+      hover-class="ui-button--pressed"
       aria-label="分享這則公告"
-    >分享</button>
+    >
+      <view class="announcement-article__share-face">
+        <image
+          class="announcement-article__share-icon"
+          src="/assets/ui/share-action-icon.png"
+          mode="aspectFit"
+          aria-hidden="true"
+        />
+        <text>分享</text>
+      </view>
+    </button>
   </view>
 </view>
