@@ -8,7 +8,6 @@
 
 | 任務 ID                                       | 更新時間                | 狀態  | 交接記錄                                                                          | 下一步                                                     |
 | --------------------------------------------- | ----------------------- | ----- | --------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| phase-20261212-13420401-ui-third-batch        | 2026-12-12 13:53 +08:00 | ready | [第三批 UI 條件性優化](docs/superpowers/handoffs/2026-12-12-ui-third-batch.md)    | 審閱本機布局與頁面驗收報告                                 |
 | phase-20261203-07531701-handoff-decisions     | 2026-12-03 08:37 +08:00 | ready | [交接與決策機制完善](docs/superpowers/handoffs/2026-12-03-handoff-decisions.md)   | 已獲提交／合併／推送授權；整合與 CI 結果查記錄中的 PR 入口 |
 | phase-20261203-10402701-freeze-p1             | 2026-12-03 10:45 +08:00 | ready | [固化前兩項 P1 修復](docs/superpowers/handoffs/2026-12-03-freeze-p1.md)           | 審查候選及最終驗證證據後確認是否提交                       |
 | phase-20261203-11022401-freeze-followup       | 2026-12-03 11:16 +08:00 | ready | [固化整合候選](docs/superpowers/handoffs/2026-12-03-freeze-followup.md)           | 核對逐項證據、頁面與外部缺口後確認是否提交                 |
@@ -21,7 +20,10 @@
 
 ## 已完成
 
-目前尚無按新格式登記的完成任務；之後移動索引列即可，保留原記錄連結與完成範圍。
+- [第一、二批 UI 修正](docs/superpowers/handoffs/2026-12-12-ui-first-batch.md) · 本地實施及驗收完成，來源提交 `24b01e0`。
+- [第三批 UI 條件性優化](docs/superpowers/handoffs/2026-12-12-ui-third-batch.md) · 本地實施及驗收完成，來源提交 `c92a94f`。
+
+三批已獲提交、合併與推送授權。整合基線為 `8924829`，[整合 PR 與檢查紀錄](https://github.com/a2292597634/AI-UWO-assistant/pulls?q=is%3Apr+head%3Acodex%2Fphase-20261212-14093201-integrate-ui-batches)記錄主線狀態。真機與外部驗收缺口仍見各批交接。
 
 ## 歷史參考
 
