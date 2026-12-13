@@ -413,6 +413,9 @@ export const createMajorEventReminderController = (options: Options) => {
         return Promise.resolve()
       }
       const snapshot = {
+        ...(occurrence.utcOffsetMinutes === undefined
+          ? {}
+          : { utcOffsetMinutes: occurrence.utcOffsetMinutes }),
         zoneId: occurrence.zoneId,
         eventTypeId: occurrence.eventTypeId,
         triggerAtUnixSeconds: occurrence.triggerAtUnixSeconds,

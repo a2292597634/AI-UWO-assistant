@@ -4,7 +4,7 @@ import type {
   RuntimeMajorEventZone,
   RuntimeTradeReference,
 } from '../../contracts/runtime-data'
-import { toGameTimeDate } from '../game-time'
+import { offsetAt, type EventTimeZone } from '../event-time-zone'
 import { getTradeCategoryIconPath } from '../trade-category-icons'
 
 export interface MajorEventCategoryView {
@@ -51,6 +51,7 @@ export interface MajorEventMatrixView {
 }
 
 export interface MajorEventJourneyTimeGroup {
+  timeKey: string
   timeLabel: string
   events: MajorEventListViewItem[]
 }
@@ -74,8 +75,9 @@ const EVENT_COLOR_TOKENS: Readonly<Record<string, string>> = {
 
 const pad2 = (value: number): string => String(value).padStart(2, '0')
 
-const gameDateParts = (unixSeconds: number) => {
-  const date = toGameTimeDate(unixSeconds)
+const gameDateParts = (unixSeconds: number, zone: EventTimeZone) => {
+  const date = new Date((unixSeconds + offsetAt(zone, unixSeconds) * 60) * 1000)
+  if (!Number.isFinite(date.getTime())) throw new Error('無效的遊戲時間')
   const year = String(date.getUTCFullYear()).padStart(4, '0')
   const month = pad2(date.getUTCMonth() + 1)
   const day = pad2(date.getUTCDate())
@@ -86,23 +88,34 @@ const gameDateParts = (unixSeconds: number) => {
   }
 }
 
-const dateTimeLabel = (unixSeconds: number): string => {
-  const { date, dateLabel } = gameDateParts(unixSeconds)
+const dateTimeLabel = (unixSeconds: number, zone: EventTimeZone): string => {
+  const { date, dateLabel } = gameDateParts(unixSeconds, zone)
   return `${dateLabel} ${pad2(date.getUTCHours())}:${pad2(date.getUTCMinutes())}`
 }
+
+export const presentReminderTimes = (start: number, now: number, zone: EventTimeZone): string =>
+  [10800, 3600, 600]
+    .map((lead) => start - lead)
+    .filter((due) => due > now)
+    .map((due) => dateTimeLabel(Math.round(due / 60) * 60, zone).slice(5))
+    .join('、')
 
 export const presentMajorEvent = (
   occurrence: MajorEventOccurrence,
   tradeReference: RuntimeTradeReference,
   isOngoingCandidate = false,
+  zone: EventTimeZone = 480,
 ): MajorEventListViewItem => {
   const colorToken = EVENT_COLOR_TOKENS[occurrence.eventTypeId]
   if (colorToken === undefined) {
     throw new Error(`大流行事件缺少色彩 Token：${occurrence.eventTypeId}`)
   }
 
-  const { date, dateKey, dateLabel } = gameDateParts(occurrence.triggerAtUnixSeconds)
-  const displayedMinute = Math.round(occurrence.delaySeconds / 60)
+  const { date, dateKey, dateLabel } = gameDateParts(
+    Math.round(occurrence.triggerAtUnixSeconds / 60) * 60,
+    zone,
+  )
+  const displayedMinute = date.getUTCMinutes()
   const timeLabel = `${pad2(date.getUTCHours())}:${pad2(displayedMinute)}`
   const minuteLabel = displayedMinute === 0 ? '整點' : `${pad2(displayedMinute)} 分`
 
@@ -135,6 +148,7 @@ export const presentMajorEventMatrix = (
   segmentStartUnixSeconds: number,
   slotCount: number,
   currentHourStartUnixSeconds: number,
+  timeZone: EventTimeZone = 480,
 ): MajorEventMatrixView => {
   if (!Number.isFinite(segmentStartUnixSeconds)) {
     throw new Error(`無效的大流行矩陣段起點：${segmentStartUnixSeconds}`)
@@ -152,7 +166,7 @@ export const presentMajorEventMatrix = (
     return {
       index,
       startUnixSeconds,
-      timeLabel: dateTimeLabel(startUnixSeconds).slice(-5),
+      timeLabel: dateTimeLabel(startUnixSeconds, timeZone).slice(-5),
       isCurrentHour: startUnixSeconds === currentHourStartUnixSeconds,
     }
   })
@@ -208,7 +222,7 @@ export const presentMajorEventMatrix = (
       return {
         ...slot,
         events: visibleEvents.map(({ event, isOngoingCandidate }) =>
-          presentMajorEvent(event, tradeReference, isOngoingCandidate),
+          presentMajorEvent(event, tradeReference, isOngoingCandidate, timeZone),
         ),
       }
     }),
@@ -217,8 +231,8 @@ export const presentMajorEventMatrix = (
   return {
     segmentStartUnixSeconds,
     segmentEndUnixSeconds,
-    segmentStartLabel: dateTimeLabel(segmentStartUnixSeconds),
-    segmentEndLabel: dateTimeLabel(segmentEndUnixSeconds),
+    segmentStartLabel: dateTimeLabel(segmentStartUnixSeconds, timeZone),
+    segmentEndLabel: dateTimeLabel(segmentEndUnixSeconds, timeZone),
     headerSlots,
     rows,
   }
@@ -227,6 +241,7 @@ export const presentMajorEventMatrix = (
 export const presentMajorEventJourney = (
   occurrences: readonly MajorEventOccurrence[],
   tradeReference: RuntimeTradeReference,
+  timeZone: EventTimeZone = 480,
 ): MajorEventJourneyDayGroup[] => {
   const sortedOccurrences = occurrences
     .map((event, originalIndex) => ({ event, originalIndex }))
@@ -238,7 +253,7 @@ export const presentMajorEventJourney = (
 
   const days = new Map<string, MajorEventJourneyDayGroup>()
   for (const { event } of sortedOccurrences) {
-    const viewItem = presentMajorEvent(event, tradeReference)
+    const viewItem = presentMajorEvent(event, tradeReference, false, timeZone)
     let day = days.get(viewItem.dateKey)
     if (day === undefined) {
       day = {
@@ -249,9 +264,10 @@ export const presentMajorEventJourney = (
       days.set(viewItem.dateKey, day)
     }
 
-    let timeGroup = day.timeGroups.find((group) => group.timeLabel === viewItem.timeLabel)
+    const timeKey = String(Math.round(event.triggerAtUnixSeconds / 60))
+    let timeGroup = day.timeGroups.find((group) => group.timeKey === timeKey)
     if (timeGroup === undefined) {
-      timeGroup = { timeLabel: viewItem.timeLabel, events: [] }
+      timeGroup = { timeKey, timeLabel: viewItem.timeLabel, events: [] }
       day.timeGroups.push(timeGroup)
     }
     timeGroup.events.push(viewItem)

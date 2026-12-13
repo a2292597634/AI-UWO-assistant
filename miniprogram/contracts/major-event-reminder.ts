@@ -1,6 +1,7 @@
 /** 單場大流行提醒的前後端共享契約，所有時間均為 Unix 秒。 */
 export type ReminderLeadSeconds = 10800 | 3600 | 600
 export interface ReminderOccurrence {
+  utcOffsetMinutes?: number
   zoneId: string
   eventTypeId: string
   triggerAtUnixSeconds: number

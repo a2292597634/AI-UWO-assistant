@@ -2,6 +2,8 @@
   "name": "按流行查各海域下一場",
   "entry": "/subpkg-trade/pages/popularity/index",
   "watchPaths": [
+    "miniprogram/subpkg-trade/event-time-zone.ts",
+    "miniprogram/subpkg-trade/presenters/major-event-presenter.ts",
     "miniprogram/subpkg-trade/pages/popularity/",
     "miniprogram/subpkg-trade/domain/major-event-forecast.ts",
     "miniprogram/subpkg-trade/presenters/major-event-next-presenter.ts",

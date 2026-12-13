@@ -2,6 +2,8 @@
   "name": "大流行時刻表矩陣",
   "entry": "/subpkg-trade/pages/popularity/index",
   "watchPaths": [
+    "miniprogram/subpkg-trade/event-time-zone.ts",
+    "miniprogram/subpkg-trade/presenters/major-event-presenter.ts",
     "miniprogram/subpkg-trade/pages/popularity/",
     "miniprogram/subpkg-trade/assets/major-events/",
     "miniprogram/subpkg-trade/assets/category-icons/"
@@ -33,7 +35,7 @@
     {
       "action": "assertText",
       "selector": ".major-events-summary__timezone",
-      "contains": "東八區時間"
+      "contains": "UTC"
     },
     { "action": "waitFor", "selector": ".matrix__slot-head" },
     {

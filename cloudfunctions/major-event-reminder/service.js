@@ -165,6 +165,12 @@ function createService(
         let responseData
         if (action === 'prepare' || action === 'prepareBatch') {
           const occurrence = input.occurrence
+          const offset = occurrence?.utcOffsetMinutes
+          if (
+            offset !== undefined &&
+            (!Number.isInteger(offset) || offset < -720 || offset > 840 || offset % 15 !== 0)
+          )
+            reject('invalid-occurrence', '無效的提醒時區')
           if (!validOccurrence(reference, occurrence))
             reject('invalid-occurrence', '大流行場次不符合權威日程')
           if (!availableLeads(time, occurrence.triggerAtUnixSeconds).length)
@@ -207,6 +213,7 @@ function createService(
           )
           await tx.put('subscriptions', id, sub)
           await tx.put('sessions', newSessionId, {
+            ...(offset === undefined ? {} : { utcOffsetMinutes: offset }),
             ...(action === 'prepareBatch'
               ? { mode: 'batch', templates: batchConfig.templates }
               : {}),
@@ -356,7 +363,10 @@ function createService(
                   ? { activationMode: 'authorization-only', activationEpoch: sub.epoch }
                   : {}),
                 fingerprint,
-                occurrence: sub.occurrence,
+                occurrence:
+                  session.utcOffsetMinutes === undefined
+                    ? sub.occurrence
+                    : { ...sub.occurrence, utcOffsetMinutes: session.utcOffsetMinutes },
                 leadSeconds: slot.leadSeconds,
                 generation: slot.generation,
                 dueAt: slot.dueAtUnixSeconds,

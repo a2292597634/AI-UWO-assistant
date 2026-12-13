@@ -135,7 +135,7 @@ describe('小程序验收场景', () => {
     expect(majorEvent.steps).toContainEqual({
       action: 'assertText',
       selector: '.major-events-summary__timezone',
-      contains: '東八區時間',
+      contains: 'UTC',
     })
     expect(majorEvent.steps).toContainEqual({
       action: 'assertText',

@@ -22,7 +22,9 @@
   <view class="major-events-content">
     <view class="major-events-summary" aria-role="status" aria-live="polite">
       <text class="major-events-summary__label">{{summaryLabel}}</text>
-      <text class="major-events-summary__timezone">東八區時間</text>
+      <picker mode="selector" range="{{timeZoneOptions}}" value="{{timeZoneIndex}}" bindchange="onTimeZoneChange" aria-label="切換時刻表與提醒時區，目前{{timeZoneLabel}}">
+        <view class="major-events-summary__timezone" hover-class="major-events-control--pressed">{{timeZoneLabel}} ▾</view>
+      </picker>
     </view>
     <text class="major-events-summary__updated">來源核對日期：{{sourceVerifiedLabel}}</text>
 
@@ -320,7 +322,7 @@
     <view wx:if="{{!pageError && activeView === 'journey'}}" class="journey-section">
       <view class="matrix-section__heading">
         <text class="matrix-section__title">大流行日程</text>
-        <text class="matrix-section__hint">依東八區日期排序</text>
+        <text class="matrix-section__hint">依所選時區日期排序</text>
       </view>
       <view wx:if="{{emptyMessage}}" class="major-events-empty">{{emptyMessage}}</view>
       <view wx:for="{{journey}}" wx:key="dateKey" wx:for-item="dayGroup" class="journey-day">
@@ -328,7 +330,7 @@
         <view class="journey-day__timeline">
           <view
             wx:for="{{dayGroup.timeGroups}}"
-            wx:key="timeLabel"
+            wx:key="timeKey"
             wx:for-item="timeGroup"
             class="journey__time-group"
           >
@@ -473,7 +475,7 @@
         </button>
       </view>
       <view class="major-event-detail__time-block">
-        <text class="major-event-detail__section-label">發生時刻</text>
+        <text class="major-event-detail__section-label">發生時刻 · {{detailOffset}}</text>
         <text class="major-event-detail__date-time"
           >{{detailEventSnapshot.dateLabel}} {{detailEventSnapshot.timeLabel}}
           {{detailEventSnapshot.minuteLabel}}</text
@@ -509,6 +511,7 @@
           </view>
         </view>
       </view>
+      <text wx:if="{{reminderTimes}}" class="major-event-detail__zone">預計提醒時間（{{timeZone === 'auto' ? '跟隨手機' : detailOffset}}）　{{reminderTimes}}</text>
       <text class="major-event-detail__note"
         >時刻依遊戲週期；城鎮活動或事件預算會影響實際狀態。</text
       >

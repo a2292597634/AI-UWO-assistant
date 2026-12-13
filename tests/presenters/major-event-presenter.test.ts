@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   presentMajorEvent,
+  presentReminderTimes,
   presentMajorEventJourney,
   presentMajorEventMatrix,
 } from '../../miniprogram/subpkg-trade/presenters/major-event-presenter'
@@ -69,6 +70,27 @@ describe('大流行 Presenter', () => {
     )
   })
 
+  it('手機夏令時間回撥時兩場同名時刻分開，固定時差不跟隨', () => {
+    const first = Date.parse('2026-11-01T05:00:00Z') / 1000
+    const events = [first, first + 3600].map((triggerAtUnixSeconds) =>
+      occurrence({ triggerAtUnixSeconds, delaySeconds: 0 }),
+    )
+    vi.spyOn(Date.prototype, 'getTimezoneOffset').mockImplementation(function (this: Date) {
+      return this.getTime() / 1000 < first + 3600 ? 240 : 300
+    })
+    expect(
+      presentMajorEventJourney(events, tradeReference, 'auto')[0]?.timeGroups.map(
+        (g) => g.timeLabel,
+      ),
+    ).toEqual(['01:00', '01:00'])
+    expect(
+      presentMajorEventJourney(events, tradeReference, -240)[0]?.timeGroups.map((g) => g.timeLabel),
+    ).toEqual(['01:00', '02:00'])
+  })
+  it('提醒預覽跨日並排除已過時點', () => {
+    const start = Date.parse('2026-12-15T05:15:00Z') / 1000
+    expect(presentReminderTimes(start, start - 7200, -300)).toBe('12/14 23:15、12/15 00:05')
+  })
   it('rounds source delay to the displayed minute and marks exact-hour events', () => {
     const delayed = presentMajorEvent(
       occurrence({
