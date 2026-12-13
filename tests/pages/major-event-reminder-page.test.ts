@@ -300,6 +300,7 @@ describe('提醒頁面單開關接線', () => {
     await p.reminderController!.refresh()
     p.onViewTap({ currentTarget: { dataset: { view: 'type' } } } as never)
     const item = p.data.nextEvents.find((i) => i.triggerAtUnixSeconds > Date.now() / 1000 + 10800)!
+    p.onTimeZoneChange({ detail: { value: p.data.timeZoneOptions.indexOf('UTC+05:45') } })
     order.length = 0
     const pending = p.onReminderTap(event(item.key))
     expect(order).toEqual(['native'])
@@ -308,6 +309,10 @@ describe('提醒頁面單開關接線', () => {
     await pending
     expect(p.data.reminderChecks[item.key]).toBe(true)
     expect(order).toEqual(['native', 'prepareBatch', 'authorizeBatch', 'activateAuthorized'])
+    expect(
+      wxStub.cloud.callFunction.mock.calls.find(([arg]) => arg.data.action === 'prepareBatch')?.[0]
+        .data.occurrence,
+    ).toMatchObject({ utcOffsetMinutes: 345, triggerAtUnixSeconds: item.triggerAtUnixSeconds })
     expect(wxStub.createRewardedVideoAd).toHaveBeenCalledOnce()
     wxStub.showModal.mockClear()
     p.onEventTap(event(item.key))

@@ -82,7 +82,12 @@ function notificationData(config, reference, occurrence, leadSeconds) {
     zone,
     activity:
       zone && eventType && activityLead ? `${zone}·${eventType}預報｜${activityLead}後` : undefined,
-    start: new Date((occurrence.triggerAtUnixSeconds + 8 * 3600) * 1000)
+    // 舊任務保留原東八區格式，新任務與時刻表同樣四捨五入至分鐘。
+    start: new Date(
+      occurrence.utcOffsetMinutes === undefined
+        ? (occurrence.triggerAtUnixSeconds + 8 * 3600) * 1000
+        : (Math.round(occurrence.triggerAtUnixSeconds / 60) + occurrence.utcOffsetMinutes) * 60000,
+    )
       .toISOString()
       .slice(0, 16)
       .replace('T', ' '),

@@ -3,6 +3,8 @@
   "entry": "/subpkg-trade/pages/popularity/index",
   "fixture": "major-event-reminder-unconfigured",
   "watchPaths": [
+    "miniprogram/subpkg-trade/event-time-zone.ts",
+    "miniprogram/subpkg-trade/presenters/major-event-presenter.ts",
     "miniprogram/runtime/subscription-ad-units.ts",
     "miniprogram/runtime/shared-cloud-client.ts",
     "miniprogram/contracts/major-event-reminder.ts",

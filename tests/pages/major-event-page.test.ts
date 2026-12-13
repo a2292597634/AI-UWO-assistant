@@ -22,6 +22,8 @@ vi.mock('../../miniprogram/subpkg-trade/runtime/trade-data-store', () => ({
 }))
 
 interface MajorEventPageState {
+  timeZoneOptions: string[]
+  timeZoneLabel: string
   activeView: 'matrix' | 'journey' | 'type'
   selectedEventTypeId: string
   selectedZoneId: string
@@ -76,6 +78,7 @@ interface MajorEventPageState {
 
 interface MajorEventPageConfig {
   data: MajorEventPageState
+  onTimeZoneChange(event: { detail: { value: string } }): void
   onLoad(): void
   onShow(): void
   onHide(): void
@@ -107,6 +110,8 @@ const tradeReference = createRequireFromTest(
 
 let pageDefinition: MajorEventPageConfig
 const wxStub = {
+  getStorageSync: vi.fn(),
+  setStorageSync: vi.fn(),
   showToast: vi.fn(),
   setNavigationBarTitle: vi.fn(),
   stopPullDownRefresh: vi.fn(),
@@ -132,6 +137,8 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  wxStub.getStorageSync.mockReset()
+  vi.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(-480)
   vi.useFakeTimers()
   vi.setSystemTime(new Date(ANCHOR * 1000))
   storeMocks.getMajorEventReference.mockReturnValue(structuredClone(reference))
@@ -139,6 +146,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.useRealTimers()
 })
 
@@ -329,6 +337,35 @@ describe('大流行時刻表頁控制器', () => {
     page.onHide()
   })
 
+  it('手機無法提供時差時明示選擇，手動 UTC 零時差有效', () => {
+    vi.mocked(Date.prototype.getTimezoneOffset).mockReturnValue(NaN)
+    const page = createPageInstance()
+    page.onLoad()
+    expect(page.data.timeZoneLabel).toContain('請選時區')
+    page.onTimeZoneChange({
+      detail: { value: String(page.data.timeZoneOptions.indexOf('UTC+00:00')) },
+    })
+    expect(page.data.timeZoneLabel).toBe('時區 UTC+00:00')
+    expect(wxStub.setStorageSync).toHaveBeenCalledWith(expect.any(String), 0)
+  })
+  it('跟隨手機，切換後保留場次，重開沿用所選時區', () => {
+    vi.mocked(Date.prototype.getTimezoneOffset).mockReturnValue(300)
+    const page = createPageInstance()
+    page.onLoad()
+    expect(page.data.timeZoneLabel).toContain('UTC-05:00')
+    const keys = page.data.eventItems.map((e) => e.key)
+    const index = page.data.timeZoneOptions.indexOf('UTC+05:45')
+    page.onTimeZoneChange({ detail: { value: String(index) } })
+    expect(page.data.eventItems.map((e) => e.key)).toEqual(keys)
+    expect(page.data.matrix?.headerSlots[0]?.timeLabel).toMatch(/:45$/)
+    expect(wxStub.setStorageSync).toHaveBeenCalledWith(expect.any(String), 345)
+    wxStub.getStorageSync.mockReturnValue(345)
+    const next = createPageInstance()
+    next.onLoad()
+    expect(next.data.timeZoneLabel).toContain('UTC+05:45')
+    next.onTimeZoneChange({ detail: { value: '0' } })
+    expect(next.data.timeZoneLabel).toContain('UTC-05:00')
+  })
   it('shows seven whole-hour columns from the current UTC+8 hour and only future triggers', () => {
     const nowUnixSeconds = Date.parse('2026-09-25T10:47:00+08:00') / 1000
     vi.setSystemTime(new Date(nowUnixSeconds * 1000))
@@ -544,8 +581,8 @@ describe('大流行時刻表頁 markup contract', () => {
     expect(wxml).toContain('binderror="onRegionIconError"')
     expect(wxml).toContain('binderror="onCategoryIconError"')
     expect(wxml).toContain('aria-label="{{eventItem.accessibilityLabel}}"')
-    expect(wxml).toContain('東八區時間')
-    expect(wxml).toContain('依東八區日期排序')
+    expect(wxml).toContain('{{timeZoneLabel}}')
+    expect(wxml).toContain('依所選時區日期排序')
     expect(wxml).not.toContain('依裝置時間')
     expect(wxml).toContain('{{eventItem.eventTypeName}}</text>')
     expect(wxml).toContain('headerSlot.isCurrentHour')

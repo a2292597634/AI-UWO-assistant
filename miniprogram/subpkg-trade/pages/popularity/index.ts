@@ -4,9 +4,19 @@ import {
   forecastOngoingMajorEvents,
 } from '../../domain/major-event-forecast'
 import { presentMajorEventWait } from '../../presenters/major-event-next-presenter'
+import {
+  timeZones,
+  zoneStorageKey,
+  readTimeZone,
+  offsetAt,
+  offsetLabel,
+  zoneLabel,
+  type EventTimeZone,
+} from '../../event-time-zone'
 import { gameHourStartUnixSeconds } from '../../game-time'
 import {
   presentMajorEvent,
+  presentReminderTimes,
   presentMajorEventJourney,
   presentMajorEventMatrix,
 } from '../../presenters/major-event-presenter'
@@ -61,6 +71,10 @@ interface MajorEventPageJourney extends Omit<MajorEventJourneyDayGroup, 'timeGro
 }
 
 export interface MajorEventPageData {
+  timeZone: EventTimeZone
+  timeZoneOptions: string[]
+  timeZoneIndex: number
+  timeZoneLabel: string
   reminderRewards: Record<string, boolean>
   reminderChecks: Record<string, boolean>
   reminderBusy: boolean
@@ -85,6 +99,8 @@ export interface MajorEventPageData {
   sourceVerifiedLabel: string
   emptyMessage: string | null
   pageError: string | null
+  detailOffset: string
+  reminderTimes: string
   detailEventSnapshot: MajorEventPageItem | null
   failedRegionIconIds: string[]
   failedCategoryIconIds: string[]
@@ -109,6 +125,7 @@ export interface MajorEventPageConfig {
   onHorizonTap(event: WechatMiniprogram.BaseEvent): void
   onViewTap(event: WechatMiniprogram.BaseEvent): void
   onEventTypeTap(event: WechatMiniprogram.BaseEvent): void
+  onTimeZoneChange(event: { detail: { value: string | number } }): void
   onZoneChange(event: WechatMiniprogram.BaseEvent): void
   onToggleNextEvents(): void
   onSegmentTap(event: WechatMiniprogram.BaseEvent): void
@@ -145,7 +162,7 @@ const occurrencePageItem = (
   }).find((item) => item.triggerAtUnixSeconds === trigger)
   return match
     ? pageItem(
-        presentMajorEvent(match, page.tradeReference),
+        presentMajorEvent(match, page.tradeReference, false, page.data.timeZone),
         page.majorEventReference,
         new Set(page.data.failedRegionIconIds),
         new Set(page.data.failedCategoryIconIds),
@@ -290,6 +307,10 @@ const pageItem = (
   }
 }
 
+const detailTimes = (item: MajorEventPageItem, zone: EventTimeZone, now: number) => ({
+  detailOffset: offsetLabel(offsetAt(zone, item.triggerAtUnixSeconds)),
+  reminderTimes: presentReminderTimes(item.triggerAtUnixSeconds, now, zone),
+})
 const copyEventSnapshot = (item: MajorEventPageItem): MajorEventPageItem => ({
   ...item,
   categories: item.categories.map((category) => ({ ...category })),
@@ -350,6 +371,7 @@ const refreshPage = (
 
   try {
     const now = Math.floor(nowUnixSeconds)
+    const { timeZone, detailEventSnapshot } = page.data
     const totalSlotCount = totalMatrixSlotCount(now, page.data.horizonHours)
     const segmentCount = Math.ceil(totalSlotCount / SLOTS_PER_MATRIX_SEGMENT)
     const segmentIndex = Math.min(Math.max(page.data.segmentIndex, 0), segmentCount - 1)
@@ -379,13 +401,14 @@ const refreshPage = (
         segmentStartUnixSeconds,
         slotCount,
         rangeStartUnixSeconds,
+        timeZone,
       ),
       reference,
       failedRegions,
       failedCategories,
     )
     const journey = pageJourney(
-      presentMajorEventJourney(occurrences, trade),
+      presentMajorEventJourney(occurrences, trade, timeZone),
       reference,
       failedRegions,
       failedCategories,
@@ -395,7 +418,7 @@ const refreshPage = (
       .sort((left, right) => left.triggerAtUnixSeconds - right.triggerAtUnixSeconds)
       .map((event) =>
         pageItem(
-          presentMajorEvent(event, trade, ongoingKeys.has(event.key)),
+          presentMajorEvent(event, trade, ongoingKeys.has(event.key), timeZone),
           reference,
           failedRegions,
           failedCategories,
@@ -410,7 +433,7 @@ const refreshPage = (
             zoneId: page.data.selectedZoneId,
           }).map((event) => ({
             ...pageItem(
-              presentMajorEvent(event, trade),
+              presentMajorEvent(event, trade, false, timeZone),
               reference,
               failedRegions,
               failedCategories,
@@ -425,6 +448,21 @@ const refreshPage = (
 
     page.setData({
       nowUnixSeconds: now,
+      timeZoneLabel: zoneLabel(timeZone, now),
+      ...(detailEventSnapshot ? detailTimes(detailEventSnapshot, timeZone, now) : {}),
+      detailEventSnapshot: detailEventSnapshot
+        ? pageItem(
+            presentMajorEvent(
+              detailEventSnapshot,
+              trade,
+              detailEventSnapshot.isOngoingCandidate,
+              timeZone,
+            ),
+            reference,
+            failedRegions,
+            failedCategories,
+          )
+        : null,
       segmentIndex,
       segmentCount,
       eventItems,
@@ -517,6 +555,12 @@ const updateIconFallbacks = (page: MajorEventPageContext): void => {
 
 Page({
   data: {
+    timeZone: 'auto',
+    timeZoneLabel: '',
+    timeZoneIndex: 0,
+    timeZoneOptions: timeZones.map((zone) =>
+      zone === 'auto' ? '跟隨手機（自動調整夏令時間）' : offsetLabel(zone),
+    ),
     reminderRewards: {},
     reminderChecks: {},
     reminderBusy: true,
@@ -539,6 +583,8 @@ Page({
     journey: [],
     summaryLabel: '',
     sourceVerifiedLabel: '',
+    detailOffset: '',
+    reminderTimes: '',
     emptyMessage: null,
     pageError: null,
     detailEventSnapshot: null,
@@ -548,6 +594,8 @@ Page({
 
   onLoad(query?: Record<string, string | undefined>) {
     const page = this as unknown as MajorEventPageContext
+    const timeZone = readTimeZone()
+    page.setData({ timeZone, timeZoneIndex: timeZones.indexOf(timeZone) })
     page.majorEventReference = null
     page.tradeReference = null
     page.minuteTimer = null
@@ -594,7 +642,11 @@ Page({
           eventTypeId: query.eventTypeId,
           triggerAtUnixSeconds: Number(query.triggerAtUnixSeconds),
         })
-        if (item) page.setData({ detailEventSnapshot: copyEventSnapshot(item) })
+        if (item)
+          page.setData({
+            ...detailTimes(item, page.data.timeZone, page.data.nowUnixSeconds),
+            detailEventSnapshot: copyEventSnapshot(item),
+          })
       }
     } catch {
       page.setData({
@@ -675,6 +727,19 @@ Page({
     refreshPage(page)
   },
 
+  onTimeZoneChange(event: { detail: { value: string | number } }) {
+    const page = this as unknown as MajorEventPageContext
+    const timeZoneIndex = Number(event.detail.value)
+    const timeZone = timeZones[timeZoneIndex]
+    if (timeZone === undefined) return
+    page.setData({ timeZone, timeZoneIndex })
+    refreshPage(page)
+    try {
+      wx.setStorageSync(zoneStorageKey, timeZone)
+    } catch {
+      wx.showToast({ title: '時區僅本次生效，請稍後重試', icon: 'none' })
+    }
+  },
   onZoneChange(event: WechatMiniprogram.BaseEvent) {
     const page = this as unknown as MajorEventPageContext
     const index = Number((event as unknown as { detail?: { value?: unknown } }).detail?.value)
@@ -719,6 +784,7 @@ Page({
     )
     if (selected === null || selected === undefined) return
     page.setData({
+      ...detailTimes(selected, page.data.timeZone, Math.floor(Date.now() / 1000)),
       detailEventSnapshot: copyEventSnapshot(selected),
     })
   },
@@ -741,7 +807,10 @@ Page({
       ...(page.data.detailEventSnapshot ? [page.data.detailEventSnapshot] : []),
     ].find((item) => item.key === key)
     return selected && page.reminderController
-      ? page.reminderController.toggle(selected)
+      ? page.reminderController.toggle({
+          ...selected,
+          utcOffsetMinutes: offsetAt(page.data.timeZone, selected.triggerAtUnixSeconds),
+        })
       : Promise.resolve()
   },
 

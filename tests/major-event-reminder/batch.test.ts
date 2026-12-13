@@ -56,6 +56,39 @@ const jobs = (f: ReturnType<typeof fixture>) =>
   [...f.repo.snapshot()].filter(([key]) => key.startsWith('jobs/')).map(([, value]) => value)
 
 describe('單開關批次後端與舊契約相容', () => {
+  it.each([841, -735, 12, '480', null])('拒絕非法時差 %s', async (utcOffsetMinutes) => {
+    const f = fixture()
+    expect(
+      (
+        await f.call('prepareBatch', {
+          occurrence: { ...occurrence, utcOffsetMinutes },
+          requestId: 'tz',
+        })
+      ).ok,
+    ).toBe(false)
+  })
+  it('以訂閱時區顯示跨日時間，三個任務到期秒數不變', async () => {
+    const f = fixture()
+    const res = await f.call('prepareBatch', {
+      occurrence: { ...occurrence, utcOffsetMinutes: -210 },
+      requestId: 'tz',
+    })
+    const sessionId = res.data.sessionId
+    await authorize(f, sessionId)
+    await f.call('completeAd', { sessionId, requestId: 'ad' })
+    expect(jobs(f)).toHaveLength(3)
+    for (const job of jobs(f)) {
+      expect(job.dueAt).toBe(occurrence.triggerAtUnixSeconds - Number(job.leadSeconds))
+      expect(
+        configModule.notificationData(configured, reference, job.occurrence, 600).time3.value,
+      ).toBe(
+        new Date((Math.round(occurrence.triggerAtUnixSeconds / 60) - 210) * 60000)
+          .toISOString()
+          .slice(0, 16)
+          .replace('T', ' '),
+      )
+    }
+  })
   it('新增配置只公開三模板且舊配置精確四鍵，環境解析 registry', async () => {
     const f = fixture()
     expect(await f.call('getBatchConfig')).toEqual({
