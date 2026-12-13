@@ -283,12 +283,15 @@
               disabled="{{reminderBusy}}"
               aria-role="switch"
               aria-checked="{{reminderChecks[item.key] || false}}"
-              aria-label="{{item.accessibilityLabel}}，{{reminderChecks[item.key] ? '取消提醒' : reminderRewards[item.key] ? '確認訂閱' : '觀看廣告後訂閱提醒'}}{{reminderBusy ? '，正在確認' : ''}}"
+              aria-label="{{item.accessibilityLabel}}，{{reminderChecks[item.key] ? '取消提醒' : reminderRewards[item.key] ? '重試訂閱' : '允許通知並看完廣告後自動訂閱提醒'}}{{reminderBusy ? '，正在確認' : ''}}"
             >
-              <text>{{reminderRewards[item.key] ? '確認訂閱' : '提醒訂閱'}}</text
-              ><view class="reminder-toggle__track" aria-hidden="true"
-                ><view class="reminder-toggle__thumb"></view
-              ></view>
+              <view>
+                <text>{{reminderRewards[item.key] ? '重試訂閱' : '提醒訂閱'}}</text>
+                <text wx:if="{{!reminderChecks[item.key] && !reminderRewards[item.key]}}" class="reminder-toggle__hint">需看廣告</text>
+              </view>
+              <view class="reminder-toggle__track" aria-hidden="true">
+                <view class="reminder-toggle__thumb"></view>
+              </view>
             </button>
           </view>
           <view class="major-events-next__time">
@@ -360,12 +363,15 @@
                   disabled="{{reminderBusy}}"
                   aria-role="switch"
                   aria-checked="{{reminderChecks[eventItem.key] || false}}"
-                  aria-label="{{eventItem.accessibilityLabel}}，{{reminderChecks[eventItem.key] ? '取消提醒' : reminderRewards[eventItem.key] ? '確認訂閱' : '觀看廣告後訂閱提醒'}}{{reminderBusy ? '，正在確認' : ''}}"
+                  aria-label="{{eventItem.accessibilityLabel}}，{{reminderChecks[eventItem.key] ? '取消提醒' : reminderRewards[eventItem.key] ? '重試訂閱' : '允許通知並看完廣告後自動訂閱提醒'}}{{reminderBusy ? '，正在確認' : ''}}"
                 >
-                  <text>{{reminderRewards[eventItem.key] ? '確認訂閱' : '提醒訂閱'}}</text
-                  ><view class="reminder-toggle__track" aria-hidden="true"
-                    ><view class="reminder-toggle__thumb"></view
-                  ></view>
+                  <view>
+                    <text>{{reminderRewards[eventItem.key] ? '重試訂閱' : '提醒訂閱'}}</text>
+                    <text wx:if="{{!reminderChecks[eventItem.key] && !reminderRewards[eventItem.key]}}" class="reminder-toggle__hint">需看廣告</text>
+                  </view>
+                  <view class="reminder-toggle__track" aria-hidden="true">
+                    <view class="reminder-toggle__thumb"></view>
+                  </view>
                 </button>
                 <view class="journey__event-zone">
                   <image
@@ -514,12 +520,15 @@
         disabled="{{reminderBusy}}"
         aria-role="switch"
         aria-checked="{{reminderChecks[detailEventSnapshot.key] || false}}"
-        aria-label="{{detailEventSnapshot.accessibilityLabel}}，{{reminderChecks[detailEventSnapshot.key] ? '取消提醒' : reminderRewards[detailEventSnapshot.key] ? '確認訂閱' : '觀看廣告後訂閱提醒'}}{{reminderBusy ? '，正在確認' : ''}}"
+        aria-label="{{detailEventSnapshot.accessibilityLabel}}，{{reminderChecks[detailEventSnapshot.key] ? '取消提醒' : reminderRewards[detailEventSnapshot.key] ? '重試訂閱' : '允許通知並看完廣告後自動訂閱提醒'}}{{reminderBusy ? '，正在確認' : ''}}"
       >
-        <text>{{reminderRewards[detailEventSnapshot.key] ? '確認訂閱' : '提醒訂閱'}}</text
-        ><view class="reminder-toggle__track" aria-hidden="true"
-          ><view class="reminder-toggle__thumb"></view
-        ></view>
+        <view>
+          <text>{{reminderRewards[detailEventSnapshot.key] ? '重試訂閱' : '提醒訂閱'}}</text>
+          <text wx:if="{{!reminderChecks[detailEventSnapshot.key] && !reminderRewards[detailEventSnapshot.key]}}" class="reminder-toggle__hint">需看廣告</text>
+        </view>
+        <view class="reminder-toggle__track" aria-hidden="true">
+          <view class="reminder-toggle__thumb"></view>
+        </view>
       </button>
     </view>
   </view>

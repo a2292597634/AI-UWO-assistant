@@ -458,29 +458,34 @@ export const createMajorEventReminderController = (options: Options) => {
           )
           return
         }
-        if (!state.rewards[key]) {
-          const result = await watchSubscriptionAd(platform, 'majorEvent')
-          if (destroyed) return
-          if (result.completed) {
-            if (!validTemplates().length) {
-              notice('本場所有提醒時點均已錯過。')
-              return
-            }
-            state.rewards[key] = true
-          }
-          if (result.message) notice(result.message)
-          return
-        }
-        // 第一個await及任何服務呼叫之前，同一點擊堆疊只發起一次原生授權。
+        // 授權必須在點擊時同步發起。觀看期間不寫入雲端，也不提前打開開關。
         const results = await platform.subscribeBatch(validTemplates().map((t) => t.templateId))
         if (destroyed) return
-        const valid = validTemplates()
-        if (!valid.length) {
+        const authorized = validTemplates()
+        if (!authorized.length) {
           notice('本場所有提醒時點均已錯過。')
           return
         }
-        if (!valid.every((t) => results[t.templateId] === 'accept')) {
+        if (!authorized.every((t) => results[t.templateId] === 'accept')) {
           notice('提醒未開通，請至右上角「…」→設置→訂閱消息開啟。')
+          return
+        }
+        if (!state.rewards[key]) {
+          const result = await watchSubscriptionAd(platform, 'majorEvent')
+          if (destroyed) return
+          if (!result.completed) {
+            notice(result.message)
+            return
+          }
+          state.rewards[key] = true
+        }
+        // 同頁登記失敗可沿用本場觀看紀錄，只提交仍有效且本次獲准的時點。
+        const valid = authorized.filter(
+          (t) => snapshot.triggerAtUnixSeconds - t.leadSeconds > now(),
+        )
+        if (!valid.length) {
+          delete state.rewards[key]
+          notice('本場所有提醒時點均已錯過。')
           return
         }
         operation = {

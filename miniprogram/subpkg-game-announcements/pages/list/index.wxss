@@ -141,6 +141,13 @@ button.notice-reminder[disabled]:not([type]) {
   outline-offset: 4rpx;
 }
 
+.notice-reminder__hint {
+  display: block;
+  color: var(--uwo-color-text-secondary);
+  font-size: var(--uwo-font-size-minimum-action);
+  font-weight: 400;
+}
+
 .notice-reminder__track {
   display: flex;
   flex: 0 0 68rpx;

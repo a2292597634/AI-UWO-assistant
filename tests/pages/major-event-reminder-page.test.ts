@@ -79,7 +79,7 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 describe('提醒頁面單開關接線', () => {
-  it('完整觀看只解鎖本場，再點確認才授權並建立提醒', async () => {
+  it('單次點擊立即授權，看完自動建立提醒', async () => {
     const log = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const templates = ([10800, 3600, 600] as const).map((leadSeconds, i) => ({
       leadSeconds,
@@ -112,17 +112,16 @@ describe('提醒頁面單開關接線', () => {
     p.onViewTap({ currentTarget: { dataset: { view: 'type' } } } as never)
     const item = p.data.nextEvents.find((i) => i.triggerAtUnixSeconds > Date.now() / 1000 + 10800)!
     expect(wxStub.createRewardedVideoAd).not.toHaveBeenCalled()
-    await p.onReminderTap(event(item.key))
-    expect(wxStub.requestSubscribeMessage).not.toHaveBeenCalled()
-    expect(p.data.reminderRewards[item.key]).toBe(true)
-    expect(p.data.reminderChecks[item.key]).not.toBe(true)
     const pending = p.onReminderTap(event(item.key))
+    expect(wxStub.requestSubscribeMessage).toHaveBeenCalledOnce()
+    expect(wxStub.createRewardedVideoAd).not.toHaveBeenCalled()
+    expect(p.data.reminderChecks[item.key]).not.toBe(true)
     await vi.advanceTimersByTimeAsync(0)
     await pending
     expect(wxStub.createRewardedVideoAd).toHaveBeenCalledWith(
       expect.objectContaining({ adUnitId: 'adunit-major' }),
     )
-    expect(wxStub.showModal).toHaveBeenCalledOnce()
+    expect(wxStub.showModal).not.toHaveBeenCalled()
     expect(p.data.reminderRewards[item.key]).toBeFalsy()
     expect(wxStub.setClipboardData).not.toHaveBeenCalled()
     expect(actions).not.toContain('completeAd')
@@ -159,7 +158,7 @@ describe('提醒頁面單開關接線', () => {
     expect(malformed.data.detailEventSnapshot).toBeNull()
     for (const instance of [p, baseline, linked, invalid, malformed]) instance.onUnload()
   })
-  it('舊A完整ad確定expired退役後開關可用，B另看廣告再授權且保存A收據', async () => {
+  it('舊A完整ad確定expired退役後開關可用，B先授權再看廣告且保存A收據', async () => {
     const templates = ([10800, 3600, 600] as const).map((leadSeconds, i) => ({
       leadSeconds,
       templateId: String(i + 1).repeat(43),
@@ -212,7 +211,6 @@ describe('提醒頁面單開關接線', () => {
     expect(p.data.reminderBusy).toBe(false)
     p.onViewTap({ currentTarget: { dataset: { view: 'type' } } } as never)
     const b = p.data.nextEvents.find((item) => item.triggerAtUnixSeconds > now + 10800)!
-    await p.onReminderTap(event(b.key))
     const pending = p.onReminderTap(event(b.key))
     expect(wxStub.requestSubscribeMessage).toHaveBeenCalledOnce()
     await vi.advanceTimersByTimeAsync(0)
@@ -247,6 +245,8 @@ describe('提醒頁面單開關接線', () => {
     const wxml = readFileSync('miniprogram/subpkg-trade/pages/popularity/index.wxml', 'utf8')
     expect(wxml.match(/catchtap="onReminderTap"/g)).toHaveLength(3)
     expect(wxml.match(/reminder-toggle--ready/g)).toHaveLength(3)
+    expect(wxml.match(/需看廣告/g)).toHaveLength(3)
+    expect(wxml).not.toContain('確認訂閱')
     expect(wxml).not.toContain('reminder-sheet')
     expect(wxml).not.toContain('onReminderAuthorize')
     expect(wxml).not.toContain('onReminderWatchAd')
@@ -268,7 +268,7 @@ describe('提醒頁面單開關接線', () => {
     expect(wxStub.createRewardedVideoAd).not.toHaveBeenCalled()
     p.onUnload()
   })
-  it('看完廣告再點擊才授權；直接取消無Modal，詳情快照不變', async () => {
+  it('授權後看完廣告自動開通；直接取消無Modal，詳情快照不變', async () => {
     const templates = ([10800, 3600, 600] as const).map((leadSeconds, i) => ({
       leadSeconds,
       templateId: String(i + 1).repeat(43),
@@ -301,8 +301,6 @@ describe('提醒頁面單開關接線', () => {
     p.onViewTap({ currentTarget: { dataset: { view: 'type' } } } as never)
     const item = p.data.nextEvents.find((i) => i.triggerAtUnixSeconds > Date.now() / 1000 + 10800)!
     order.length = 0
-    await p.onReminderTap(event(item.key))
-    expect(order).toEqual([])
     const pending = p.onReminderTap(event(item.key))
     expect(order).toEqual(['native'])
     expect(p.data.reminderChecks[item.key]).not.toBe(true)
