@@ -38,7 +38,10 @@ export const getAnnouncementReminder = () => request({ action: 'status' })
 export const cancelAnnouncementReminder = (revision: number) =>
   request({ action: 'cancel', revision })
 
-export async function requestAnnouncementReminder(status: AnnouncementReminderStatus) {
+export async function requestAnnouncementReminder(
+  status: AnnouncementReminderStatus,
+  afterAuthorization: () => Promise<boolean>,
+) {
   if (!status.templateId || status.state === 'pending' || status.state === 'sending') return null
 
   const { templateId, revision } = status
@@ -50,5 +53,6 @@ export async function requestAnnouncementReminder(status: AnnouncementReminderSt
       fail: () => reject(new Error('微信暫時無法開啟訂閱')),
     })
   })
-  return accepted ? request({ action: 'subscribe', templateId, revision }) : null
+  if (!accepted || !(await afterAuthorization())) return null
+  return request({ action: 'subscribe', templateId, revision })
 }

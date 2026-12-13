@@ -27,10 +27,13 @@
       disabled="{{reminderBusy || reminder.state === 'sending'}}"
       aria-role="switch"
       aria-checked="{{reminder.state === 'pending' || reminder.state === 'sending'}}"
-      aria-label="公告提醒，{{reminder.state === 'pending' ? '取消訂閱' : reminder.state === 'sending' ? '發送中' : reminderRewarded ? '確認訂閱' : '觀看廣告後訂閱下一則公告'}}"
+      aria-label="公告提醒，{{reminder.state === 'pending' ? '取消訂閱' : reminder.state === 'sending' ? '發送中' : reminderRewarded ? '重試訂閱' : '允許通知並看完廣告後自動訂閱下一則公告'}}"
       bindtap="onReminderTap"
     >
-      <text>{{reminderRewarded ? '確認訂閱' : '公告提醒'}}</text>
+      <view>
+        <text>{{reminderRewarded && !reminderBusy ? '重試訂閱' : '公告提醒'}}</text>
+        <text wx:if="{{reminder.state !== 'pending' && reminder.state !== 'sending' && !reminderRewarded}}" class="notice-reminder__hint">需看廣告</text>
+      </view>
       <view class="notice-reminder__track" aria-hidden="true">
         <view class="notice-reminder__thumb"></view>
       </view>

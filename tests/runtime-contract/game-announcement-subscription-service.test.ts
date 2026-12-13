@@ -16,7 +16,7 @@ describe('公告提醒原生授權', () => {
     expect(callFunction).not.toHaveBeenCalled()
   })
 
-  it('點擊後立即發起原生授權，只有同意才登記', async () => {
+  it('點擊立即授權，僅授權且看完才登記', async () => {
     const { requestAnnouncementReminder } =
       await import('../../miniprogram/runtime/game-announcement-subscription-service')
     const callFunction = vi.fn(async () => ({
@@ -27,9 +27,13 @@ describe('公告提醒原生授權', () => {
       requestSubscribeMessage: request,
       cloud: { init: vi.fn(), callFunction },
     })
-    const pending = requestAnnouncementReminder(ready)
+    const complete = vi.fn(async () => true)
+    const pending = requestAnnouncementReminder(ready, complete)
+    expect(complete).not.toHaveBeenCalled()
+    expect(callFunction).not.toHaveBeenCalled()
     expect(request).toHaveBeenCalledOnce()
     await expect(pending).resolves.toMatchObject({ state: 'pending', revision: 1 })
+    expect(complete).toHaveBeenCalledOnce()
     expect(callFunction).toHaveBeenCalledWith({
       name: 'game-announcement-subscriptions',
       data: { action: 'subscribe', templateId, revision: 0 },
@@ -44,7 +48,9 @@ describe('公告提醒原生授權', () => {
       requestSubscribeMessage: ({ success }: NativeRequest) => success({ [templateId]: 'reject' }),
       cloud: { callFunction },
     })
-    await expect(requestAnnouncementReminder(ready)).resolves.toBeNull()
+    const watch = vi.fn(async () => true)
+    await expect(requestAnnouncementReminder(ready, watch)).resolves.toBeNull()
+    expect(watch).not.toHaveBeenCalled()
     expect(callFunction).not.toHaveBeenCalled()
   })
 })

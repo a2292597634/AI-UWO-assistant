@@ -64,34 +64,39 @@ function setup(isEnded: boolean | undefined = true) {
   return { p, wx, ad, callFunction, templateId }
 }
 describe('公告提醒激勵影片', () => {
-  it('連點只播一次，看完後再次點擊才同步請求授權，取消免費，再開需重看', async () => {
-    const { p, wx, ad, callFunction } = setup()
-    await Promise.all([p.onReminderTap(), p.onReminderTap()])
-    expect(wx.showModal).toHaveBeenCalledWith(expect.objectContaining({ confirmText: '觀看廣告' }))
+  it('點擊立即發起授權，看完自動登記，攔截連點，取消免費，再開需重看', async () => {
+    const { p, wx, ad, callFunction, templateId } = setup()
+    const pending = p.onReminderTap()
+    expect(wx.requestSubscribeMessage).toHaveBeenCalledOnce()
+    expect(ad.show).not.toHaveBeenCalled()
+    await Promise.all([pending, p.onReminderTap()])
+    expect(wx.showModal).not.toHaveBeenCalled()
     expect(wx.createRewardedVideoAd).toHaveBeenCalledWith(
       expect.objectContaining({ adUnitId: 'adunit-news' }),
     )
     expect(ad.show).toHaveBeenCalledOnce()
-    expect(wx.requestSubscribeMessage).not.toHaveBeenCalled()
-    expect(callFunction).not.toHaveBeenCalled()
-    expect(p.data.reminderRewarded).toBe(true)
-    const confirm = p.onReminderTap()
-    expect(wx.requestSubscribeMessage).toHaveBeenCalledOnce()
-    await confirm
+    expect(callFunction).toHaveBeenCalledOnce()
+    expect(callFunction).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { action: 'subscribe', templateId, revision: 0 } }),
+    )
     expect(p.data.reminder.state).toBe('pending')
+    expect(p.data.reminderRewarded).toBe(false)
     await p.onReminderTap()
     expect(p.data.reminder.state).toBe('idle')
     expect(ad.show).toHaveBeenCalledOnce()
+    expect(wx.requestSubscribeMessage).toHaveBeenCalledOnce()
     await p.onReminderTap()
     expect(ad.show).toHaveBeenCalledTimes(2)
-    expect(wx.requestSubscribeMessage).toHaveBeenCalledOnce()
+    expect(wx.requestSubscribeMessage).toHaveBeenCalledTimes(2)
     p.onUnload()
     expect(ad.destroy).toHaveBeenCalledOnce()
   })
-  it.each(['skip', 'abort', 'no-id', 'failure', 'sending'])('%s 不授權也不登記', async (mode) => {
-    const { p, wx, callFunction, ad } = setup(false)
-    if (mode === 'skip')
-      wx.showModal.mockImplementationOnce(({ success }) => success({ confirm: false }))
+  it.each(['reject', 'abort', 'no-id', 'failure', 'sending'])('%s 不新增訂閱', async (mode) => {
+    const { p, wx, ad, callFunction, templateId } = setup(false)
+    if (mode === 'reject')
+      wx.requestSubscribeMessage.mockImplementationOnce(({ success }) =>
+        success({ [templateId]: 'reject' }),
+      )
     if (mode === 'no-id') units.announcement = ''
     if (mode === 'failure')
       wx.createRewardedVideoAd.mockImplementationOnce(() => {
@@ -101,25 +106,40 @@ describe('公告提醒激勵影片', () => {
     await p.onReminderTap()
     expect(p.data.reminderRewarded).toBe(false)
     expect(p.data.reminderBusy).toBe(false)
-    expect(wx.requestSubscribeMessage).not.toHaveBeenCalled()
-    expect(callFunction).not.toHaveBeenCalled()
-    expect(ad.show).toHaveBeenCalledTimes(mode === 'abort' ? 1 : 0)
-  })
-  it('拒絕後可在同頁重試，訂閱版本改變需重新觀看', async () => {
-    const { p, wx, callFunction, ad, templateId } = setup()
-    await p.onReminderTap()
-    wx.requestSubscribeMessage.mockImplementationOnce(({ success }) =>
-      success({ [templateId]: 'reject' }),
+    expect(wx.requestSubscribeMessage).toHaveBeenCalledTimes(
+      mode === 'sending' || mode === 'no-id' ? 0 : 1,
     )
-    await p.onReminderTap()
+    expect(ad.show).toHaveBeenCalledTimes(mode === 'abort' ? 1 : 0)
     expect(callFunction).not.toHaveBeenCalled()
-    expect(p.data.reminderRewarded).toBe(true)
-    callFunction.mockResolvedValueOnce({
-      result: { ok: true, data: { templateId, state: 'idle', revision: 2 } },
+  })
+  it('完整觀看前不登記，卸載中斷不送出', async () => {
+    const { p, ad, callFunction } = setup()
+    ad.show.mockImplementationOnce(async () => {})
+    const pending = p.onReminderTap()
+    await vi.waitFor(() => expect(ad.show).toHaveBeenCalledOnce())
+    expect(callFunction).not.toHaveBeenCalled()
+    expect(p.data.reminder.state).toBe('idle')
+    p.onUnload()
+    await pending
+    expect(callFunction).not.toHaveBeenCalled()
+  })
+  it('已看完但登記失敗時同頁重試免重看，狀態版本改變則清除資格', async () => {
+    const { p, callFunction, ad, templateId } = setup()
+    callFunction.mockRejectedValueOnce(Error('network')).mockResolvedValueOnce({
+      result: { ok: true, data: { templateId, state: 'idle', revision: 0 } },
     })
-    await p.loadReminder()
     await p.onReminderTap()
-    expect(ad.show).toHaveBeenCalledTimes(2)
-    expect(wx.requestSubscribeMessage).toHaveBeenCalledOnce()
+    await vi.waitFor(() => expect(p.data.reminderBusy).toBe(false))
+    expect(p.data.reminderRewarded).toBe(true)
+    await p.onReminderTap()
+    expect(ad.show).toHaveBeenCalledOnce()
+    expect(p.data.reminder.state).toBe('pending')
+    await p.onReminderTap()
+    callFunction.mockRejectedValueOnce(Error('network')).mockResolvedValueOnce({
+      result: { ok: true, data: { templateId, state: 'idle', revision: 4 } },
+    })
+    await p.onReminderTap()
+    await vi.waitFor(() => expect(p.data.reminder.revision).toBe(4))
+    expect(p.data.reminderRewarded).toBe(false)
   })
 })

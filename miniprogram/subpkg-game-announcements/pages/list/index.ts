@@ -1,3 +1,4 @@
+import { subscriptionAdUnits } from '../../../runtime/subscription-ad-units'
 import {
   watchSubscriptionAd,
   createMajorEventReminderPlatform,
@@ -82,20 +83,26 @@ Page({
     const version = ++this.reminderVersion
     this.setData({ reminderBusy: true, reminderMessage: '' })
     try {
-      if (reminder.state !== 'pending' && !this.data.reminderRewarded) {
-        this.adPlatform ??= createMajorEventReminderPlatform()
-        const result = await watchSubscriptionAd(this.adPlatform, 'announcement')
-        if (version === this.reminderVersion) {
-          this.setData({ reminderRewarded: result.completed, reminderMessage: result.message })
-        }
+      if (reminder.state !== 'pending' && !subscriptionAdUnits.announcement) {
+        this.setData({ reminderMessage: '提醒廣告尚未設定，暫時無法訂閱。' })
         return
       }
+      let message = '未開啟公告提醒'
       const next = await (reminder.state === 'pending'
         ? cancelAnnouncementReminder(reminder.revision)
-        : requestAnnouncementReminder(reminder))
+        : requestAnnouncementReminder(reminder, async () => {
+            if (version !== this.reminderVersion) return false
+            if (this.data.reminderRewarded) return true
+            this.adPlatform ??= createMajorEventReminderPlatform()
+            const result = await watchSubscriptionAd(this.adPlatform, 'announcement')
+            if (version !== this.reminderVersion) return false
+            message = result.message
+            if (result.completed) this.setData({ reminderRewarded: true })
+            return result.completed
+          }))
       if (version !== this.reminderVersion) return
       if (next) this.setData({ reminder: next, reminderRewarded: false })
-      else this.setData({ reminderMessage: '未開啟公告提醒' })
+      else this.setData({ reminderMessage: message })
     } catch {
       if (version === this.reminderVersion) {
         this.setData({ reminderBusy: false, reminderMessage: '暫時無法確認訂閱，請再試一次' })
