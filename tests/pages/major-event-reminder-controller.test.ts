@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
   ReminderAction,
   ReminderInputs,
@@ -12,13 +12,21 @@ import {
 } from '../../miniprogram/subpkg-trade/controllers/major-event-reminder-controller'
 import { ReminderServiceError } from '../../miniprogram/runtime/major-event-reminder-service'
 const occurrence = { zoneId: 'zone_1', eventTypeId: 'pop1', triggerAtUnixSeconds: 20000 }
+vi.mock('../../miniprogram/runtime/subscription-ad-units', () => ({
+  subscriptionAdUnits: { majorEvent: 'adunit-major', announcement: 'adunit-news' },
+}))
 const templates = ([10800, 3600, 600] as const).map((leadSeconds, i) => ({
   leadSeconds,
   templateId: `template-${i}`,
   title: `標題${i}`,
 }))
 const key = 'zone_1:pop1:20000'
+afterEach(() => vi.unstubAllGlobals())
 function setup() {
+  vi.stubGlobal('wx', {
+    showModal: ({ success }: { success(value: { confirm: boolean }): void }) =>
+      success({ confirm: true }),
+  })
   let time = 1000,
     serial = 0,
     saved: ReminderLocalOperation | null = null,
@@ -134,13 +142,45 @@ function setup() {
   }
 }
 describe('單開關批次提醒與恢復', () => {
-  it('新操作不預載或播放廣告，完整授權直接開通且不虛設廣告完成', async () => {
+  it('未看完不授權，同頁只解鎖對應場次，跨時點再核對有效模板', async () => {
+    const e = setup(),
+      c = e.create()
+    await c.refresh()
+    e.platform.watchAd.mockResolvedValueOnce(false)
+    await c.toggle(occurrence)
+    expect(c.state.rewards[key]).toBeFalsy()
+    await c.toggle(occurrence)
+    expect(c.state.rewards[key]).toBe(true)
+    await c.toggle({ ...occurrence, zoneId: 'zone_2' })
+    expect(e.platform.watchAd).toHaveBeenCalledTimes(3)
+    expect(e.platform.subscribeBatch).not.toHaveBeenCalled()
+    e.setTime(9300)
+    await c.toggle(occurrence)
+    expect(e.platform.subscribeBatch).toHaveBeenCalledWith(['template-1', 'template-2'])
+    expect(c.state.rewards[key]).toBeFalsy()
+    expect(c.state.rewards['zone_2:pop1:20000']).toBe(true)
+  })
+  it('觀影期間所有時點過期，不再引導確認或請求授權', async () => {
+    const e = setup(),
+      c = e.create()
+    await c.refresh()
+    e.platform.watchAd.mockImplementationOnce(async () => {
+      e.setTime(19400)
+      return true
+    })
+    await c.toggle(occurrence)
+    expect(c.state.rewards[key]).toBeFalsy()
+    expect(c.state.message).toContain('錯過')
+    expect(e.platform.subscribeBatch).not.toHaveBeenCalled()
+  })
+  it('新操作不預載，完整觀看後再授權，保留原雲端協議', async () => {
     const e = setup()
     const c = e.create()
     await c.refresh()
     await c.toggle(occurrence)
+    await c.toggle(occurrence)
     expect(e.platform.preloadAd).not.toHaveBeenCalled()
-    expect(e.platform.watchAd).not.toHaveBeenCalled()
+    expect(e.platform.watchAd).toHaveBeenCalledTimes(1)
     expect(e.calls.map((call) => call.action)).toEqual([
       'getBatchConfig',
       'list',
@@ -209,7 +249,8 @@ describe('單開關批次提醒與恢復', () => {
       await next.refresh()
       expect(next.state.ready).toBe(true)
       await next.toggle({ ...occurrence, zoneId: 'zone_2' })
-      expect(e.platform.watchAd).not.toHaveBeenCalled()
+      await next.toggle({ ...occurrence, zoneId: 'zone_2' })
+      expect(e.platform.watchAd).toHaveBeenCalledTimes(1)
       expect(e.platform.subscribeBatch).toHaveBeenCalledOnce()
       expect(e.storage.read()).toMatchObject({ receipts: [{ prepareRequestId: 'old-p' }] })
     },
@@ -371,7 +412,7 @@ describe('單開關批次提醒與恢復', () => {
     ).toBeNull()
   })
   it.each(['server-credit', 'receipt', 'cancel', 'new-direct'] as const)(
-    '20份有效收據時%s不擋免費開通或取消且保留原始收據',
+    '20份有效收據時%s不擋觀看後開通或取消且保留原始收據',
     async (kind) => {
       const e = setup()
       const receipts = Array.from({ length: 20 }, (_, i) => ({
@@ -404,8 +445,9 @@ describe('單開關批次提醒與恢復', () => {
       })
       const c = e.create()
       await c.refresh()
+      if (kind !== 'cancel') await c.toggle(occurrence)
       await c.toggle(occurrence)
-      expect(e.platform.watchAd).not.toHaveBeenCalled()
+      expect(e.platform.watchAd).toHaveBeenCalledTimes(kind === 'cancel' ? 0 : 1)
       if (kind === 'cancel') {
         expect(e.platform.subscribeBatch).not.toHaveBeenCalled()
         expect(c.isChecked(key)).toBe(false)
@@ -535,17 +577,18 @@ describe('單開關批次提醒與恢復', () => {
       c = e.create()
     await c.refresh()
     e.order.length = 0
+    await c.toggle(occurrence)
     const p = c.toggle(occurrence)
     expect(e.order).toEqual(['native'])
     expect(c.isChecked(key)).toBe(false)
     await p
     expect(e.order).toEqual(['native', 'prepareBatch', 'authorizeBatch', 'activateAuthorized'])
     expect(e.platform.subscribeBatch).toHaveBeenCalledWith(templates.map((t) => t.templateId))
-    expect(e.platform.watchAd).not.toHaveBeenCalled()
+    expect(e.platform.watchAd).toHaveBeenCalledTimes(1)
     expect(c.isChecked(key)).toBe(true)
     expect(e.notice).toHaveBeenLastCalledWith(expect.stringContaining('3 次'))
   })
-  it.each(['reject', 'ban', 'filter', 'error'])('部分%s不準備、不播放廣告', async (status) => {
+  it.each(['reject', 'ban', 'filter', 'error'])('部分%s不準備、不重播廣告', async (status) => {
     const e = setup(),
       c = e.create()
     await c.refresh()
@@ -556,8 +599,9 @@ describe('單開關批次提醒與恢復', () => {
       ) as never,
     )
     await c.toggle(occurrence)
+    await c.toggle(occurrence)
     expect(e.order).toEqual([])
-    expect(e.platform.watchAd).not.toHaveBeenCalled()
+    expect(e.platform.watchAd).toHaveBeenCalledTimes(1)
     expect(c.isChecked(key)).toBe(false)
     expect(e.notice).toHaveBeenLastCalledWith('提醒未開通，請至右上角「…」→設置→訂閱消息開啟。')
   })
@@ -570,6 +614,7 @@ describe('單開關批次提醒與恢復', () => {
       c = e.create()
     await c.refresh()
     e.setTime(time)
+    if (count) await c.toggle(occurrence)
     await c.toggle(occurrence)
     expect(e.platform.subscribeBatch).toHaveBeenCalledTimes(count ? 1 : 0)
     if (count)
@@ -587,12 +632,14 @@ describe('單開關批次提醒與恢復', () => {
       return Object.fromEntries(ids.map((id, i) => [id, i === 0 ? 'reject' : 'accept'])) as never
     })
     await c.toggle(occurrence)
-    expect(e.platform.watchAd).not.toHaveBeenCalled()
+    await c.toggle(occurrence)
+    expect(e.platform.watchAd).toHaveBeenCalledTimes(1)
   })
-  it('取消使用點擊場版本，免授權廣告；重開重新授權免費開通', async () => {
+  it('取消使用點擊場版本，免授權廣告；重開需重新觀看及授權', async () => {
     const e = setup(),
       c = e.create()
     await c.refresh()
+    await c.toggle(occurrence)
     await c.toggle(occurrence)
     await c.toggle(occurrence)
     expect(e.calls.find((x) => x.action === 'cancel')?.input).toMatchObject({
@@ -601,8 +648,9 @@ describe('單開關批次提醒與恢復', () => {
     })
     expect(c.isChecked(key)).toBe(false)
     await c.toggle(occurrence)
+    await c.toggle(occurrence)
     expect(c.isChecked(key)).toBe(true)
-    expect(e.platform.watchAd).not.toHaveBeenCalled()
+    expect(e.platform.watchAd).toHaveBeenCalledTimes(2)
     expect(e.calls.some((x) => x.action === 'activateAuthorized')).toBe(true)
   })
   it('未確認activateAuthorized同requestId恢復且不再原生授權或廣告', async () => {
@@ -610,6 +658,7 @@ describe('單開關批次提醒與恢復', () => {
       c = e.create()
     await c.refresh()
     e.fail('activateAuthorized')
+    await c.toggle(occurrence)
     await c.toggle(occurrence)
     const saved = e.storage.read()!
     expect(saved.adFinished).toBe(false)
@@ -624,9 +673,9 @@ describe('單開關批次提醒與恢復', () => {
       saved.pending!.input,
     ])
     expect(e.platform.subscribeBatch).toHaveBeenCalledOnce()
-    expect(e.platform.watchAd).not.toHaveBeenCalled()
+    expect(e.platform.watchAd).toHaveBeenCalledTimes(1)
   })
-  it('儲存失敗不播放廣告', async () => {
+  it('儲存失敗不重播廣告', async () => {
     const e = setup(),
       c = e.create()
     await c.refresh()
@@ -634,7 +683,8 @@ describe('單開關批次提醒與恢復', () => {
       throw Error('儲存失敗')
     }
     await c.toggle(occurrence)
-    expect(e.platform.watchAd).not.toHaveBeenCalled()
+    await c.toggle(occurrence)
+    expect(e.platform.watchAd).toHaveBeenCalledTimes(1)
   })
   it('v1 pending保留原requestId，adFinished恢復無授權廣告', async () => {
     const e = setup()
@@ -674,6 +724,7 @@ describe('單開關批次提醒與恢復', () => {
       await c.refresh()
       e.fail(action)
       await c.toggle(occurrence)
+      await c.toggle(occurrence)
       const saved = e.storage.read()!
       expect(saved.pending?.action).toBe(action)
       c.destroy()
@@ -685,13 +736,14 @@ describe('單開關批次提醒與恢復', () => {
         saved.pending!.input,
       ])
       expect(e.platform.subscribeBatch).toHaveBeenCalledOnce()
-      expect(e.platform.watchAd).not.toHaveBeenCalled()
+      expect(e.platform.watchAd).toHaveBeenCalledTimes(1)
     },
   )
   it('跨場取消取該場版本，不借前場session；sending／unknown保留checked及Toast', async () => {
     const e = setup(),
       c = e.create()
     await c.refresh()
+    await c.toggle(occurrence)
     await c.toggle(occurrence)
     const other = { ...occurrence, zoneId: 'zone_2' }
     const otherKey = 'zone_2:pop1:20000'
@@ -706,7 +758,7 @@ describe('單開關批次提醒與恢復', () => {
     })
     expect(c.isChecked(otherKey)).toBe(true)
     expect(e.notice).toHaveBeenLastCalledWith(expect.stringContaining('可能仍會收到'))
-    expect(e.platform.watchAd).not.toHaveBeenCalled()
+    expect(e.platform.watchAd).toHaveBeenCalledTimes(1)
   })
   it('忙碌切場及前景不改操作快照，不提前再次授權', async () => {
     const e = setup(),
@@ -719,6 +771,7 @@ describe('單開關批次提醒與恢復', () => {
           finish = r
         }),
     )
+    await c.toggle(occurrence)
     const p = c.toggle(occurrence)
     while (!finish) await Promise.resolve()
     const count = e.calls.length
@@ -748,6 +801,7 @@ describe('單開關批次提醒與恢復', () => {
     await c.refresh()
     e.platform.subscribeBatch.mockResolvedValueOnce({} as never)
     await c.toggle(occurrence)
+    await c.toggle(occurrence)
     expect(c.isChecked(key)).toBe(false)
     let finish!: (v: Record<string, 'accept'>) => void
     e.platform.subscribeBatch.mockImplementationOnce(
@@ -771,7 +825,7 @@ describe('單開關批次提醒與恢復', () => {
     finish(Object.fromEntries(templates.map((t) => [t.templateId, 'accept'])))
     await pending
     expect(e.storage.read()).toEqual(saved)
-    expect(e.platform.watchAd).not.toHaveBeenCalled()
+    expect(e.platform.watchAd).toHaveBeenCalledTimes(1)
   })
   it('activateAuthorized持久化沿用v1，拒絕不同session，恢復時不消耗歷史廣告收據', async () => {
     const e = setup()
@@ -851,6 +905,7 @@ describe('單開關批次提醒與恢復', () => {
         }
         return result
       }
+      await c.toggle(occurrence)
       const p = c.toggle(occurrence)
       while (e.storage.read()?.pending?.action !== 'authorizeBatch') await Promise.resolve()
       c.destroy()

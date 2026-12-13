@@ -1,4 +1,9 @@
 import {
+  watchSubscriptionAd,
+  createMajorEventReminderPlatform,
+  type MajorEventReminderPlatform,
+} from '../../../runtime/major-event-reminder-platform'
+import {
   formatAnnouncementTime,
   isAnnouncementId,
   listAnnouncements,
@@ -18,6 +23,7 @@ type ListItem = AnnouncementSummary & { timeLabel: string }
 Page({
   requestVersion: 0,
   reminderVersion: 0,
+  adPlatform: null as MajorEventReminderPlatform | null,
   loadedAt: 0,
   data: {
     keyword: '',
@@ -29,6 +35,7 @@ Page({
     error: '',
     retryAppend: false,
     reminder: { templateId: '', state: 'idle', revision: 0 } as AnnouncementReminderStatus,
+    reminderRewarded: false,
     reminderBusy: false,
     reminderMessage: '',
   },
@@ -43,13 +50,22 @@ Page({
   onUnload() {
     this.requestVersion++
     this.reminderVersion++
+    this.adPlatform?.destroy()
+    this.adPlatform = null
   },
 
   async loadReminder() {
     const version = ++this.reminderVersion
     try {
       const reminder = await getAnnouncementReminder()
-      if (version === this.reminderVersion) this.setData({ reminder })
+      if (version !== this.reminderVersion) return
+      const current = this.data.reminder
+      const reset =
+        reminder.templateId !== current.templateId ||
+        reminder.revision !== current.revision ||
+        reminder.state === 'pending' ||
+        reminder.state === 'sending'
+      this.setData({ reminder, ...(reset ? { reminderRewarded: false, reminderMessage: '' } : {}) })
     } catch {
       // 讀取公告列表時，提醒服務可能還未啟用。
     }
@@ -57,15 +73,28 @@ Page({
 
   async onReminderTap() {
     const { reminder, reminderBusy } = this.data
-    if (reminderBusy || reminder.state === 'sending') return
+    if (
+      reminderBusy ||
+      reminder.state === 'sending' ||
+      (!reminder.templateId && reminder.state !== 'pending')
+    )
+      return
     const version = ++this.reminderVersion
     this.setData({ reminderBusy: true, reminderMessage: '' })
     try {
+      if (reminder.state !== 'pending' && !this.data.reminderRewarded) {
+        this.adPlatform ??= createMajorEventReminderPlatform()
+        const result = await watchSubscriptionAd(this.adPlatform, 'announcement')
+        if (version === this.reminderVersion) {
+          this.setData({ reminderRewarded: result.completed, reminderMessage: result.message })
+        }
+        return
+      }
       const next = await (reminder.state === 'pending'
         ? cancelAnnouncementReminder(reminder.revision)
         : requestAnnouncementReminder(reminder))
       if (version !== this.reminderVersion) return
-      if (next) this.setData({ reminder: next })
+      if (next) this.setData({ reminder: next, reminderRewarded: false })
       else this.setData({ reminderMessage: '未開啟公告提醒' })
     } catch {
       if (version === this.reminderVersion) {

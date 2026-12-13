@@ -1,3 +1,4 @@
+import { subscriptionAdUnits } from '../../miniprogram/runtime/subscription-ad-units'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMajorEventReminderPlatform } from '../../miniprogram/runtime/major-event-reminder-platform'
 
@@ -34,6 +35,26 @@ const setup = () => {
   }
 }
 describe('提醒原生平台生命週期', () => {
+  it('新端公告與大流行使用各自已開啟的激勵廣告位', () => {
+    expect(subscriptionAdUnits).toEqual({
+      announcement: 'adunit-32c4d12ff2748431',
+      majorEvent: 'adunit-0c96c266d2c6d94d',
+    })
+  })
+  it('停用分享替代頁，關閉結果缺失或不是完整觀看時不發放資格', async () => {
+    const e = setup(),
+      p = createMajorEventReminderPlatform()
+    for (const result of [undefined, {}, { isEnded: false }]) {
+      const pending = p.watchAd('adunit-test')
+      e.close(result)
+      expect(await pending).toBe(false)
+    }
+    expect(e.createRewardedVideoAd).toHaveBeenCalledWith({
+      adUnitId: 'adunit-test',
+      disableFallbackSharePage: true,
+    })
+    p.destroy()
+  })
   it.each(['resolve', 'reject'])('重載事件終止後不再展示且無殘留計時：%s', async (outcome) => {
     const e = setup()
     vi.spyOn(console, 'warn').mockImplementation(() => {})

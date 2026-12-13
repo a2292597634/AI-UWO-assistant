@@ -283,9 +283,9 @@
               disabled="{{reminderBusy}}"
               aria-role="switch"
               aria-checked="{{reminderChecks[item.key] || false}}"
-              aria-label="{{item.accessibilityLabel}}，提醒訂閱{{reminderBusy ? '，正在確認' : ''}}"
+              aria-label="{{item.accessibilityLabel}}，{{reminderChecks[item.key] ? '取消提醒' : reminderRewards[item.key] ? '確認訂閱' : '觀看廣告後訂閱提醒'}}{{reminderBusy ? '，正在確認' : ''}}"
             >
-              <text>提醒訂閱</text
+              <text>{{reminderRewards[item.key] ? '確認訂閱' : '提醒訂閱'}}</text
               ><view class="reminder-toggle__track" aria-hidden="true"
                 ><view class="reminder-toggle__thumb"></view
               ></view>
@@ -360,9 +360,9 @@
                   disabled="{{reminderBusy}}"
                   aria-role="switch"
                   aria-checked="{{reminderChecks[eventItem.key] || false}}"
-                  aria-label="{{eventItem.accessibilityLabel}}，提醒訂閱{{reminderBusy ? '，正在確認' : ''}}"
+                  aria-label="{{eventItem.accessibilityLabel}}，{{reminderChecks[eventItem.key] ? '取消提醒' : reminderRewards[eventItem.key] ? '確認訂閱' : '觀看廣告後訂閱提醒'}}{{reminderBusy ? '，正在確認' : ''}}"
                 >
-                  <text>提醒訂閱</text
+                  <text>{{reminderRewards[eventItem.key] ? '確認訂閱' : '提醒訂閱'}}</text
                   ><view class="reminder-toggle__track" aria-hidden="true"
                     ><view class="reminder-toggle__thumb"></view
                   ></view>
@@ -514,9 +514,9 @@
         disabled="{{reminderBusy}}"
         aria-role="switch"
         aria-checked="{{reminderChecks[detailEventSnapshot.key] || false}}"
-        aria-label="{{detailEventSnapshot.accessibilityLabel}}，提醒訂閱{{reminderBusy ? '，正在確認' : ''}}"
+        aria-label="{{detailEventSnapshot.accessibilityLabel}}，{{reminderChecks[detailEventSnapshot.key] ? '取消提醒' : reminderRewards[detailEventSnapshot.key] ? '確認訂閱' : '觀看廣告後訂閱提醒'}}{{reminderBusy ? '，正在確認' : ''}}"
       >
-        <text>提醒訂閱</text
+        <text>{{reminderRewards[detailEventSnapshot.key] ? '確認訂閱' : '提醒訂閱'}}</text
         ><view class="reminder-toggle__track" aria-hidden="true"
           ><view class="reminder-toggle__thumb"></view
         ></view>
