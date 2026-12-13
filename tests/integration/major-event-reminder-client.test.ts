@@ -19,6 +19,9 @@ const nextEvent = (now: number) =>
     nowUnixSeconds: now,
     horizonHours: 168,
   }).find((item) => item.triggerAtUnixSeconds > now + 10800 && item.key !== event.key)!
+vi.mock('../../miniprogram/runtime/subscription-ad-units', () => ({
+  subscriptionAdUnits: { majorEvent: 'adunit-major', announcement: 'adunit-news' },
+}))
 const templates = ([10800, 3600, 600] as const).map((leadSeconds, i) => ({
   leadSeconds,
   templateId: String(i + 1).repeat(43),
@@ -47,6 +50,8 @@ function setup(offset = 12000) {
   const order: string[] = [],
     ids: string[] = []
   const wxStub = {
+    showModal: ({ success }: { success(value: { confirm: boolean }): void }) =>
+      success({ confirm: true }),
     requestSubscribeMessage: vi.fn(({ tmplIds, success }) => {
       order.push('native')
       success(Object.fromEntries(tmplIds.map((id: string) => [id, 'accept'])))
@@ -176,19 +181,21 @@ describe('單開關前後端真本地交易整合', () => {
     await next.refresh()
     expect(next.state.ready).toBe(true)
     const b = nextEvent(event.triggerAtUnixSeconds)
+    await next.toggle(b)
     const pending = next.toggle(b)
     expect(e.order[e.order.length - 1]).toBe('native')
     await pending
     expect(next.isChecked(b.key)).toBe(true)
-    expect(e.ad).not.toHaveBeenCalled()
+    expect(e.ad).toHaveBeenCalledTimes(1)
     expect(e.wxStub.requestSubscribeMessage).toHaveBeenCalledOnce()
     expect(e.storage.read()).toMatchObject({ receipts: [{ prepareRequestId: 'original-p' }] })
   })
-  it('免費開通請求未抵後端，跨開始後確定expired；同ID重放且B可重新授權', async () => {
+  it('觀看後開通請求未抵後端，跨開始後確定expired；同ID重放且B可重新授權', async () => {
     const e = setup(),
       c = e.create()
     await c.refresh()
     e.drop()
+    await c.toggle(event)
     await c.toggle(event)
     expect(c.state.unconfirmed).toBe(true)
     const original = e.storage.read()!
@@ -199,14 +206,16 @@ describe('單開關前後端真本地交易整合', () => {
     expect(next.state.ready).toBe(true)
     expect(e.ids).toEqual([original.pending!.input.requestId, original.pending!.input.requestId])
     await next.toggle(nextEvent(event.triggerAtUnixSeconds))
-    expect(e.ad).not.toHaveBeenCalled()
+    await next.toggle(nextEvent(event.triggerAtUnixSeconds))
+    expect(e.ad).toHaveBeenCalledTimes(2)
     expect(e.wxStub.requestSubscribeMessage).toHaveBeenCalledTimes(2)
   })
-  it('免費開通stale-session不虛設廣告收據，新授權新session可重開', async () => {
+  it('觀看後開通stale-session不虛設廣告收據，新授權新session可重開', async () => {
     const e = setup(),
       c = e.create()
     await c.refresh()
     e.drop()
+    await c.toggle(event)
     await c.toggle(event)
     const list = await e.backend.dispatch('list', {}, 'client-owner')
     expect(
@@ -229,22 +238,24 @@ describe('單開關前後端真本地交易整合', () => {
     expect(next.state.unconfirmed).toBe(false)
     expect(e.storage.read()?.receipts ?? []).toEqual([])
     await next.toggle(event)
+    await next.toggle(event)
     expect(next.isChecked(event.key)).toBe(true)
-    expect(e.ad).not.toHaveBeenCalled()
+    expect(e.ad).toHaveBeenCalledTimes(2)
     expect(e.wxStub.requestSubscribeMessage).toHaveBeenCalledTimes(2)
     expect(e.jobs()).toHaveLength(3)
   })
-  it('一次原生三模板accept直接產生三個各自模板job；取消再開重新授權免廣告', async () => {
+  it('一次原生三模板accept直接產生三個各自模板job；取消再開重新觀看並授權', async () => {
     const e = setup(),
       c = e.create()
     await c.refresh()
     e.order.length = 0
+    await c.toggle(event)
     const p = c.toggle(event)
     expect(e.order).toEqual(['native'])
     expect(c.isChecked(event.key)).toBe(false)
     await p
     expect(e.wxStub.requestSubscribeMessage).toHaveBeenCalledOnce()
-    expect(e.ad).not.toHaveBeenCalled()
+    expect(e.ad).toHaveBeenCalledTimes(1)
     expect(c.isChecked(event.key)).toBe(true)
     expect(
       e
@@ -256,15 +267,17 @@ describe('單開關前後端真本地交易整合', () => {
     expect(c.isChecked(event.key)).toBe(false)
     expect(e.wxStub.requestSubscribeMessage).toHaveBeenCalledOnce()
     await c.toggle(event)
+    await c.toggle(event)
     expect(c.isChecked(event.key)).toBe(true)
-    expect(e.ad).not.toHaveBeenCalled()
+    expect(e.ad).toHaveBeenCalledTimes(2)
     expect(e.jobs()).toHaveLength(3)
   })
-  it('未確認免費開通按相同request重放，不增加job、不再要求微信或ad', async () => {
+  it('未確認觀看後開通按相同request重放，不增加job、不再要求微信或ad', async () => {
     const e = setup(),
       c = e.create()
     await c.refresh()
     e.lose()
+    await c.toggle(event)
     await c.toggle(event)
     expect(c.state.unconfirmed).toBe(true)
     expect(c.isChecked(event.key)).toBe(false)
@@ -275,7 +288,7 @@ describe('單開關前後端真本地交易整合', () => {
     expect(e.ids).toHaveLength(2)
     expect(e.ids[0]).toBe(e.ids[1])
     expect(e.jobs()).toHaveLength(3)
-    expect(e.ad).not.toHaveBeenCalled()
+    expect(e.ad).toHaveBeenCalledTimes(1)
     expect(e.wxStub.requestSubscribeMessage).toHaveBeenCalledOnce()
   })
   it('開通跨過3h只建2job；全部時點跨過不補發且允許另一場', async () => {
@@ -284,17 +297,20 @@ describe('單開關前後端真本地交易整合', () => {
     await c.refresh()
     e.advanceAtActivation(event.triggerAtUnixSeconds - 10780)
     await c.toggle(event)
+    await c.toggle(event)
     expect(c.state.subscription?.adCompleted).toBe(false)
     expect(e.jobs()).toHaveLength(2)
     expect(c.state.message).toContain('2 次')
     const other = nextEvent(event.triggerAtUnixSeconds)
     e.advanceAtActivation(other.triggerAtUnixSeconds - 500)
     await c.toggle(other)
+    await c.toggle(other)
     expect(c.state.subscription?.adCompleted).toBe(false)
     expect(c.state.unconfirmed).toBe(false)
     expect(e.jobs()).toHaveLength(2)
     await c.toggle(nextEvent(other.triggerAtUnixSeconds))
-    expect(e.ad).not.toHaveBeenCalled()
+    await c.toggle(nextEvent(other.triggerAtUnixSeconds))
+    expect(e.ad).toHaveBeenCalledTimes(3)
     expect(e.jobs()).toHaveLength(5)
   })
   it.each(['prepare', 'authorize', 'completeAd', 'activate', 'cancel'] as const)(
@@ -363,6 +379,7 @@ describe('單開關前後端真本地交易整合', () => {
     expect(c.state.unconfirmed).toBe(false)
     expect(e.jobs()).toHaveLength(0)
     await c.toggle(nextEvent(event.triggerAtUnixSeconds))
-    expect(e.ad).not.toHaveBeenCalled()
+    await c.toggle(nextEvent(event.triggerAtUnixSeconds))
+    expect(e.ad).toHaveBeenCalledTimes(1)
   })
 })

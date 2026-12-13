@@ -2,6 +2,8 @@
   "name": "遊戲公告提醒入口",
   "entry": "/subpkg-game-announcements/pages/list/index",
   "watchPaths": [
+    "miniprogram/runtime/subscription-ad-units.ts",
+    "miniprogram/runtime/major-event-reminder-platform.ts",
     "miniprogram/runtime/game-announcement-subscription-service.ts",
     "miniprogram/subpkg-game-announcements/pages/list/"
   ],

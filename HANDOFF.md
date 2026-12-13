@@ -16,6 +16,7 @@
 | phase-20261212-10071301-announcement-share       | 2026-12-12 11:35 +08:00 | ready | [遊戲公告分享](docs/superpowers/handoffs/2026-12-12-game-announcement-share.md)          | 已獲整合及開發版上傳授權，完成狀態見本機交付記錄           |
 | phase-20261211-22191001-game-announcements-ui    | 2026-12-11 22:43 +08:00 | ready | [遊戲公告介面調整](docs/superpowers/handoffs/2026-12-11-game-announcements-ui.md)        | 依授權合併並上傳開發版，收據見本機任務證據                 |
 
+| phase-20261213-17411301-subscription-reward | 2026-12-13 18:20 +08:00 | blocked | [訂閱激勵影片](docs/superpowers/handoffs/2026-12-13-subscription-reward.md) | 待新端安全測試與真機驗收 |
 | phase-20261208-10320001-world-map-salvage | 2026-12-08 11:26 +08:00 | ready | [世界地圖打撈與兌換預填](docs/superpowers/handoffs/2026-12-08-world-map-salvage.md) | 核對 PR 合併和遠端 Verify |
 | phase-20261211-10571901-game-announcements | 2026-12-11 21:09 +08:00 | ready | [遊戲公告雲端同步與訂閱](docs/superpowers/handoffs/2026-12-11-game-announcements.md) | 二期微信定時已核驗，待真機授權與實收 |
 

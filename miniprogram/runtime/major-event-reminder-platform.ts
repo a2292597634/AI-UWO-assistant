@@ -1,3 +1,4 @@
+import { subscriptionAdUnits } from './subscription-ad-units'
 import {
   createReminderAdDiagnostic,
   ReminderAdError,
@@ -64,7 +65,7 @@ export const createMajorEventReminderPlatform = (): MajorEventReminderPlatform =
     if (!ad) {
       currentAdUnitId = adUnitId
       phase = 'create'
-      ad = wx.createRewardedVideoAd({ adUnitId })
+      ad = wx.createRewardedVideoAd({ adUnitId, disableFallbackSharePage: true })
       ad.onClose(onClose)
       ad.onError(onError)
     }
@@ -195,5 +196,35 @@ export const createMajorEventReminderPlatform = (): MajorEventReminderPlatform =
         ad = null
       }
     },
+  }
+}
+
+const targets = { majorEvent: '本場大流行提醒', announcement: '下一則遊戲公告提醒' }
+
+/** 廣告回調只解鎖確認按鈕，訂閱授權必須由下一次實際點擊發起。 */
+export async function watchSubscriptionAd(
+  platform: Pick<MajorEventReminderPlatform, 'watchAd'>,
+  target: keyof typeof targets,
+) {
+  const adUnitId = subscriptionAdUnits[target]
+  if (!adUnitId) return { completed: false, message: '提醒廣告尚未設定，暫時無法訂閱。' }
+  try {
+    const confirmed = await new Promise<boolean>((resolve, reject) => {
+      wx.showModal({
+        title: '觀看廣告後訂閱',
+        content: '看完影片後，請點「確認訂閱」並允許微信通知，開啟' + targets[target] + '。',
+        confirmText: '觀看廣告',
+        cancelText: '取消',
+        success: ({ confirm }) => resolve(confirm),
+        fail: reject,
+      })
+    })
+    if (!confirmed) return { completed: false, message: '' }
+    if (await platform.watchAd(adUnitId)) {
+      return { completed: true, message: '請點「確認訂閱」開啟提醒。' }
+    }
+    return { completed: false, message: '未完整觀看廣告，提醒尚未開啟。' }
+  } catch {
+    return { completed: false, message: '廣告暫時無法播放，請稍後再試。' }
   }
 }

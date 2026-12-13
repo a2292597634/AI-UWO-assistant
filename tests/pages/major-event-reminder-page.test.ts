@@ -5,6 +5,9 @@ import type {
   MajorEventPageData,
 } from '../../miniprogram/subpkg-trade/pages/popularity/index'
 import { configured, load, memoryRepository, reference } from '../major-event-reminder/helpers'
+vi.mock('../../miniprogram/runtime/subscription-ad-units', () => ({
+  subscriptionAdUnits: { majorEvent: 'adunit-major', announcement: 'adunit-news' },
+}))
 let definition: MajorEventPageConfig
 const wxStub = {
   setNavigationBarTitle: vi.fn(),
@@ -57,6 +60,17 @@ beforeAll(async () => {
 })
 beforeEach(() => {
   vi.clearAllMocks()
+  let close: (value: { isEnded: boolean }) => void
+  wxStub.createRewardedVideoAd.mockImplementation(() => ({
+    onClose(fn: typeof close) {
+      close = fn
+    },
+    onError: vi.fn(),
+    offError: vi.fn(),
+    offClose: vi.fn(),
+    destroy: vi.fn(),
+    show: async () => close({ isEnded: true }),
+  }))
   wxStub.cloud.callFunction.mockImplementation(defaultCloud)
   wxStub.getStorageSync.mockReturnValue(null)
   wxStub.setStorageSync.mockReset()
@@ -65,7 +79,7 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 describe('提醒頁面單開關接線', () => {
-  it('頁面有廣告平台亦不預載或播放，完整授權後直接開通', async () => {
+  it('完整觀看只解鎖本場，再點確認才授權並建立提醒', async () => {
     const log = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const templates = ([10800, 3600, 600] as const).map((leadSeconds, i) => ({
       leadSeconds,
@@ -92,19 +106,24 @@ describe('提醒頁面單開關接線', () => {
     wxStub.requestSubscribeMessage.mockImplementation(({ tmplIds, success }) =>
       success(Object.fromEntries(tmplIds.map((id: string) => [id, 'accept']))),
     )
-    wxStub.createRewardedVideoAd.mockImplementation(() => {
-      throw Error('無廣告提醒不得建立廣告')
-    })
     const p = page()
     p.onLoad()
     await p.reminderController!.refresh()
     p.onViewTap({ currentTarget: { dataset: { view: 'type' } } } as never)
     const item = p.data.nextEvents.find((i) => i.triggerAtUnixSeconds > Date.now() / 1000 + 10800)!
+    expect(wxStub.createRewardedVideoAd).not.toHaveBeenCalled()
+    await p.onReminderTap(event(item.key))
+    expect(wxStub.requestSubscribeMessage).not.toHaveBeenCalled()
+    expect(p.data.reminderRewards[item.key]).toBe(true)
+    expect(p.data.reminderChecks[item.key]).not.toBe(true)
     const pending = p.onReminderTap(event(item.key))
     await vi.advanceTimersByTimeAsync(0)
     await pending
-    expect(wxStub.createRewardedVideoAd).not.toHaveBeenCalled()
-    expect(wxStub.showModal).not.toHaveBeenCalled()
+    expect(wxStub.createRewardedVideoAd).toHaveBeenCalledWith(
+      expect.objectContaining({ adUnitId: 'adunit-major' }),
+    )
+    expect(wxStub.showModal).toHaveBeenCalledOnce()
+    expect(p.data.reminderRewards[item.key]).toBeFalsy()
     expect(wxStub.setClipboardData).not.toHaveBeenCalled()
     expect(actions).not.toContain('completeAd')
     expect(actions).toContain('activateAuthorized')
@@ -140,7 +159,7 @@ describe('提醒頁面單開關接線', () => {
     expect(malformed.data.detailEventSnapshot).toBeNull()
     for (const instance of [p, baseline, linked, invalid, malformed]) instance.onUnload()
   })
-  it('舊A完整ad確定expired退役後開關可用，B一次授權免廣告且保存A收據', async () => {
+  it('舊A完整ad確定expired退役後開關可用，B另看廣告再授權且保存A收據', async () => {
     const templates = ([10800, 3600, 600] as const).map((leadSeconds, i) => ({
       leadSeconds,
       templateId: String(i + 1).repeat(43),
@@ -182,9 +201,6 @@ describe('提醒頁面單開關接線', () => {
     wxStub.requestSubscribeMessage.mockImplementation(({ tmplIds, success }) =>
       success(Object.fromEntries(tmplIds.map((id: string) => [id, 'accept']))),
     )
-    wxStub.createRewardedVideoAd.mockImplementation(() => {
-      throw Error('無廣告提醒不得建立廣告')
-    })
     const first = page()
     first.onLoad()
     await first.reminderController!.refresh()
@@ -196,11 +212,12 @@ describe('提醒頁面單開關接線', () => {
     expect(p.data.reminderBusy).toBe(false)
     p.onViewTap({ currentTarget: { dataset: { view: 'type' } } } as never)
     const b = p.data.nextEvents.find((item) => item.triggerAtUnixSeconds > now + 10800)!
+    await p.onReminderTap(event(b.key))
     const pending = p.onReminderTap(event(b.key))
     expect(wxStub.requestSubscribeMessage).toHaveBeenCalledOnce()
     await vi.advanceTimersByTimeAsync(0)
     await pending
-    expect(wxStub.createRewardedVideoAd).not.toHaveBeenCalled()
+    expect(wxStub.createRewardedVideoAd).toHaveBeenCalledOnce()
     expect(p.data.reminderChecks[b.key]).toBe(true)
     expect(saved).toMatchObject({
       receipts: [{ prepareRequestId: 'a-prepare', completionRequestId: 'a-complete' }],
@@ -251,7 +268,7 @@ describe('提醒頁面單開關接線', () => {
     expect(wxStub.createRewardedVideoAd).not.toHaveBeenCalled()
     p.onUnload()
   })
-  it('一次點擊先原生授權再免費開通；直接取消無Modal，詳情快照不變', async () => {
+  it('看完廣告再點擊才授權；直接取消無Modal，詳情快照不變', async () => {
     const templates = ([10800, 3600, 600] as const).map((leadSeconds, i) => ({
       leadSeconds,
       templateId: String(i + 1).repeat(43),
@@ -278,15 +295,14 @@ describe('提醒頁面單開關接線', () => {
       order.push('native')
       success(Object.fromEntries(tmplIds.map((id: string) => [id, 'accept'])))
     })
-    wxStub.createRewardedVideoAd.mockImplementation(() => {
-      throw Error('無廣告提醒不得建立廣告')
-    })
     const p = page()
     p.onLoad()
     await p.reminderController!.refresh()
     p.onViewTap({ currentTarget: { dataset: { view: 'type' } } } as never)
     const item = p.data.nextEvents.find((i) => i.triggerAtUnixSeconds > Date.now() / 1000 + 10800)!
     order.length = 0
+    await p.onReminderTap(event(item.key))
+    expect(order).toEqual([])
     const pending = p.onReminderTap(event(item.key))
     expect(order).toEqual(['native'])
     expect(p.data.reminderChecks[item.key]).not.toBe(true)
@@ -294,7 +310,8 @@ describe('提醒頁面單開關接線', () => {
     await pending
     expect(p.data.reminderChecks[item.key]).toBe(true)
     expect(order).toEqual(['native', 'prepareBatch', 'authorizeBatch', 'activateAuthorized'])
-    expect(wxStub.createRewardedVideoAd).not.toHaveBeenCalled()
+    expect(wxStub.createRewardedVideoAd).toHaveBeenCalledOnce()
+    wxStub.showModal.mockClear()
     p.onEventTap(event(item.key))
     await p.onReminderTap(event(item.key))
     expect(p.data.reminderChecks[item.key]).toBe(false)

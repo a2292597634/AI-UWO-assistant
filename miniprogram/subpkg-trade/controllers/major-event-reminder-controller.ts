@@ -7,7 +7,10 @@ import type {
 } from '../../contracts/major-event-reminder'
 import type { MajorEventReminderService } from '../../runtime/major-event-reminder-service'
 import { ReminderServiceError } from '../../runtime/major-event-reminder-service'
-import type { MajorEventReminderPlatform } from '../../runtime/major-event-reminder-platform'
+import {
+  watchSubscriptionAd,
+  type MajorEventReminderPlatform,
+} from '../../runtime/major-event-reminder-platform'
 import { ReminderAdError } from '../../runtime/major-event-reminder-ad-diagnostic'
 
 type Mutation = Exclude<ReminderAction, 'getConfig' | 'list' | 'getBatchConfig'>
@@ -41,6 +44,7 @@ export interface ReminderControllerState {
   occurrence: ReminderOccurrence | null
   config: ReminderBatchConfig | null
   subscription: ReminderSubscription | null
+  rewards: Record<string, boolean>
   subscriptions: Record<string, ReminderSubscription>
   ready: boolean
   busy: boolean
@@ -160,6 +164,7 @@ export const createMajorEventReminderController = (options: Options) => {
     occurrence: null,
     config: null,
     subscription: null,
+    rewards: {},
     subscriptions: {},
     ready: false,
     busy: false,
@@ -207,6 +212,9 @@ export const createMajorEventReminderController = (options: Options) => {
       op.receipts = op.receipts?.filter(
         (receipt) => reminderKey(receipt.occurrence) !== result.subscription.key,
       )
+    }
+    if (pending.action === 'activateAuthorized' || pending.action === 'cancel') {
+      delete state.rewards[result.subscription.key]
     }
     if (pending.action === 'cancel') op.sessionId = null
     state.unconfirmed = op.adFinished
@@ -376,6 +384,9 @@ export const createMajorEventReminderController = (options: Options) => {
     if (destroyed) return
     state.config = config
     state.subscriptions = Object.fromEntries(list.subscriptions.map((sub) => [sub.key, sub]))
+    for (const key of Object.keys(state.rewards)) {
+      if (controller.isChecked(key) || Number(key.split(':')[2]) <= now()) delete state.rewards[key]
+    }
     state.subscription = state.occurrence
       ? (state.subscriptions[reminderKey(state.occurrence)] ?? null)
       : null
@@ -445,6 +456,19 @@ export const createMajorEventReminderController = (options: Options) => {
               ? '已取消尚未發送的提醒；已開始發送的項目可能仍會收到。'
               : '本場尚未發送的提醒已取消。',
           )
+          return
+        }
+        if (!state.rewards[key]) {
+          const result = await watchSubscriptionAd(platform, 'majorEvent')
+          if (destroyed) return
+          if (result.completed) {
+            if (!validTemplates().length) {
+              notice('本場所有提醒時點均已錯過。')
+              return
+            }
+            state.rewards[key] = true
+          }
+          if (result.message) notice(result.message)
           return
         }
         // 第一個await及任何服務呼叫之前，同一點擊堆疊只發起一次原生授權。

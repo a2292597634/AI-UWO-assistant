@@ -61,6 +61,7 @@ interface MajorEventPageJourney extends Omit<MajorEventJourneyDayGroup, 'timeGro
 }
 
 export interface MajorEventPageData {
+  reminderRewards: Record<string, boolean>
   reminderChecks: Record<string, boolean>
   reminderBusy: boolean
   activeView: 'matrix' | 'journey' | 'type'
@@ -158,7 +159,11 @@ const syncReminders = (page: MajorEventPageContext, state: ReminderControllerSta
       page.reminderController?.isChecked(key) ?? false,
     ]),
   )
-  page.setData({ reminderChecks: checks, reminderBusy: state.busy || !state.ready })
+  page.setData({
+    reminderRewards: { ...state.rewards },
+    reminderChecks: checks,
+    reminderBusy: state.busy || !state.ready,
+  })
 }
 
 const SLOTS_PER_MATRIX_SEGMENT = 7
@@ -512,6 +517,7 @@ const updateIconFallbacks = (page: MajorEventPageContext): void => {
 
 Page({
   data: {
+    reminderRewards: {},
     reminderChecks: {},
     reminderBusy: true,
     activeView: 'matrix',

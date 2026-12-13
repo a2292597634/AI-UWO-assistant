@@ -27,10 +27,10 @@
       disabled="{{reminderBusy || reminder.state === 'sending'}}"
       aria-role="switch"
       aria-checked="{{reminder.state === 'pending' || reminder.state === 'sending'}}"
-      aria-label="公告提醒，訂閱下一則公告"
+      aria-label="公告提醒，{{reminder.state === 'pending' ? '取消訂閱' : reminder.state === 'sending' ? '發送中' : reminderRewarded ? '確認訂閱' : '觀看廣告後訂閱下一則公告'}}"
       bindtap="onReminderTap"
     >
-      <text>公告提醒</text>
+      <text>{{reminderRewarded ? '確認訂閱' : '公告提醒'}}</text>
       <view class="notice-reminder__track" aria-hidden="true">
         <view class="notice-reminder__thumb"></view>
       </view>
