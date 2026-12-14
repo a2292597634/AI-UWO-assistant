@@ -59,17 +59,17 @@ function setup(offset = 12000) {
       callFunction: async ({ data }: { data: Record<string, unknown> }) => {
         const { action, ...input } = data
         order.push(String(action))
-        if (action === 'activateAuthorized' && dropBefore) {
+        if (action === 'subscribeBatch' && dropBefore) {
           dropBefore = false
           ids.push(String(input.requestId))
           throw Error('請求未抵服務端')
         }
-        if (action === 'activateAuthorized' && activateTime !== null) {
+        if (action === 'subscribeBatch' && activateTime !== null) {
           now = activateTime
           activateTime = null
         }
         const result = await backend.dispatch(action, input, 'client-owner')
-        if (action === 'activateAuthorized') {
+        if (action === 'subscribeBatch') {
           ids.push(String(input.requestId))
           if (lose) {
             lose = false
@@ -211,6 +211,11 @@ describe('單開關前後端真本地交易整合', () => {
     await c.refresh()
     e.drop()
     await c.toggle(event)
+    await e.backend.dispatch(
+      'prepareBatch',
+      { occurrence: event, requestId: 'other-device' },
+      'client-owner',
+    )
     const list = await e.backend.dispatch('list', {}, 'client-owner')
     expect(
       (
@@ -293,7 +298,8 @@ describe('單開關前後端真本地交易整合', () => {
     const other = nextEvent(event.triggerAtUnixSeconds)
     e.advanceAtActivation(other.triggerAtUnixSeconds - 500)
     await c.toggle(other)
-    expect(c.state.subscription?.adCompleted).toBe(false)
+    expect(c.state.subscription).toBeNull()
+    expect(c.state.message).toContain('錯過')
     expect(c.state.unconfirmed).toBe(false)
     expect(e.jobs()).toHaveLength(2)
     await c.toggle(nextEvent(other.triggerAtUnixSeconds))

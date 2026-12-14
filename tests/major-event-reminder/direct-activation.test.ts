@@ -64,6 +64,85 @@ const rows = (f: ReturnType<typeof fixture>, collection: string) =>
 const direct = (f: ReturnType<typeof fixture>, sessionId: string, requestId = 'direct') =>
   f.call('activateAuthorized', { sessionId, requestId })
 
+describe('廣告後單次訂閱', () => {
+  const input = {
+    occurrence: { ...occurrence, utcOffsetMinutes: 345 },
+    requestId: 'one',
+    expectedVersion: 0,
+    templateIds: templates.map((t) => t.templateId),
+  }
+  it('一次交易建立三個任務、一次名額檢查，不落中間會話；同編號重放不重建', async () => {
+    const f = fixture()
+    const tx = vi.spyOn(f.repo, 'transaction')
+    const result = await f.call('subscribeBatch', input)
+    expect(result.ok).toBe(true)
+    expect(tx).toHaveBeenCalledTimes(1)
+    expect(rows(f, 'sessions')).toHaveLength(0)
+    expect(rows(f, 'operations')).toHaveLength(1)
+    expect(rows(f, 'jobs')).toHaveLength(3)
+    for (const [, job] of rows(f, 'jobs'))
+      expect(job).toMatchObject({
+        activationMode: 'authorization-only',
+        occurrence: { utcOffsetMinutes: 345 },
+      })
+    expect(await f.call('subscribeBatch', input)).toEqual(result)
+    expect(rows(f, 'jobs')).toHaveLength(3)
+    expect((await f.call('subscribeBatch', { ...input, requestId: 'late' })).code).toBe(
+      'stale-session',
+    )
+  })
+  it('未滿額時不逐場讀取，滿額仍擋住第21場且取消後可再訂', async () => {
+    const f = fixture()
+    const events = forecastMajorEvents(reference, {
+      nowUnixSeconds: event.triggerAtUnixSeconds - 12000,
+      horizonHours: 168,
+    })
+      .filter((x) => x.triggerAtUnixSeconds >= event.triggerAtUnixSeconds)
+      .slice(0, 21)
+    expect(events).toHaveLength(21)
+    const submit = (i: number) =>
+      f.call('subscribeBatch', { ...input, occurrence: events[i], requestId: 'new-' + i })
+    const first = await submit(0)
+    for (let i = 1; i < 19; i++) expect((await submit(i)).ok).toBe(true)
+    const original = f.repo.transaction
+    const reads: string[] = []
+    f.repo.transaction = (work) =>
+      original((tx) =>
+        work({
+          ...tx,
+          get: async (table, id) => {
+            reads.push(table)
+            return tx.get(table, id)
+          },
+        }),
+      )
+    expect((await submit(19)).ok).toBe(true)
+    expect(reads.filter((t) => t === 'subscriptions')).toHaveLength(1)
+    expect(reads.filter((t) => t === 'owners')).toHaveLength(1)
+    expect((await submit(20)).code).toBe('limit')
+    const { key, version } = first.data.subscription
+    expect(
+      (await f.call('cancel', { key, expectedVersion: version, requestId: 'cancel' })).ok,
+    ).toBe(true)
+    expect((await submit(20)).ok).toBe(true)
+  })
+  it('未開放、模板不全、時差異常均不留下訂閱或任務', async () => {
+    const f = fixture()
+    expect((await fixture(false).call('subscribeBatch', input)).code).toBe('disabled')
+    expect(
+      (await f.call('subscribeBatch', { ...input, templateIds: input.templateIds.slice(1) })).code,
+    ).toBe('authorization-required')
+    expect(
+      (
+        await f.call('subscribeBatch', {
+          ...input,
+          occurrence: { ...occurrence, utcOffsetMinutes: 999 },
+        })
+      ).code,
+    ).toBe('invalid-occurrence')
+    expect(f.repo.snapshot().size).toBe(0)
+  })
+})
 describe('舊號無廣告批次開通', () => {
   it('完整授權直接建立三個任務，保持 DTO 並且不寫廣告權益', async () => {
     const f = fixture()

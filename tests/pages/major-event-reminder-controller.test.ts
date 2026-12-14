@@ -44,7 +44,7 @@ function setup() {
         return {
           subscriptions: Object.values(subs).map((s) => structuredClone(s)),
         } as ReminderOutputs[A]
-      if (action === 'prepareBatch' || action === 'prepare') {
+      if (action === 'subscribeBatch' || action === 'prepareBatch' || action === 'prepare') {
         const o = (input as ReminderInputs['prepare']).occurrence
         current = [o.zoneId, o.eventTypeId, o.triggerAtUnixSeconds].join(':')
         subs[current] ??= {
@@ -60,7 +60,7 @@ function setup() {
       }
       if (action === 'cancel') current = (input as ReminderInputs['cancel']).key
       const s = subs[current]!
-      if (action === 'authorizeBatch')
+      if (action === 'subscribeBatch' || action === 'authorizeBatch')
         s.slots.forEach((slot) => {
           if (slot.dueAtUnixSeconds > time) slot.status = 'authorized'
         })
@@ -68,8 +68,13 @@ function setup() {
         s.slots.find(
           (slot) => slot.leadSeconds === (input as ReminderInputs['authorize']).leadSeconds,
         )!.status = 'authorized'
-      if (action === 'completeAd' || action === 'activate' || action === 'activateAuthorized') {
-        if (action !== 'activateAuthorized') s.adCompleted = true
+      if (
+        action === 'completeAd' ||
+        action === 'activate' ||
+        action === 'activateAuthorized' ||
+        action === 'subscribeBatch'
+      ) {
+        if (action !== 'activateAuthorized' && action !== 'subscribeBatch') s.adCompleted = true
         s.slots.forEach((slot) => {
           if (slot.status === 'authorized')
             slot.status = slot.dueAtUnixSeconds > time ? 'pending' : 'missed'
@@ -159,7 +164,7 @@ describe('單開關批次提醒與恢復', () => {
     await c.toggle(occurrence)
     expect(e.platform.subscribeBatch).toHaveBeenCalledTimes(2)
     expect(e.platform.watchAd).toHaveBeenCalledTimes(2)
-    expect(e.calls.find((x) => x.action === 'authorizeBatch')?.input).toMatchObject({
+    expect(e.calls.find((x) => x.action === 'subscribeBatch')?.input).toMatchObject({
       templateIds: ['template-1', 'template-2'],
     })
     expect(c.isChecked(key)).toBe(true)
@@ -198,20 +203,14 @@ describe('單開關批次提醒與恢復', () => {
     await pending
     expect(e.calls.map((x) => x.action)).toEqual(['getBatchConfig', 'list'])
   })
-  it('新操作不預載，完整授權後觀看並自動開通，保留原雲端協議', async () => {
+  it('新操作不預載，完整授權後觀看並自動開通，單次寫入', async () => {
     const e = setup()
     const c = e.create()
     await c.refresh()
     await c.toggle(occurrence)
     expect(e.platform.preloadAd).not.toHaveBeenCalled()
     expect(e.platform.watchAd).toHaveBeenCalledTimes(1)
-    expect(e.calls.map((call) => call.action)).toEqual([
-      'getBatchConfig',
-      'list',
-      'prepareBatch',
-      'authorizeBatch',
-      'activateAuthorized',
-    ])
+    expect(e.calls.map((call) => call.action)).toEqual(['getBatchConfig', 'list', 'subscribeBatch'])
     expect(c.isChecked(key)).toBe(true)
     expect(c.state.subscription?.adCompleted).toBe(false)
     expect(e.storage.read()?.adFinished).toBe(false)
@@ -477,7 +476,7 @@ describe('單開關批次提醒與恢復', () => {
       } else {
         expect(e.platform.subscribeBatch).toHaveBeenCalledOnce()
         expect(c.isChecked(key)).toBe(true)
-        expect(e.calls.some((call) => call.action === 'activateAuthorized')).toBe(true)
+        expect(e.calls.some((call) => call.action === 'subscribeBatch')).toBe(true)
       }
       expect(e.storage.read()?.receipts).toEqual(receipts)
     },
@@ -603,13 +602,7 @@ describe('單開關批次提醒與恢復', () => {
     expect(e.order).toEqual(['native'])
     expect(c.isChecked(key)).toBe(false)
     await p
-    expect(e.order).toEqual([
-      'native',
-      'ad',
-      'prepareBatch',
-      'authorizeBatch',
-      'activateAuthorized',
-    ])
+    expect(e.order).toEqual(['native', 'ad', 'subscribeBatch'])
     expect(e.platform.subscribeBatch).toHaveBeenCalledWith(templates.map((t) => t.templateId))
     expect(e.platform.watchAd).toHaveBeenCalledTimes(1)
     expect(c.isChecked(key)).toBe(true)
@@ -673,28 +666,45 @@ describe('單開關批次提醒與恢復', () => {
     await c.toggle(occurrence)
     expect(c.isChecked(key)).toBe(true)
     expect(e.platform.watchAd).toHaveBeenCalledTimes(2)
-    expect(e.calls.some((x) => x.action === 'activateAuthorized')).toBe(true)
+    expect(e.calls.some((x) => x.action === 'subscribeBatch')).toBe(true)
   })
-  it('未確認activateAuthorized同requestId恢復且不再原生授權或廣告', async () => {
+  it('未確認subscribeBatch同requestId恢復且不再原生授權或廣告', async () => {
     const e = setup(),
       c = e.create()
     await c.refresh()
-    e.fail('activateAuthorized')
+    e.fail('subscribeBatch')
     await c.toggle(occurrence)
     const saved = e.storage.read()!
     expect(saved.adFinished).toBe(false)
-    expect(saved.pending?.action).toBe('activateAuthorized')
+    expect(saved.pending?.action).toBe('subscribeBatch')
     c.destroy()
     e.fail(null)
     const next = e.create()
     await next.refresh()
     expect(next.isChecked(key)).toBe(true)
-    expect(e.calls.filter((x) => x.action === 'activateAuthorized').map((x) => x.input)).toEqual([
+    expect(e.calls.filter((x) => x.action === 'subscribeBatch').map((x) => x.input)).toEqual([
       saved.pending!.input,
       saved.pending!.input,
     ])
     expect(e.platform.subscribeBatch).toHaveBeenCalledOnce()
     expect(e.platform.watchAd).toHaveBeenCalledTimes(1)
+  })
+  it('回應未確認時點原場次只重試原編號，不重看廣告或重複授權', async () => {
+    const e = setup(),
+      c = e.create()
+    await c.refresh()
+    e.fail('subscribeBatch')
+    await c.toggle(occurrence)
+    const input = e.storage.read()?.pending?.input
+    e.fail(null)
+    await c.toggle(occurrence)
+    expect(c.isChecked(key)).toBe(true)
+    expect(e.calls.filter((x) => x.action === 'subscribeBatch').map((x) => x.input)).toEqual([
+      input,
+      input,
+    ])
+    expect(e.platform.watchAd).toHaveBeenCalledOnce()
+    expect(e.platform.subscribeBatch).toHaveBeenCalledOnce()
   })
   it('儲存失敗不重播廣告', async () => {
     const e = setup(),
@@ -738,25 +748,44 @@ describe('單開關批次提醒與恢復', () => {
     expect(e.platform.subscribeBatch).not.toHaveBeenCalled()
   })
   it.each(['prepareBatch', 'authorizeBatch'] as const)(
-    '未確認%s前景只重放原request，不自動授權或廣告',
+    '升級前未確認%s只重放原request，不自動授權或廣告',
     async (action) => {
-      const e = setup(),
-        c = e.create()
-      await c.refresh()
+      const e = setup()
+      const pending =
+        action === 'prepareBatch'
+          ? { action, input: { occurrence, requestId: 'prev' } }
+          : {
+              action,
+              input: {
+                sessionId: 'session',
+                templateIds: templates.map((t) => t.templateId),
+                requestId: 'prev',
+              },
+            }
+      if (action === 'authorizeBatch')
+        await e.service.invoke('prepareBatch', { occurrence, requestId: 'prep' })
+      e.storage.write({
+        version: 1,
+        mode: 'batch',
+        occurrence,
+        prepareRequestId: 'prep',
+        sessionId: action === 'prepareBatch' ? null : 'session',
+        adFinished: false,
+        pending,
+      })
       e.fail(action)
-      await c.toggle(occurrence)
-      const saved = e.storage.read()!
-      expect(saved.pending?.action).toBe(action)
+      const c = e.create()
+      await c.refresh()
+      expect(e.storage.read()?.pending).toEqual(pending)
       c.destroy()
       e.fail(null)
-      const next = e.create()
-      await next.refresh()
+      await e.create().refresh()
       expect(e.calls.filter((x) => x.action === action).map((x) => x.input)).toEqual([
-        saved.pending!.input,
-        saved.pending!.input,
+        pending.input,
+        pending.input,
       ])
-      expect(e.platform.subscribeBatch).toHaveBeenCalledOnce()
-      expect(e.platform.watchAd).toHaveBeenCalledTimes(1)
+      expect(e.platform.subscribeBatch).not.toHaveBeenCalled()
+      expect(e.platform.watchAd).not.toHaveBeenCalled()
     },
   )
   it('跨場取消取該場版本，不借前場session；sending／unknown保留checked及Toast', async () => {
@@ -912,7 +941,7 @@ describe('單開關批次提醒與恢復', () => {
       })
       e.service.invoke = async (action, input) => {
         const result = await invoke(action, input)
-        if (action === 'authorizeBatch') {
+        if (action === 'subscribeBatch') {
           await wait
           if (outcome !== 'success')
             throw new ReminderServiceError(
@@ -923,7 +952,7 @@ describe('單開關批次提醒與恢復', () => {
         return result
       }
       const p = c.toggle(occurrence)
-      while (e.storage.read()?.pending?.action !== 'authorizeBatch') await Promise.resolve()
+      while (e.storage.read()?.pending?.action !== 'subscribeBatch') await Promise.resolve()
       c.destroy()
       const saved: ReminderLocalOperation = {
         version: 1,

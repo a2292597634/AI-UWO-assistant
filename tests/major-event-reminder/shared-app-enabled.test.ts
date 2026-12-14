@@ -93,6 +93,16 @@ describe('新端獨立模板與無廣告提醒', () => {
     },
   )
 
+  it('單次訂閱限新端可信身分且不接受客戶端指定收件者', async () => {
+    const input = { action: 'subscribeBatch', requestId: 'one' }
+    expect(await makeEntry()({ ...input, ownerUid: 'spoof' })).toMatchObject({
+      ok: false,
+      code: 'invalid-input',
+    })
+    expect(
+      await makeEntry(environment, { ...sharedContext, FROM_APPID: '', FROM_OPENID: '' })(input),
+    ).toMatchObject({ ok: false, code: 'disabled' })
+  })
   it('新的直接開通已通過來源驗證，偽造AppID仍被拒絕', async () => {
     expect(
       await makeEntry()({ action: 'activateAuthorized', ownerUid: 'spoof', requestId: 'x' }),

@@ -48,6 +48,7 @@ export interface ReminderControllerState {
   subscriptions: Record<string, ReminderSubscription>
   ready: boolean
   busy: boolean
+  subscribingKey: string
   unconfirmed: boolean
   message: string
 }
@@ -114,6 +115,7 @@ export const readReminderLocalOperation = (value: unknown): ReminderLocalOperati
         'completeAd',
         'activate',
         'cancel',
+        'subscribeBatch',
         'prepareBatch',
         'authorizeBatch',
         'activateAuthorized',
@@ -124,7 +126,7 @@ export const readReminderLocalOperation = (value: unknown): ReminderLocalOperati
       return null
     const p = op.pending
     if (
-      (p.action === 'prepare' || p.action === 'prepareBatch') &&
+      (p.action === 'prepare' || p.action === 'prepareBatch' || p.action === 'subscribeBatch') &&
       (!p.input.occurrence || reminderKey(p.input.occurrence) !== reminderKey(op.occurrence))
     )
       return null
@@ -136,12 +138,13 @@ export const readReminderLocalOperation = (value: unknown): ReminderLocalOperati
     if (
       p.action !== 'prepare' &&
       p.action !== 'prepareBatch' &&
+      p.action !== 'subscribeBatch' &&
       p.action !== 'cancel' &&
       p.input.sessionId !== op.sessionId
     )
       return null
     if (
-      p.action === 'authorizeBatch' &&
+      (p.action === 'authorizeBatch' || p.action === 'subscribeBatch') &&
       (!Array.isArray(p.input.templateIds) ||
         p.input.templateIds.length < 1 ||
         p.input.templateIds.length > 3 ||
@@ -152,6 +155,17 @@ export const readReminderLocalOperation = (value: unknown): ReminderLocalOperati
     if (
       p.action === 'activateAuthorized' &&
       (op.mode !== 'batch' || typeof p.input.sessionId !== 'string' || !p.input.sessionId)
+    )
+      return null
+    if (
+      p.action === 'subscribeBatch' &&
+      (op.mode !== 'batch' ||
+        op.sessionId !== null ||
+        op.adFinished ||
+        p.input.requestId !== op.prepareRequestId ||
+        !Number.isSafeInteger(p.input.expectedVersion) ||
+        p.input.expectedVersion < 0 ||
+        p.input.occurrence.utcOffsetMinutes !== op.occurrence.utcOffsetMinutes)
     )
       return null
     if (p.action === 'authorize' && ![10800, 3600, 600].includes(p.input.leadSeconds)) return null
@@ -168,16 +182,16 @@ export const createMajorEventReminderController = (options: Options) => {
     subscriptions: {},
     ready: false,
     busy: false,
+    subscribingKey: '',
     unconfirmed: false,
     message: '',
   }
   let operation: ReminderLocalOperation | null = null
   let destroyed = false
-  let storageFailed = false
   try {
     operation = readReminderLocalOperation(storage.read())
   } catch {
-    storageFailed = true
+    // 讀取失敗時仍允許查詢，寫入前另行確認儲存可用。
   }
   if (operation) {
     state.occurrence = { ...operation.occurrence }
@@ -189,7 +203,6 @@ export const createMajorEventReminderController = (options: Options) => {
   const save = () => {
     if (destroyed) return
     storage.write(operation)
-    storageFailed = false
   }
   const updateSubscription = (sub: ReminderSubscription) => {
     if (!operation || sub.key !== reminderKey(operation.occurrence))
@@ -201,6 +214,10 @@ export const createMajorEventReminderController = (options: Options) => {
     const op = operation
     if (!op?.pending) return
     const pending = op.pending
+    if (pending.action === 'subscribeBatch') {
+      state.subscribingKey = reminderKey(op.occurrence)
+      emit()
+    }
     const result = await service.invoke(pending.action, pending.input)
     if (destroyed) return
     updateSubscription(result.subscription)
@@ -213,7 +230,11 @@ export const createMajorEventReminderController = (options: Options) => {
         (receipt) => reminderKey(receipt.occurrence) !== result.subscription.key,
       )
     }
-    if (pending.action === 'activateAuthorized' || pending.action === 'cancel') {
+    if (
+      pending.action === 'subscribeBatch' ||
+      pending.action === 'activateAuthorized' ||
+      pending.action === 'cancel'
+    ) {
       delete state.rewards[result.subscription.key]
     }
     if (pending.action === 'cancel') op.sessionId = null
@@ -278,7 +299,6 @@ export const createMajorEventReminderController = (options: Options) => {
       throw new ReminderReceiptStorageError(error)
     }
     operation = retired
-    storageFailed = false
     state.unconfirmed = false
     const hasReceipt = receipts?.some(
       (receipt) => reminderKey(receipt.occurrence) === reminderKey(op.occurrence),
@@ -289,7 +309,6 @@ export const createMajorEventReminderController = (options: Options) => {
     return true
   }
   const storageFailure = (error: unknown) => {
-    storageFailed = true
     state.unconfirmed = !!operation && (operation.adFinished || operation.pending !== null)
     notice(error instanceof Error ? error.message : '完整廣告紀錄無法保存，請稍後再試。')
   }
@@ -324,7 +343,7 @@ export const createMajorEventReminderController = (options: Options) => {
       try {
         save()
       } catch {
-        storageFailed = true
+        // 保留原待確認操作，下一次刷新以相同編號重放。
       }
     }
   }
@@ -345,6 +364,7 @@ export const createMajorEventReminderController = (options: Options) => {
       } catch (error) {
         failure(error)
       } finally {
+        state.subscribingKey = ''
         state.busy = false
         emit()
       }
@@ -392,6 +412,19 @@ export const createMajorEventReminderController = (options: Options) => {
       : null
     state.ready = true
   }
+  const notifySubscribed = () => {
+    const leads =
+      state.subscription?.slots
+        .filter((s) => ['pending', 'sending', 'unknown'].includes(s.status))
+        .map((s) =>
+          s.leadSeconds === 10800 ? '3 小時' : s.leadSeconds === 3600 ? '1 小時' : '10 分鐘',
+        ) ?? []
+    notice(
+      leads.length
+        ? `本場已開通 ${leads.length} 次提醒：開始前 ${leads.join('、')}。`
+        : '本場提醒時點已過，不補發通知。',
+    )
+  }
   const controller = {
     state,
     isChecked(key: string): boolean {
@@ -407,6 +440,17 @@ export const createMajorEventReminderController = (options: Options) => {
       if (!state.ready) {
         notice(state.message || '提醒狀態尚未載入，請稍後再試。')
         return Promise.resolve()
+      }
+      // 同場回應遺失時沿用原操作編號，避免重新授權、看廣告或重建任務。
+      if (
+        operation?.pending?.action === 'subscribeBatch' &&
+        reminderKey(operation.occurrence) === reminderKey(occurrence)
+      ) {
+        const pending = operation.pending
+        return run(async () => {
+          await mutate(pending)
+          if (!destroyed) notifySubscribed()
+        })
       }
       if (operation?.pending || operation?.adFinished) {
         notice('上一個提醒操作尚待確認，請回到頁面重新確認。')
@@ -502,36 +546,16 @@ export const createMajorEventReminderController = (options: Options) => {
           pending: null,
         }
         await mutate({
-          action: 'prepareBatch',
-          input: { occurrence: snapshot, requestId: operation.prepareRequestId },
-        })
-        if (destroyed) return
-        await mutate({
-          action: 'authorizeBatch',
+          action: 'subscribeBatch',
           input: {
-            sessionId: operation.sessionId!,
+            occurrence: snapshot,
+            requestId: operation.prepareRequestId,
             templateIds: valid.map((t) => t.templateId),
-            requestId: requestId(),
+            expectedVersion: sub?.version ?? 0,
           },
         })
         if (destroyed) return
-        if (storageFailed) throw new Error('操作紀錄無法保存，請稍後再試。')
-        await mutate({
-          action: 'activateAuthorized',
-          input: { sessionId: operation.sessionId!, requestId: requestId() },
-        })
-        if (destroyed) return
-        const leads =
-          state.subscription?.slots
-            .filter((s) => ['pending', 'sending', 'unknown'].includes(s.status))
-            .map((s) =>
-              s.leadSeconds === 10800 ? '3 小時' : s.leadSeconds === 3600 ? '1 小時' : '10 分鐘',
-            ) ?? []
-        notice(
-          leads.length
-            ? `本場已開通 ${leads.length} 次提醒：開始前 ${leads.join('、')}。`
-            : '本場提醒時點已過，不補發通知。',
-        )
+        notifySubscribed()
       })
     },
     destroy() {
