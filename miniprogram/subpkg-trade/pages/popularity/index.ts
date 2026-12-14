@@ -78,6 +78,7 @@ export interface MajorEventPageData {
   reminderRewards: Record<string, boolean>
   reminderChecks: Record<string, boolean>
   reminderBusy: boolean
+  subscribingKey: string
   activeView: 'matrix' | 'journey' | 'type'
   selectedEventTypeId: string
   selectedEventTypeName: string
@@ -179,6 +180,7 @@ const syncReminders = (page: MajorEventPageContext, state: ReminderControllerSta
   page.setData({
     reminderRewards: { ...state.rewards },
     reminderChecks: checks,
+    subscribingKey: state.subscribingKey,
     reminderBusy: state.busy || !state.ready,
   })
 }
@@ -564,6 +566,7 @@ Page({
     reminderRewards: {},
     reminderChecks: {},
     reminderBusy: true,
+    subscribingKey: '',
     activeView: 'matrix',
     selectedEventTypeId: 'pop1',
     selectedEventTypeName: '奢侈',

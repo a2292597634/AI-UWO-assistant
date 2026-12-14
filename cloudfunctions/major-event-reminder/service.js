@@ -24,6 +24,7 @@ function reject(code, message) {
 const fieldsByAction = {
   getConfig: [],
   getBatchConfig: [],
+  subscribeBatch: ['occurrence', 'templateIds', 'expectedVersion', 'requestId'],
   prepareBatch: ['occurrence', 'requestId'],
   authorizeBatch: ['sessionId', 'templateIds', 'requestId'],
   list: [],
@@ -76,36 +77,134 @@ function createService(
     if (sub.occurrence.triggerAtUnixSeconds <= time) reject('expired', '本場大流行已開始')
   }
   /** prepare 與恢復共用 owner 鎖；被修剪的場次須重新取得名額才可變回有效待辦。 */
-  async function ensureOwnerActive(tx, owner, id, time) {
+  async function ensureOwnerActive(tx, owner, id, time, pruneOnlyWhenFull = false) {
     const index = (await tx.get('owners', hash(owner))) || {
       ownerUid: owner,
       active: [],
       recent: [],
     }
-    const stillActive = []
-    for (const existingId of index.active) {
-      const existing = await tx.get('subscriptions', existingId)
-      if (
-        existing &&
-        existing.occurrence.triggerAtUnixSeconds > time &&
-        existing.slots.some((slot) =>
-          ['unsubscribed', 'authorized', 'pending', 'sending', 'unknown'].includes(slot.status),
+    // 單次開通仍在交易內鎖定名額。尚有空位時可延後清理，滿額才逐場核對。
+    if (!pruneOnlyWhenFull || index.active.length >= 20) {
+      const stillActive = []
+      for (const existingId of index.active) {
+        const existing = await tx.get('subscriptions', existingId)
+        if (
+          existing &&
+          existing.occurrence.triggerAtUnixSeconds > time &&
+          existing.slots.some((slot) =>
+            ['unsubscribed', 'authorized', 'pending', 'sending', 'unknown'].includes(slot.status),
+          )
         )
-      )
-        stillActive.push(existingId)
-      else
-        index.recent = [existingId, ...index.recent.filter((item) => item !== existingId)].slice(
-          0,
-          20,
-        )
+          stillActive.push(existingId)
+        else
+          index.recent = [existingId, ...index.recent.filter((item) => item !== existingId)].slice(
+            0,
+            20,
+          )
+      }
+      index.active = stillActive
     }
-    index.active = stillActive
     if (!index.active.includes(id)) {
       if (index.active.length >= 20) reject('limit', '最多可辦理20場尚未完成的大流行提醒')
       index.active.push(id)
       index.recent = index.recent.filter((item) => item !== id)
     }
     await tx.put('owners', hash(owner), index)
+  }
+  async function bindTemplates(tx, owner, sub, session, templateIds, time, ownerChecked = false) {
+    const templates = session.templates
+    if (
+      !Array.isArray(templateIds) ||
+      new Set(templateIds).size !== templateIds.length ||
+      templateIds.some((id) => !templates.some((t) => t.templateId === id))
+    )
+      reject('invalid-input', '批次模板授權參數無效')
+    const required = templates.filter(
+      (t) => sub.occurrence.triggerAtUnixSeconds - t.leadSeconds > time,
+    )
+    if (!required.length) reject('missed', '本場所有提醒時點均已錯過')
+    if (required.some((t) => !templateIds.includes(t.templateId)))
+      reject('authorization-required', '請完整接受所有尚未錯過的提醒授權')
+    if (!ownerChecked) await ensureOwnerActive(tx, owner, sub.id, time)
+    for (const template of required) {
+      const slot = sub.slots.find((item) => item.leadSeconds === template.leadSeconds)
+      if (!['unsubscribed', 'cancelled', 'failed', 'authorized'].includes(slot.status)) continue
+      if (slot.status === 'authorized' && slot.templateId === template.templateId) continue
+      slot.templateId = template.templateId
+      slot.authorized = true
+      slot.generation += 1
+      slot.status = 'authorized'
+      sub.version += 1
+    }
+    session.batchAuthorized = true
+  }
+  async function activateSlots(tx, owner, sub, session, action, time, ownerChecked = false) {
+    if (session.mode === 'batch' && !session.batchAuthorized)
+      reject('authorization-required', '請先完整接受本場批次提醒授權')
+    if (action === 'activateAuthorized') {
+      if (session.expiresAt <= time) reject('expired', '提醒授權流程已過期')
+      // 僅檢查本次可建立或恢復的槽；既有待發及不可重送槽保留原模板與任務。
+      if (
+        session.templates.some((template) => {
+          if (sub.occurrence.triggerAtUnixSeconds - template.leadSeconds <= time) return false
+          const slot = sub.slots.find((item) => item.leadSeconds === template.leadSeconds)
+          if (slot && ['pending', 'sending', 'unknown', 'sent'].includes(slot.status)) return false
+          return !slot?.authorized || slot.templateId !== template.templateId
+        })
+      )
+        reject('authorization-required', '請完整接受所有尚未錯過的提醒授權')
+    }
+    if (action === 'activate' && !sub.adCompleted) reject('ad-required', '請先完整觀看本場激勵廣告')
+    if (
+      !sub.slots.some(
+        (slot) =>
+          slot.authorized &&
+          (action === 'completeAd' || slot.dueAtUnixSeconds > time) &&
+          ['authorized', 'pending', 'cancelled'].includes(slot.status),
+      )
+    )
+      reject('authorization-required', '請先授權至少一個尚未錯過的提醒時點')
+    if (!ownerChecked) await ensureOwnerActive(tx, owner, sub.id, time)
+    // 普通激勵廣告僅有前端回調；本欄位不是服務端驗簽的觀看證明。
+    if (action === 'completeAd') sub.adCompleted = true
+    for (const slot of sub.slots) {
+      if (!slot.authorized || !['authorized', 'cancelled'].includes(slot.status)) continue
+      if (slot.dueAtUnixSeconds <= time) {
+        slot.status = 'missed'
+        continue
+      }
+      const id = jobIdFor(sub.id, slot.leadSeconds)
+      const oldJob = await tx.get('jobs', id)
+      if (oldJob && ['sent', 'sending', 'unknown'].includes(oldJob.status)) {
+        slot.status = oldJob.status
+        continue
+      }
+      slot.status = 'pending'
+      await tx.put('jobs', id, {
+        id,
+        subId: sub.id,
+        ownerUid: owner,
+        templateId: slot.templateId || config.templateId,
+        ...(action === 'activateAuthorized'
+          ? { activationMode: 'authorization-only', activationEpoch: sub.epoch }
+          : {}),
+        fingerprint,
+        occurrence:
+          session.utcOffsetMinutes === undefined
+            ? sub.occurrence
+            : { ...sub.occurrence, utcOffsetMinutes: session.utcOffsetMinutes },
+        leadSeconds: slot.leadSeconds,
+        generation: slot.generation,
+        dueAt: slot.dueAtUnixSeconds,
+        nextRunAt: slot.dueAtUnixSeconds,
+        status: 'pending',
+        attempts: 0,
+        createdAt: time,
+        updatedAt: time,
+        expiresAt: sub.expiresAt,
+      })
+    }
+    sub.version += 1
   }
   async function dispatch(action, input = {}, owner) {
     try {
@@ -135,13 +234,13 @@ function createService(
         })
         return { ok: true, data }
       }
-      if (action === 'activateAuthorized' && allowDirect !== true)
+      const subscribe = action === 'subscribeBatch'
+      if ((subscribe || action === 'activateAuthorized') && allowDirect !== true)
         reject('disabled', '尚未開啟直接授權提醒')
-      const selectedConfig = ['prepareBatch', 'authorizeBatch', 'activateAuthorized'].includes(
-        action,
-      )
-        ? batchConfig
-        : publicConfig
+      const selectedConfig =
+        subscribe || ['prepareBatch', 'authorizeBatch', 'activateAuthorized'].includes(action)
+          ? batchConfig
+          : publicConfig
       if (
         action !== 'cancel' &&
         !(['completeAd', 'activate'].includes(action)
@@ -163,7 +262,7 @@ function createService(
         }
         let sub
         let responseData
-        if (action === 'prepare' || action === 'prepareBatch') {
+        if (subscribe || action === 'prepare' || action === 'prepareBatch') {
           const occurrence = input.occurrence
           const offset = occurrence?.utcOffsetMinutes
           if (
@@ -179,8 +278,14 @@ function createService(
             reject('invalid-occurrence', '場次超出可辦理範圍')
           const key = occurrenceKey(occurrence)
           const id = subIdFor(owner, key)
-          await ensureOwnerActive(tx, owner, id, time)
+          await ensureOwnerActive(tx, owner, id, time, subscribe)
           sub = await tx.get('subscriptions', id)
+          if (subscribe) {
+            if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0)
+              reject('invalid-input', '場次版本無效')
+            if ((sub?.version ?? 0) !== input.expectedVersion)
+              reject('stale-session', '提醒狀態已變更，請重新整理')
+          }
           if (!sub) {
             sub = {
               id,
@@ -208,13 +313,9 @@ function createService(
             }
           } else if (sub.fingerprint !== fingerprint)
             reject('data-changed', '日程資料已變更，原提醒已停止')
-          sub.cleanupEligible = !sub.slots.some((slot) =>
-            ['pending', 'sending', 'unknown'].includes(slot.status),
-          )
-          await tx.put('subscriptions', id, sub)
-          await tx.put('sessions', newSessionId, {
+          const session = {
             ...(offset === undefined ? {} : { utcOffsetMinutes: offset }),
-            ...(action === 'prepareBatch'
+            ...(subscribe || action === 'prepareBatch'
               ? { mode: 'batch', templates: batchConfig.templates }
               : {}),
             ownerUid: owner,
@@ -223,8 +324,23 @@ function createService(
             epoch: sub.epoch,
             createdAt: time,
             expiresAt: sub.expiresAt,
-          })
-          responseData = { sessionId: newSessionId, subscription: publicSubscription(sub, time) }
+          }
+          if (subscribe) {
+            // 同一交易內只檢查一次名額，三個步驟共用場次與模板快照。
+            assertCurrent(sub, session, owner, time)
+            await bindTemplates(tx, owner, sub, session, input.templateIds, time, true)
+            await activateSlots(tx, owner, sub, session, 'activateAuthorized', time, true)
+          } else {
+            await tx.put('sessions', newSessionId, session)
+          }
+          sub.cleanupEligible = !sub.slots.some((slot) =>
+            ['pending', 'sending', 'unknown'].includes(slot.status),
+          )
+          await tx.put('subscriptions', id, sub)
+          responseData = {
+            ...(subscribe ? {} : { sessionId: newSessionId }),
+            subscription: publicSubscription(sub, time),
+          }
         } else if (action === 'cancel') {
           if (
             typeof input.key !== 'string' ||
@@ -270,32 +386,7 @@ function createService(
           )
             reject('invalid-session', '提醒授權流程類型不符')
           if (action === 'authorizeBatch') {
-            const templates = session.templates
-            if (
-              !Array.isArray(input.templateIds) ||
-              new Set(input.templateIds).size !== input.templateIds.length ||
-              input.templateIds.some((id) => !templates.some((t) => t.templateId === id))
-            )
-              reject('invalid-input', '批次模板授權參數無效')
-            const required = templates.filter(
-              (t) => sub.occurrence.triggerAtUnixSeconds - t.leadSeconds > time,
-            )
-            if (!required.length) reject('missed', '本場所有提醒時點均已錯過')
-            if (required.some((t) => !input.templateIds.includes(t.templateId)))
-              reject('authorization-required', '請完整接受所有尚未錯過的提醒授權')
-            await ensureOwnerActive(tx, owner, sub.id, time)
-            for (const template of required) {
-              const slot = sub.slots.find((item) => item.leadSeconds === template.leadSeconds)
-              if (!['unsubscribed', 'cancelled', 'failed', 'authorized'].includes(slot.status))
-                continue
-              if (slot.status === 'authorized' && slot.templateId === template.templateId) continue
-              slot.templateId = template.templateId
-              slot.authorized = true
-              slot.generation += 1
-              slot.status = 'authorized'
-              sub.version += 1
-            }
-            session.batchAuthorized = true
+            await bindTemplates(tx, owner, sub, session, input.templateIds, time)
             await tx.put('sessions', input.sessionId, session)
           } else if (action === 'authorize') {
             if (!LEADS.includes(input.leadSeconds)) reject('invalid-input', '提醒提前量無效')
@@ -310,75 +401,7 @@ function createService(
               sub.version += 1
             }
           } else {
-            if (session.mode === 'batch' && !session.batchAuthorized)
-              reject('authorization-required', '請先完整接受本場批次提醒授權')
-            if (action === 'activateAuthorized') {
-              if (session.expiresAt <= time) reject('expired', '提醒授權流程已過期')
-              // 僅檢查本次可建立或恢復的槽；既有待發及不可重送槽保留原模板與任務。
-              if (
-                session.templates.some((template) => {
-                  if (sub.occurrence.triggerAtUnixSeconds - template.leadSeconds <= time)
-                    return false
-                  const slot = sub.slots.find((item) => item.leadSeconds === template.leadSeconds)
-                  if (slot && ['pending', 'sending', 'unknown', 'sent'].includes(slot.status))
-                    return false
-                  return !slot?.authorized || slot.templateId !== template.templateId
-                })
-              )
-                reject('authorization-required', '請完整接受所有尚未錯過的提醒授權')
-            }
-            if (action === 'activate' && !sub.adCompleted)
-              reject('ad-required', '請先完整觀看本場激勵廣告')
-            if (
-              !sub.slots.some(
-                (slot) =>
-                  slot.authorized &&
-                  (action === 'completeAd' || slot.dueAtUnixSeconds > time) &&
-                  ['authorized', 'pending', 'cancelled'].includes(slot.status),
-              )
-            )
-              reject('authorization-required', '請先授權至少一個尚未錯過的提醒時點')
-            await ensureOwnerActive(tx, owner, sub.id, time)
-            // 普通激勵廣告僅有前端回調；本欄位不是服務端驗簽的觀看證明。
-            if (action === 'completeAd') sub.adCompleted = true
-            for (const slot of sub.slots) {
-              if (!slot.authorized || !['authorized', 'cancelled'].includes(slot.status)) continue
-              if (slot.dueAtUnixSeconds <= time) {
-                slot.status = 'missed'
-                continue
-              }
-              const id = jobIdFor(sub.id, slot.leadSeconds)
-              const oldJob = await tx.get('jobs', id)
-              if (oldJob && ['sent', 'sending', 'unknown'].includes(oldJob.status)) {
-                slot.status = oldJob.status
-                continue
-              }
-              slot.status = 'pending'
-              await tx.put('jobs', id, {
-                id,
-                subId: sub.id,
-                ownerUid: owner,
-                templateId: slot.templateId || config.templateId,
-                ...(action === 'activateAuthorized'
-                  ? { activationMode: 'authorization-only', activationEpoch: sub.epoch }
-                  : {}),
-                fingerprint,
-                occurrence:
-                  session.utcOffsetMinutes === undefined
-                    ? sub.occurrence
-                    : { ...sub.occurrence, utcOffsetMinutes: session.utcOffsetMinutes },
-                leadSeconds: slot.leadSeconds,
-                generation: slot.generation,
-                dueAt: slot.dueAtUnixSeconds,
-                nextRunAt: slot.dueAtUnixSeconds,
-                status: 'pending',
-                attempts: 0,
-                createdAt: time,
-                updatedAt: time,
-                expiresAt: sub.expiresAt,
-              })
-            }
-            sub.version += 1
+            await activateSlots(tx, owner, sub, session, action, time)
           }
           sub.cleanupEligible = !sub.slots.some((slot) =>
             ['pending', 'sending', 'unknown'].includes(slot.status),

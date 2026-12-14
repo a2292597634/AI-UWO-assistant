@@ -125,7 +125,7 @@ describe('提醒頁面單開關接線', () => {
     expect(p.data.reminderRewards[item.key]).toBeFalsy()
     expect(wxStub.setClipboardData).not.toHaveBeenCalled()
     expect(actions).not.toContain('completeAd')
-    expect(actions).toContain('activateAuthorized')
+    expect(actions).toContain('subscribeBatch')
     expect(p.data.reminderChecks[item.key]).toBe(true)
     expect(p.data.reminderBusy).toBe(false)
     p.onUnload()
@@ -286,9 +286,14 @@ describe('提醒頁面單開關接線', () => {
       now: () => Math.floor(Date.now() / 1000),
     })
     const order: string[] = []
+    let confirm!: () => void
+    const delayed = new Promise<void>((resolve) => {
+      confirm = resolve
+    })
     wxStub.cloud.callFunction.mockImplementation(async ({ data }) => {
       const { action, ...input } = data
       order.push(action)
+      if (action === 'subscribeBatch') await delayed
       return { result: await backend.dispatch(action, input, 'page-owner') }
     })
     wxStub.requestSubscribeMessage.mockImplementation(({ tmplIds, success }) => {
@@ -306,12 +311,18 @@ describe('提醒頁面單開關接線', () => {
     expect(order).toEqual(['native'])
     expect(p.data.reminderChecks[item.key]).not.toBe(true)
     await vi.advanceTimersByTimeAsync(0)
+    expect(p.data.subscribingKey).toBe(item.key)
+    expect(p.data.reminderChecks[item.key]).not.toBe(true)
+    await p.onReminderTap(event(item.key))
+    confirm()
     await pending
+    expect(p.data.subscribingKey).toBe('')
     expect(p.data.reminderChecks[item.key]).toBe(true)
-    expect(order).toEqual(['native', 'prepareBatch', 'authorizeBatch', 'activateAuthorized'])
+    expect(order).toEqual(['native', 'subscribeBatch'])
     expect(
-      wxStub.cloud.callFunction.mock.calls.find(([arg]) => arg.data.action === 'prepareBatch')?.[0]
-        .data.occurrence,
+      wxStub.cloud.callFunction.mock.calls.find(
+        ([arg]) => arg.data.action === 'subscribeBatch',
+      )?.[0].data.occurrence,
     ).toMatchObject({ utcOffsetMinutes: 345, triggerAtUnixSeconds: item.triggerAtUnixSeconds })
     expect(wxStub.createRewardedVideoAd).toHaveBeenCalledOnce()
     wxStub.showModal.mockClear()

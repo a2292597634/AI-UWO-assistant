@@ -51,6 +51,7 @@ function createHandler(cloud, env = process.env) {
           'getBatchConfig',
           'list',
           'cancel',
+          'subscribeBatch',
           'prepareBatch',
           'authorizeBatch',
           'activateAuthorized',
@@ -59,6 +60,8 @@ function createHandler(cloud, env = process.env) {
         return { ok: false, code: 'disabled', message: reason }
       return sharedService.dispatch(action, input, owner)
     }
+    if (action === 'subscribeBatch')
+      return { ok: false, code: 'disabled', message: '此操作僅供新小程序使用' }
     if (
       action === 'activateAuthorized' &&
       (current.APPID !== 'wx8f961bcd8b26996a' ||

@@ -40,6 +40,12 @@ export interface ReminderBatchConfig {
   templates: { leadSeconds: ReminderLeadSeconds; templateId: string; title: string }[]
 }
 export interface ReminderInputs {
+  subscribeBatch: {
+    occurrence: ReminderOccurrence
+    templateIds: string[]
+    expectedVersion: number
+    requestId: string
+  }
   getBatchConfig: Record<string, never>
   prepareBatch: { occurrence: ReminderOccurrence; requestId: string }
   authorizeBatch: { sessionId: string; templateIds: string[]; requestId: string }
@@ -53,6 +59,7 @@ export interface ReminderInputs {
   cancel: { key: string; expectedVersion: number; requestId: string }
 }
 export interface ReminderOutputs {
+  subscribeBatch: { subscription: ReminderSubscription }
   getBatchConfig: ReminderBatchConfig
   prepareBatch: { sessionId: string; subscription: ReminderSubscription }
   authorizeBatch: { subscription: ReminderSubscription }
