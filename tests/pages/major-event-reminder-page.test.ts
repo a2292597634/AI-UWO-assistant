@@ -9,6 +9,8 @@ vi.mock('../../miniprogram/runtime/subscription-ad-units', () => ({
   subscriptionAdUnits: { majorEvent: 'adunit-major', announcement: 'adunit-news' },
 }))
 let definition: MajorEventPageConfig
+const loadAd = vi.fn(async () => {})
+const showAd = vi.fn()
 const wxStub = {
   setNavigationBarTitle: vi.fn(),
   stopPullDownRefresh: vi.fn(),
@@ -42,6 +44,7 @@ const event = (key: string): WechatMiniprogram.BaseEvent =>
   ({ currentTarget: { dataset: { eventKey: key } } }) as never
 const page = () => {
   const p = Object.create(definition) as MajorEventPageConfig & {
+    eventItems: Array<{ key: string }>
     reminderController:
       | import('../../miniprogram/subpkg-trade/controllers/major-event-reminder-controller').MajorEventReminderController
       | null
@@ -69,7 +72,8 @@ beforeEach(() => {
     offError: vi.fn(),
     offClose: vi.fn(),
     destroy: vi.fn(),
-    show: async () => close({ isEnded: true }),
+    load: loadAd,
+    show: showAd.mockImplementation(async () => close({ isEnded: true })),
   }))
   wxStub.cloud.callFunction.mockImplementation(defaultCloud)
   wxStub.getStorageSync.mockReturnValue(null)
@@ -111,13 +115,16 @@ describe('提醒頁面單開關接線', () => {
     await p.reminderController!.refresh()
     p.onViewTap({ currentTarget: { dataset: { view: 'type' } } } as never)
     const item = p.data.nextEvents.find((i) => i.triggerAtUnixSeconds > Date.now() / 1000 + 10800)!
-    expect(wxStub.createRewardedVideoAd).not.toHaveBeenCalled()
+    expect(loadAd).toHaveBeenCalledOnce()
+    expect(showAd).not.toHaveBeenCalled()
     const pending = p.onReminderTap(event(item.key))
     expect(wxStub.requestSubscribeMessage).toHaveBeenCalledOnce()
-    expect(wxStub.createRewardedVideoAd).not.toHaveBeenCalled()
+    expect(showAd).not.toHaveBeenCalled()
     expect(p.data.reminderChecks[item.key]).not.toBe(true)
     await vi.advanceTimersByTimeAsync(0)
     await pending
+    expect(showAd).toHaveBeenCalledOnce()
+    expect(wxStub.createRewardedVideoAd).toHaveBeenCalledOnce()
     expect(wxStub.createRewardedVideoAd).toHaveBeenCalledWith(
       expect.objectContaining({ adUnitId: 'adunit-major' }),
     )
@@ -138,7 +145,7 @@ describe('提醒頁面單開關接線', () => {
     const baseline = page()
     baseline.onLoad()
     const item = p.data.nextEvents.find(
-      (candidate) => !baseline.data.eventItems.some((listed) => listed.key === candidate.key),
+      (candidate) => !baseline.eventItems.some((listed) => listed.key === candidate.key),
     )!
     expect(item).toBeDefined()
     const q = {
@@ -148,7 +155,7 @@ describe('提醒頁面單開關接線', () => {
     }
     const linked = page()
     linked.onLoad(q)
-    expect(linked.data.eventItems.some((listed) => listed.key === item.key)).toBe(false)
+    expect(linked.eventItems.some((listed) => listed.key === item.key)).toBe(false)
     expect(linked.data.detailEventSnapshot?.key).toBe(item.key)
     const invalid = page()
     invalid.onLoad({ ...q, triggerAtUnixSeconds: String(item.triggerAtUnixSeconds + 1) })
@@ -204,7 +211,11 @@ describe('提醒頁面單開關接線', () => {
     first.onLoad()
     await first.reminderController!.refresh()
     expect(first.data.reminderBusy).toBe(false)
+    expect(wxStub.createRewardedVideoAd).toHaveBeenCalledOnce()
+    expect(showAd).not.toHaveBeenCalled()
     first.onUnload()
+    expect(wxStub.createRewardedVideoAd.mock.results[0].value.destroy).toHaveBeenCalledOnce()
+    wxStub.createRewardedVideoAd.mockClear()
     const p = page()
     p.onLoad()
     await p.reminderController!.refresh()
@@ -259,11 +270,11 @@ describe('提醒頁面單開關接線', () => {
     const p = page()
     p.onLoad()
     await p.reminderController!.refresh()
-    await p.onReminderTap(event(p.data.eventItems[0]!.key))
+    await p.onReminderTap(event(p.eventItems[0]!.key))
     expect(wxStub.showToast).toHaveBeenCalledWith(
       expect.objectContaining({ title: expect.stringContaining('暫時無法確認') }),
     )
-    expect(p.data.eventItems.length).toBeGreaterThan(0)
+    expect(p.eventItems.length).toBeGreaterThan(0)
     expect(p.data.pageError).toBeNull()
     expect(wxStub.createRewardedVideoAd).not.toHaveBeenCalled()
     p.onUnload()

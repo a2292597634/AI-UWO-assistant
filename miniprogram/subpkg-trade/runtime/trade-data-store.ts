@@ -10,12 +10,12 @@ import type {
 } from '../../contracts/runtime-data'
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const _tradeGoods = require('../trade-goods') as RuntimeTradeGoodIndexEntry[]
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const _tradeReference = require('../trade-reference') as RuntimeTradeReference
 
 export function getTradeGoods(): readonly RuntimeTradeGoodIndexEntry[] {
-  return _tradeGoods
+  // 時刻表只使用參照表，交易品清單由首次查詢按需載入。
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return require('../trade-goods') as RuntimeTradeGoodIndexEntry[]
 }
 
 export function getTradeReference(): RuntimeTradeReference {

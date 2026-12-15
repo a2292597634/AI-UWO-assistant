@@ -59,7 +59,6 @@ Page({
     this.requestVersion = 0
     this.isUnloaded = false
     this.activeProfileId = null
-    this.refreshPlayers()
   },
 
   onShow() {
@@ -104,13 +103,13 @@ Page({
           (profile.id === store.activeProfileId &&
             previous.some((old) => old.id === profile.id && old.checked)),
     }))
-    this.setData({ isSubmitting: false, couponError: '', focusCoupon: false })
-    this.updateSelection(players)
+    this.updateSelection(players, true)
   },
 
-  updateSelection(players: PlayerOption[]) {
+  updateSelection(players: PlayerOption[], resetForm = false) {
     const selectedCount = players.filter(({ checked }) => checked).length
     this.setData({
+      ...(resetForm ? { isSubmitting: false, couponError: '', focusCoupon: false } : {}),
       players,
       selectedCount,
       playerError: '',

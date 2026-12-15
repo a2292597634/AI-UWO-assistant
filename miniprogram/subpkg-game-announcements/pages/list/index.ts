@@ -67,6 +67,17 @@ Page({
         reminder.state === 'pending' ||
         reminder.state === 'sending'
       this.setData({ reminder, ...(reset ? { reminderRewarded: false, reminderMessage: '' } : {}) })
+      if (
+        reminder.templateId &&
+        reminder.state !== 'pending' &&
+        reminder.state !== 'sending' &&
+        !this.data.reminderRewarded &&
+        subscriptionAdUnits.announcement &&
+        !this.adPlatform
+      ) {
+        this.adPlatform = createMajorEventReminderPlatform()
+        this.adPlatform.preloadAd?.(subscriptionAdUnits.announcement)
+      }
     } catch {
       // 讀取公告列表時，提醒服務可能還未啟用。
     }
@@ -182,13 +193,18 @@ Page({
       this.setData({
         items: [...previous, ...incoming.filter((item) => !ids.has(item.id))],
         cursor: page.nextCursor,
+        loading: false,
+        loadingMore: false,
       })
       this.loadedAt = Date.now()
     } catch {
       if (version !== this.requestVersion) return
-      this.setData({ error: '暫時無法載入公告，請再試一次', retryAppend: append })
-    } finally {
-      if (version === this.requestVersion) this.setData({ loading: false, loadingMore: false })
+      this.setData({
+        error: '暫時無法載入公告，請再試一次',
+        retryAppend: append,
+        loading: false,
+        loadingMore: false,
+      })
     }
   },
 })

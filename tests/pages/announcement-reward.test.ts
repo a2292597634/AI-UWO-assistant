@@ -42,6 +42,7 @@ function setup(isEnded: boolean | undefined = true) {
     offError: vi.fn(),
     offClose: vi.fn(),
     destroy: vi.fn(),
+    load: vi.fn(async () => {}),
     show: vi.fn(async () => close({ isEnded })),
   }
   const callFunction = vi.fn(async ({ data }) => ({
@@ -64,6 +65,33 @@ function setup(isEnded: boolean | undefined = true) {
   return { p, wx, ad, callFunction, templateId }
 }
 describe('公告提醒激勵影片', () => {
+  it('可訂閱時預載一次，未點擊不授權、不展示，授權後重用', async () => {
+    const { p, wx, ad, callFunction, templateId } = setup()
+    const status = { result: { ok: true, data: { templateId, state: 'idle', revision: 0 } } }
+    callFunction.mockResolvedValueOnce(status).mockResolvedValueOnce(status)
+    await p.loadReminder()
+    await p.loadReminder()
+    expect(ad.load).toHaveBeenCalledOnce()
+    expect(wx.requestSubscribeMessage).not.toHaveBeenCalled()
+    expect(ad.show).not.toHaveBeenCalled()
+    await p.onReminderTap()
+    expect(wx.createRewardedVideoAd).toHaveBeenCalledOnce()
+    expect(ad.show).toHaveBeenCalledOnce()
+    expect(p.data.reminder.state).toBe('pending')
+    p.onUnload()
+  })
+  it.each(['pending', 'sending', 'idle'])('狀態 %s 不可開新訂閱時不預載', async (state) => {
+    const { p, wx, callFunction, templateId } = setup()
+    callFunction.mockResolvedValueOnce({
+      result: {
+        ok: true,
+        data: { templateId: state === 'idle' ? '' : templateId, state, revision: 1 },
+      },
+    })
+    await p.loadReminder()
+    expect(p.data.reminder.revision).toBe(1)
+    expect(wx.createRewardedVideoAd).not.toHaveBeenCalled()
+  })
   it('點擊立即發起授權，看完自動登記，攔截連點，取消免費，再開需重看', async () => {
     const { p, wx, ad, callFunction, templateId } = setup()
     const pending = p.onReminderTap()

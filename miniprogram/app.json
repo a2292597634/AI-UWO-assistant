@@ -42,6 +42,9 @@
       "pages": ["pages/index/index"]
     }
   ],
+  "preloadRule": {
+    "pages/home/index": { "network": "all", "packages": ["coupon", "game-announcements"] }
+  },
   "window": {
     "navigationBarBackgroundColor": "#2f302b",
     "navigationBarTextStyle": "white",

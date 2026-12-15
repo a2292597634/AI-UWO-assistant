@@ -12,9 +12,16 @@ import { MAP_LAYERS, type MapLayer, type RuntimeMapPlace } from '../../map-data'
 import { getTradeThumbnail } from '../../trade-thumbnails'
 import { MAX_ZOOM, type MapScaleBar, type Point } from '../../viewport'
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const places = require('../../generated/places') as RuntimeMapPlace[]
-const placesById = new Map(places.map((place) => [place.id, place]))
+// 首屏先取得畫布，再按需載入點位。搜尋與點選共用同一份資料。
+function getPlaces(): RuntimeMapPlace[] {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return require('../../generated/places') as RuntimeMapPlace[]
+}
+let placesById: Map<string, RuntimeMapPlace> | undefined
+function findPlace(id: string) {
+  placesById ??= new Map(getPlaces().map((place) => [place.id, place]))
+  return placesById.get(id)
+}
 const MATCH_LIMIT = 120
 const MAP_PATH = '#world-chart'
 
@@ -87,7 +94,8 @@ Page({
     this.state?.chart?.destroy()
     const state: ChartState = { origin: { x: 0, y: 0 } }
     this.state = state
-    this.setData({ status: 'loading', zoom: 1, scaleBar: null }, () => this.measureViewport())
+    if (this.data.status === 'loading') this.measureViewport()
+    else this.setData({ status: 'loading', zoom: 1, scaleBar: null }, () => this.measureViewport())
   },
 
   measureViewport() {
@@ -124,7 +132,6 @@ Page({
             }
           })
           state.chart = chart
-          chart.setPlaces(getWorldMapLayer(places, this.data.layer))
           chart.load(
             () => {
               if (this.state === state)
@@ -134,6 +141,7 @@ Page({
               if (this.state === state) this.setData({ status: 'error' })
             },
           )
+          chart.setPlaces(getWorldMapLayer(getPlaces(), this.data.layer))
         } catch {
           this.setData({ status: 'error' })
         }
@@ -145,12 +153,12 @@ Page({
     if (!MAP_LAYERS.some(({ id }) => id === layer)) return
     this.closePanels()
     this.setData({ layer })
-    this.state?.chart?.setPlaces(getWorldMapLayer(places, layer))
+    this.state?.chart?.setPlaces(getWorldMapLayer(getPlaces(), layer))
   },
 
   onSearch(event: WechatMiniprogram.Input) {
     const query = event.detail.value
-    const matches = searchWorldMapPlaces(places, query)
+    const matches = searchWorldMapPlaces(getPlaces(), query)
     this.setData(
       {
         query,
@@ -165,7 +173,7 @@ Page({
   },
 
   onResultTap(event: WechatMiniprogram.BaseEvent) {
-    const place = placesById.get(event.currentTarget.dataset.id)
+    const place = findPlace(event.currentTarget.dataset.id)
     const chart = this.state?.chart
     if (!place || !chart) return
     wx.hideKeyboard()
@@ -175,7 +183,7 @@ Page({
     )
     if (this.data.layer !== place.layer) {
       this.setData({ layer: place.layer })
-      chart.setPlaces(getWorldMapLayer(places, place.layer))
+      chart.setPlaces(getWorldMapLayer(getPlaces(), place.layer))
     }
     chart.locate(getMapDisplayPoint(place, position), Math.max(12, chart.zoomLevel))
     this.updateZoom()
@@ -313,7 +321,7 @@ Page({
     if (!marker) return
     const { coordinate } = marker
     const members = marker.ids.flatMap((id) => {
-      const place = placesById.get(id)
+      const place = findPlace(id)
       return place ? [place] : []
     })
     if (members.length === 1) {

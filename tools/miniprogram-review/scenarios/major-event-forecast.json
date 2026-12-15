@@ -2,6 +2,7 @@
   "name": "大流行時刻表矩陣",
   "entry": "/subpkg-trade/pages/popularity/index",
   "watchPaths": [
+    "miniprogram/subpkg-trade/runtime/trade-data-store.ts",
     "miniprogram/subpkg-trade/event-time-zone.ts",
     "miniprogram/subpkg-trade/presenters/major-event-presenter.ts",
     "miniprogram/subpkg-trade/pages/popularity/",

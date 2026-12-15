@@ -32,6 +32,7 @@ export class WorldChart {
   private imageLoaded = false
   private points: IndexedPoint[] = []
   private names = new Map<string, string>()
+  private readonly labelWidths = new Map<string, number>()
   private selected: Point | undefined
   private markers: MapMarker[] = []
   private labels: MapLabel[] = []
@@ -95,6 +96,7 @@ export class WorldChart {
   setPlaces(places: readonly RuntimeMapPlace[]): void {
     this.markers = []
     this.labels = []
+    this.labelWidths.clear()
     this.names = new Map(places.map(({ id, name }) => [id, name]))
     this.points = places.flatMap((place) =>
       place.positions.map((position) => ({ ...getMapDisplayPoint(place, position), id: place.id })),
@@ -103,6 +105,7 @@ export class WorldChart {
   }
 
   setSelected(point?: Point): void {
+    if (!point && !this.selected) return
     this.selected = point
     this.draw()
   }
@@ -208,12 +211,13 @@ export class WorldChart {
     context.textBaseline = 'middle'
     context.font = '600 12px sans-serif'
     context.lineJoin = 'round'
-    const labels = layoutMapLabels(
-      this.markers,
-      this.names,
-      this.size,
-      (name) => context.measureText(name).width,
-    )
+    const labels = layoutMapLabels(this.markers, this.names, this.size, (name) => {
+      const cached = this.labelWidths.get(name)
+      if (cached !== undefined) return cached
+      const width = context.measureText(name).width
+      this.labelWidths.set(name, width)
+      return width
+    })
     for (const { marker, name, left, right, top, bottom } of labels) {
       const y = (top + bottom) / 2
       // 挪到其他行的名稱用短引線連回圓點。

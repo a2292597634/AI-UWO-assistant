@@ -93,7 +93,6 @@ export interface MajorEventPageData {
   nowUnixSeconds: number
   segmentIndex: number
   segmentCount: number
-  eventItems: MajorEventPageItem[]
   matrix: MajorEventPageMatrix | null
   journey: MajorEventPageJourney[]
   summaryLabel: string
@@ -139,6 +138,8 @@ export interface MajorEventPageConfig {
 }
 
 interface MajorEventPageContext extends MajorEventPageController {
+  // 點按查找使用的完整清單不參與 WXML 渲染，避免跨層重複傳送。
+  eventItems: MajorEventPageItem[]
   reminderController: MajorEventReminderController | null
   majorEventReference: RuntimeMajorEventReference | null
   tradeReference: RuntimeTradeReference | null
@@ -361,12 +362,12 @@ const refreshPage = (
 ): void => {
   const reference = page.majorEventReference
   const trade = page.tradeReference
+  page.eventItems = []
   if (reference === null || trade === null) {
     page.setData({
       pageError: ERROR_MESSAGE,
       matrix: null,
       journey: [],
-      eventItems: [],
     })
     return
   }
@@ -394,27 +395,33 @@ const refreshPage = (
     const slotOffset = segmentIndex * SLOTS_PER_MATRIX_SEGMENT
     const slotCount = Math.min(SLOTS_PER_MATRIX_SEGMENT, totalSlotCount - slotOffset)
     const segmentStartUnixSeconds = rangeStartUnixSeconds + slotOffset * SECONDS_PER_HOUR
-    const matrix = pageMatrix(
-      presentMajorEventMatrix(
-        occurrences,
-        ongoingOccurrences,
-        reference,
-        trade,
-        segmentStartUnixSeconds,
-        slotCount,
-        rangeStartUnixSeconds,
-        timeZone,
-      ),
-      reference,
-      failedRegions,
-      failedCategories,
-    )
-    const journey = pageJourney(
-      presentMajorEventJourney(occurrences, trade, timeZone),
-      reference,
-      failedRegions,
-      failedCategories,
-    )
+    const matrix =
+      page.data.activeView === 'matrix'
+        ? pageMatrix(
+            presentMajorEventMatrix(
+              occurrences,
+              ongoingOccurrences,
+              reference,
+              trade,
+              segmentStartUnixSeconds,
+              slotCount,
+              rangeStartUnixSeconds,
+              timeZone,
+            ),
+            reference,
+            failedRegions,
+            failedCategories,
+          )
+        : null
+    const journey =
+      page.data.activeView === 'journey'
+        ? pageJourney(
+            presentMajorEventJourney(occurrences, trade, timeZone),
+            reference,
+            failedRegions,
+            failedCategories,
+          )
+        : []
     const ongoingKeys = new Set(ongoingOccurrences.map((event) => event.key))
     const eventItems = [...ongoingOccurrences, ...occurrences]
       .sort((left, right) => left.triggerAtUnixSeconds - right.triggerAtUnixSeconds)
@@ -448,6 +455,7 @@ const refreshPage = (
         ? `${page.data.selectedEventTypeName} · ${nextEvents.length} 個海域的下一場`
         : `未來 ${page.data.horizonHours} 小時 · ${occurrences.length} 項日程 · ${zoneCount}/${reference.zones.length} 個海域`
 
+    page.eventItems = eventItems
     page.setData({
       nowUnixSeconds: now,
       timeZoneLabel: zoneLabel(timeZone, now),
@@ -467,7 +475,6 @@ const refreshPage = (
         : null,
       segmentIndex,
       segmentCount,
-      eventItems,
       nextEvents,
       visibleNextEvents: page.data.nextEventsExpanded ? nextEvents : nextEvents.slice(0, 5),
       matrix,
@@ -479,8 +486,8 @@ const refreshPage = (
     })
     if (page.reminderController) syncReminders(page, page.reminderController.state)
   } catch {
+    page.eventItems = []
     page.setData({
-      eventItems: [],
       nextEvents: [],
       visibleNextEvents: [],
       matrix: null,
@@ -538,6 +545,7 @@ const updateIconFallbacks = (page: MajorEventPageContext): void => {
       events: group.events.map(replaceItem),
     })),
   }))
+  page.eventItems = page.eventItems.map(replaceItem)
   page.setData({
     matrix,
     journey,
@@ -549,7 +557,6 @@ const updateIconFallbacks = (page: MajorEventPageContext): void => {
       ...replaceItem(item),
       waitLabel: item.waitLabel,
     })),
-    eventItems: page.data.eventItems.map(replaceItem),
     detailEventSnapshot:
       page.data.detailEventSnapshot === null ? null : replaceItem(page.data.detailEventSnapshot),
   })
@@ -581,7 +588,6 @@ Page({
     nowUnixSeconds: 0,
     segmentIndex: 0,
     segmentCount: 11,
-    eventItems: [],
     matrix: null,
     journey: [],
     summaryLabel: '',
@@ -599,6 +605,7 @@ Page({
     const page = this as unknown as MajorEventPageContext
     const timeZone = readTimeZone()
     page.setData({ timeZone, timeZoneIndex: timeZones.indexOf(timeZone) })
+    page.eventItems = []
     page.majorEventReference = null
     page.tradeReference = null
     page.minuteTimer = null
@@ -654,7 +661,6 @@ Page({
     } catch {
       page.setData({
         pageError: ERROR_MESSAGE,
-        eventItems: [],
         matrix: null,
         journey: [],
         emptyMessage: null,
@@ -666,7 +672,12 @@ Page({
     const page = this as unknown as MajorEventPageContext
     page.isPageVisible = true
     if (page.majorEventReference === null || page.tradeReference === null) return
-    refreshPage(page)
+    // 首次 onShow 緊接 onLoad，跨分鐘或上次失敗才重算。
+    if (
+      page.data.pageError ||
+      Math.floor(page.data.nowUnixSeconds / 60) !== Math.floor(Date.now() / 60000)
+    )
+      refreshPage(page)
     scheduleMinuteRefresh(page)
     void page.reminderController?.refresh()
   },
@@ -782,7 +793,7 @@ Page({
     const page = this as unknown as MajorEventPageContext
     const eventKey = getEventDataset(event).eventKey
     if (typeof eventKey !== 'string') return
-    const selected = [...page.data.eventItems, ...page.data.nextEvents].find(
+    const selected = [...page.eventItems, ...page.data.nextEvents].find(
       (item) => item.key === eventKey,
     )
     if (selected === null || selected === undefined) return
@@ -805,7 +816,7 @@ Page({
     const page = this as unknown as MajorEventPageContext
     const key = getEventDataset(event).eventKey
     const selected = [
-      ...page.data.eventItems,
+      ...page.eventItems,
       ...page.data.nextEvents,
       ...(page.data.detailEventSnapshot ? [page.data.detailEventSnapshot] : []),
     ].find((item) => item.key === key)
