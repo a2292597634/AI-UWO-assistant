@@ -80,6 +80,20 @@ beforeEach(() => {
 
 describe('兌換結果與發起玩家綁定', () => {
   const success = { result: { ok: true, data: { code: 'success', message: '獎勵已發送。' } } }
+  it('首次進入只讀一次玩家並合併提交，返回時重新讀取', () => {
+    seedProfile()
+    const page = createPageInstance()
+    const updates = vi.spyOn(page, 'setData')
+    page.onLoad()
+    page.onShow()
+    expect(wxStub.getStorageSync).toHaveBeenCalledOnce()
+    expect(updates).toHaveBeenCalledOnce()
+    expect(page.data.selectedCount).toBe(1)
+    page.onShow()
+    expect(wxStub.getStorageSync).toHaveBeenCalledTimes(2)
+    expect(updates).toHaveBeenCalledOnce()
+  })
+
   it('同服同暱稱的歷史重複設定只計為一位玩家，保留目前設定', () => {
     seedProfile()
     const store = JSON.parse(storageValue as string)
@@ -87,6 +101,7 @@ describe('兌換結果與發起玩家綁定', () => {
     storageValue = JSON.stringify(store)
     const page = createPageInstance()
     page.onLoad()
+    page.onShow()
     expect(page.data.players).toMatchObject([{ id: 'profile-1', checked: true }])
     expect(page.data.selectedCount).toBe(1)
   })
@@ -103,6 +118,7 @@ describe('兌換結果與發起玩家綁定', () => {
     storageValue = JSON.stringify(store)
     const page = createPageInstance()
     page.onLoad()
+    page.onShow()
     expect(page.data.selectedCount).toBe(1)
     page.onToggleAll()
     expect(page.data.selectedCount).toBe(3)
@@ -174,6 +190,7 @@ describe('兌換結果與發起玩家綁定', () => {
     seedProfile()
     const page = createPageInstance()
     page.onLoad()
+    page.onShow()
     let resolve!: (value: unknown) => void
     mockCallFunction.mockReturnValue(
       new Promise((done) => {
@@ -204,6 +221,7 @@ describe('兌換結果與發起玩家綁定', () => {
     mockCallFunction.mockResolvedValue(success)
     const page = createPageInstance()
     page.onLoad()
+    page.onShow()
     await page.onSubmit()
     page.onShow()
     expect(page.data.results[0]?.result?.label).toBe('兌換成功')
@@ -216,6 +234,7 @@ describe('兌換結果與發起玩家綁定', () => {
     seedProfile()
     const page = createPageInstance()
     page.onLoad()
+    page.onShow()
     let resolve!: (value: unknown) => void
     mockCallFunction.mockReturnValue(
       new Promise((done) => {
@@ -243,6 +262,7 @@ describe('兌換結果與發起玩家綁定', () => {
       mockCallFunction.mockResolvedValue({ result: { ok: false, code, message: '本次明確失敗。' } })
       const page = createPageInstance()
       page.onLoad()
+      page.onShow()
       await page.onSubmit()
       expect(page.data.results[0]?.result).toMatchObject({
         label: '兌換失敗',
@@ -261,6 +281,7 @@ describe('兌換結果與發起玩家綁定', () => {
       })
     const page = createPageInstance()
     page.onLoad()
+    page.onShow()
     await page.onSubmit()
     expect(page.data.results[0]?.result).toMatchObject({ label: '需復核' })
     expect(page.data.results[0]?.result?.message).toContain('請先到官方頁面確認')
@@ -271,6 +292,7 @@ describe('兌換結果與發起玩家綁定', () => {
     seedProfile()
     const page = createPageInstance()
     page.onLoad()
+    page.onShow()
     let resolve!: (value: unknown) => void
     mockCallFunction.mockReturnValue(
       new Promise((done) => {
@@ -289,6 +311,7 @@ describe('兌換結果與發起玩家綁定', () => {
     seedProfile()
     const page = createPageInstance()
     page.onLoad()
+    page.onShow()
     page.onCouponInput({ detail: { value: '' } } as never)
     await page.onSubmit()
     expect(mockCallFunction).not.toHaveBeenCalled()
@@ -311,6 +334,7 @@ describe('兌換碼頁', () => {
   it('首次進入預填當期兌換碼，返回時保留手動輸入', () => {
     const page = createPageInstance()
     page.onLoad()
+    page.onShow()
     expect(page.data.couponNo).toBe('UPDATE2612')
     page.onCouponInput({ detail: { value: 'UPDATE2611' } } as never)
     page.onShow()
@@ -320,6 +344,7 @@ describe('兌換碼頁', () => {
   it('沒有目前設定時禁用提交並可導向設定頁', () => {
     const page = createPageInstance()
     page.onLoad()
+    page.onShow()
 
     expect(page.data.submitDisabled).toBe(true)
     page.onOpenSettings()
@@ -330,6 +355,7 @@ describe('兌換碼頁', () => {
     seedProfile()
     const page = createPageInstance()
     page.onLoad()
+    page.onShow()
     page.onCouponInput({ detail: { value: 'UWO-1' } } as never)
 
     let resolveRequest: (value: unknown) => void = () => undefined

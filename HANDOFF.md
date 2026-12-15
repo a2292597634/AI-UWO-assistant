@@ -6,15 +6,16 @@
 
 ## 待接續／待審查
 
-| 任務 ID                                          | 更新時間                | 狀態  | 交接記錄                                                                                 | 下一步                                                     |
-| ------------------------------------------------ | ----------------------- | ----- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| phase-20261203-07531701-handoff-decisions        | 2026-12-03 08:37 +08:00 | ready | [交接與決策機制完善](docs/superpowers/handoffs/2026-12-03-handoff-decisions.md)          | 已獲提交／合併／推送授權；整合與 CI 結果查記錄中的 PR 入口 |
-| phase-20261203-10402701-freeze-p1                | 2026-12-03 10:45 +08:00 | ready | [固化前兩項 P1 修復](docs/superpowers/handoffs/2026-12-03-freeze-p1.md)                  | 審查候選及最終驗證證據後確認是否提交                       |
-| phase-20261203-11022401-freeze-followup          | 2026-12-03 11:16 +08:00 | ready | [固化整合候選](docs/superpowers/handoffs/2026-12-03-freeze-followup.md)                  | 核對逐項證據、頁面與外部缺口後確認是否提交                 |
-| phase-20261209-15034301-ui-foundation            | 2026-12-09 15:10 +08:00 | ready | [UI 規範修訂](docs/superpowers/handoffs/2026-12-09-ui-foundation.md)                     | 已獲整合授權，合併與 CI 結果見任務 PR                      |
-| phase-20261212-13390101-announcement-share-style | 2026-12-12 16:47 +08:00 | ready | [公告分享按鈕樣式調整](docs/superpowers/handoffs/2026-12-12-announcement-share-style.md) | 已獲整合及開發版上傳授權，進度見本機交付記錄               |
-| phase-20261212-10071301-announcement-share       | 2026-12-12 11:35 +08:00 | ready | [遊戲公告分享](docs/superpowers/handoffs/2026-12-12-game-announcement-share.md)          | 已獲整合及開發版上傳授權，完成狀態見本機交付記錄           |
-| phase-20261211-22191001-game-announcements-ui    | 2026-12-11 22:43 +08:00 | ready | [遊戲公告介面調整](docs/superpowers/handoffs/2026-12-11-game-announcements-ui.md)        | 依授權合併並上傳開發版，收據見本機任務證據                 |
+| 任務 ID                                          | 更新時間                | 狀態    | 交接記錄                                                                                 | 下一步                                                     |
+| ------------------------------------------------ | ----------------------- | ------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| phase-20261215-16032001-page-ad-performance      | 2026-12-15 16:40 +08:00 | blocked | [頁面切換與廣告預載](docs/superpowers/handoffs/2026-12-15-page-ad-performance.md)        | 四頁專項通過，名冊自動化受阻，待真機驗收                   |
+| phase-20261203-07531701-handoff-decisions        | 2026-12-03 08:37 +08:00 | ready   | [交接與決策機制完善](docs/superpowers/handoffs/2026-12-03-handoff-decisions.md)          | 已獲提交／合併／推送授權；整合與 CI 結果查記錄中的 PR 入口 |
+| phase-20261203-10402701-freeze-p1                | 2026-12-03 10:45 +08:00 | ready   | [固化前兩項 P1 修復](docs/superpowers/handoffs/2026-12-03-freeze-p1.md)                  | 審查候選及最終驗證證據後確認是否提交                       |
+| phase-20261203-11022401-freeze-followup          | 2026-12-03 11:16 +08:00 | ready   | [固化整合候選](docs/superpowers/handoffs/2026-12-03-freeze-followup.md)                  | 核對逐項證據、頁面與外部缺口後確認是否提交                 |
+| phase-20261209-15034301-ui-foundation            | 2026-12-09 15:10 +08:00 | ready   | [UI 規範修訂](docs/superpowers/handoffs/2026-12-09-ui-foundation.md)                     | 已獲整合授權，合併與 CI 結果見任務 PR                      |
+| phase-20261212-13390101-announcement-share-style | 2026-12-12 16:47 +08:00 | ready   | [公告分享按鈕樣式調整](docs/superpowers/handoffs/2026-12-12-announcement-share-style.md) | 已獲整合及開發版上傳授權，進度見本機交付記錄               |
+| phase-20261212-10071301-announcement-share       | 2026-12-12 11:35 +08:00 | ready   | [遊戲公告分享](docs/superpowers/handoffs/2026-12-12-game-announcement-share.md)          | 已獲整合及開發版上傳授權，完成狀態見本機交付記錄           |
+| phase-20261211-22191001-game-announcements-ui    | 2026-12-11 22:43 +08:00 | ready   | [遊戲公告介面調整](docs/superpowers/handoffs/2026-12-11-game-announcements-ui.md)        | 依授權合併並上傳開發版，收據見本機任務證據                 |
 
 | phase-20261213-22174301-reminder-timer | 2026-12-13 22:18 +08:00 | ready | [大流行定時發送恢復](docs/architecture/major-event-reminder-cloudbase.md) | 已授權整合及上傳開發版，手機實收待確認 |
 | phase-20261213-18584501-auto-subscribe | 2026-12-13 19:03 +08:00 | blocked | [觀看完畢自動開啟訂閱](docs/superpowers/handoffs/2026-12-13-auto-subscribe.md) | 待新端安全測試與真機驗收 |

@@ -11,6 +11,7 @@ import {
   watchSubscriptionAd,
   type MajorEventReminderPlatform,
 } from '../../runtime/major-event-reminder-platform'
+import { subscriptionAdUnits } from '../../runtime/subscription-ad-units'
 import { ReminderAdError } from '../../runtime/major-event-reminder-ad-diagnostic'
 
 type Mutation = Exclude<ReminderAction, 'getConfig' | 'list' | 'getBatchConfig'>
@@ -411,6 +412,8 @@ export const createMajorEventReminderController = (options: Options) => {
       ? (state.subscriptions[reminderKey(state.occurrence)] ?? null)
       : null
     state.ready = true
+    if (config.enabled && config.templates.length && subscriptionAdUnits.majorEvent)
+      platform.preloadAd?.(subscriptionAdUnits.majorEvent)
   }
   const notifySubscribed = () => {
     const leads =

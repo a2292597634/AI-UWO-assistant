@@ -36,7 +36,6 @@ interface MajorEventPageState {
   nowUnixSeconds: number
   segmentIndex: number
   segmentCount: number
-  eventItems: MajorEventListViewItem[]
   pageError: string | null
   detailEventSnapshot: MajorEventListViewItem | null
   failedRegionIconIds: string[]
@@ -97,6 +96,7 @@ interface MajorEventPageConfig {
 }
 
 interface MajorEventPageInstance extends MajorEventPageConfig {
+  eventItems: MajorEventListViewItem[]
   setData(update: Partial<MajorEventPageState>): void
 }
 
@@ -243,6 +243,20 @@ describe('大流行時刻表頁控制器', () => {
     page.onHide()
   })
 
+  it('同分鐘首次顯示只傳一次矩陣，僅在打開日程時傳送日程，搜尋索引留在邏輯層', () => {
+    const page = createPageInstance()
+    const updates = vi.spyOn(page, 'setData')
+    page.onLoad()
+    page.onShow()
+    expect(updates.mock.calls.filter(([patch]) => patch.matrix)).toHaveLength(1)
+    expect(updates.mock.calls.some(([patch]) => 'eventItems' in patch)).toBe(false)
+    expect(page.data.journey).toEqual([])
+    page.onViewTap(pageEvent({ view: 'journey' }))
+    expect(page.data.journey.length).toBeGreaterThan(0)
+    expect(page.data.matrix).toBeNull()
+    page.onHide()
+  })
+
   it('loads local references and starts with the three-day matrix', () => {
     const page = createPageInstance()
 
@@ -252,9 +266,9 @@ describe('大流行時刻表頁控制器', () => {
     expect(page.data.horizonHours).toBe(72)
     expect(page.data.segmentCount).toBe(11)
     expect(page.data.nowUnixSeconds).toBe(Math.floor(Date.now() / 1000))
-    expect(page.data.eventItems.length).toBeGreaterThan(0)
-    expect(new Set(page.data.eventItems.map((event) => event.zoneId)).size).toBeGreaterThan(1)
-    expect(new Set(page.data.eventItems.map((event) => event.eventTypeId)).size).toBeGreaterThan(1)
+    expect(page.eventItems.length).toBeGreaterThan(0)
+    expect(new Set(page.eventItems.map((event) => event.zoneId)).size).toBeGreaterThan(1)
+    expect(new Set(page.eventItems.map((event) => event.eventTypeId)).size).toBeGreaterThan(1)
     expect(page.data.pageError).toBeNull()
     expect(page.data.summaryLabel).toContain('未來 72 小時')
     expect(page.data.summaryLabel).toContain('項日程')
@@ -275,7 +289,7 @@ describe('大流行時刻表頁控制器', () => {
 
     expect(page.data.pageError).toBe('大流行資料暫時無法載入，請更新小程序後再試')
     expect(page.data.matrix).toBeNull()
-    expect(page.data.eventItems).toEqual([])
+    expect(page.eventItems).toEqual([])
   })
 
   it('refreshes at the next local minute and clears its timer when hidden', () => {
@@ -353,10 +367,10 @@ describe('大流行時刻表頁控制器', () => {
     const page = createPageInstance()
     page.onLoad()
     expect(page.data.timeZoneLabel).toContain('UTC-05:00')
-    const keys = page.data.eventItems.map((e) => e.key)
+    const keys = page.eventItems.map((e) => e.key)
     const index = page.data.timeZoneOptions.indexOf('UTC+05:45')
     page.onTimeZoneChange({ detail: { value: String(index) } })
-    expect(page.data.eventItems.map((e) => e.key)).toEqual(keys)
+    expect(page.eventItems.map((e) => e.key)).toEqual(keys)
     expect(page.data.matrix?.headerSlots[0]?.timeLabel).toMatch(/:45$/)
     expect(wxStub.setStorageSync).toHaveBeenCalledWith(expect.any(String), 345)
     wxStub.getStorageSync.mockReturnValue(345)
@@ -394,15 +408,15 @@ describe('大流行時刻表頁控制器', () => {
       false,
     ])
     expect(
-      page.data.eventItems
+      page.eventItems
         .filter((event) => !event.isOngoingCandidate)
         .every((event) => event.triggerAtUnixSeconds >= nowUnixSeconds),
     ).toBe(true)
-    expect(page.data.eventItems.find((event) => event.zoneId === 'zone_53')).toMatchObject({
+    expect(page.eventItems.find((event) => event.zoneId === 'zone_53')).toMatchObject({
       eventTypeId: 'pop1',
       timeLabel: '11:04',
     })
-    expect(page.data.eventItems.find((event) => event.zoneId === 'zone_54')).toMatchObject({
+    expect(page.eventItems.find((event) => event.zoneId === 'zone_54')).toMatchObject({
       eventTypeId: 'pop5',
       timeLabel: '11:05',
     })
@@ -415,10 +429,19 @@ describe('大流行時刻表頁控制器', () => {
 
     page.onLoad()
 
-    expect(page.data.eventItems.some((event) => event.isOngoingCandidate)).toBe(true)
+    expect(page.eventItems.some((event) => event.isOngoingCandidate)).toBe(true)
     expect(page.data.summaryLabel).not.toContain('可能進行')
     page.onViewTap(pageEvent({ view: 'journey' }))
     expect(page.data.activeView).toBe('journey')
+    expect(page.data.journey.length).toBeGreaterThan(0)
+    expect(
+      page.data.journey.every((day) =>
+        day.timeGroups.every((group) =>
+          group.events.every((event) => event.triggerAtUnixSeconds >= nowUnixSeconds),
+        ),
+      ),
+    ).toBe(true)
+
     page.onViewTap(pageEvent({ view: 'matrix' }))
 
     const arcticRow = page.data.matrix?.rows.find((row) => row.zoneId === 'zone_34')
@@ -429,14 +452,6 @@ describe('大流行時刻表頁控制器', () => {
       isOngoingCandidate: true,
     })
     expect(arcticRow?.slots[1]?.events.some((event) => event.key === ongoing?.key)).toBe(false)
-    expect(
-      page.data.journey.every((day) =>
-        day.timeGroups.every((group) =>
-          group.events.every((event) => event.triggerAtUnixSeconds >= nowUnixSeconds),
-        ),
-      ),
-    ).toBe(true)
-
     page.onEventTap(pageEvent({ eventKey: ongoing?.key }))
     expect(page.data.detailEventSnapshot).toMatchObject({
       eventTypeId: 'pop5',
@@ -461,13 +476,13 @@ describe('大流行時刻表頁控制器', () => {
     vi.setSystemTime(new Date(Date.parse('2026-09-25T10:47:00+08:00')))
     const page = createPageInstance()
     page.onLoad()
-    expect(page.data.eventItems.some((event) => event.isOngoingCandidate)).toBe(true)
+    expect(page.eventItems.some((event) => event.isOngoingCandidate)).toBe(true)
 
     Reflect.set(page, 'tradeReference', null)
     page.onHorizonTap(pageEvent({ horizonHours: '24' }))
 
     expect(page.data.pageError).toBe('大流行資料暫時無法載入，請更新小程序後再試')
-    expect(page.data.eventItems).toHaveLength(0)
+    expect(page.eventItems).toHaveLength(0)
   })
 
   it('splits an aligned twenty-four-hour range into non-overlapping hour slots', () => {
@@ -502,7 +517,7 @@ describe('大流行時刻表頁控制器', () => {
   it('keeps a detail snapshot after a minute refresh and closes the sheet', () => {
     const page = createPageInstance()
     page.onLoad()
-    const selected = page.data.eventItems[0]
+    const selected = page.eventItems[0]
     if (selected === undefined) throw new Error('expected a scheduled event for details')
 
     const structuredCloneOriginal = globalThis.structuredClone
@@ -528,7 +543,7 @@ describe('大流行時刻表頁控制器', () => {
   it('keeps event details independent of device timezone offset badges', () => {
     const page = createPageInstance()
     page.onLoad()
-    const selected = page.data.eventItems[0]
+    const selected = page.eventItems[0]
     if (selected === undefined) throw new Error('expected a forecast event')
 
     page.onEventTap(pageEvent({ eventKey: selected.key }))
@@ -544,7 +559,7 @@ describe('大流行時刻表頁控制器', () => {
   it('marks failed region and category icons and keeps their text labels available', () => {
     const page = createPageInstance()
     page.onLoad()
-    const item = page.data.eventItems[0]
+    const item = page.eventItems[0]
     if (item === undefined) throw new Error('expected a forecast event')
 
     page.onRegionIconError(pageEvent({ zoneId: item.zoneId }))
@@ -553,7 +568,7 @@ describe('大流行時刻表頁控制器', () => {
     expect(page.data.failedRegionIconIds).toContain(item.zoneId)
     expect(page.data.failedCategoryIconIds).toContain(item.categories[0]?.id)
     expect(page.data.matrix?.rows.find((row) => row.zoneId === item.zoneId)?.iconFailed).toBe(true)
-    expect(page.data.eventItems[0]?.categories[0]?.name).toBe(item.categories[0]?.name)
+    expect(page.eventItems[0]?.categories[0]?.name).toBe(item.categories[0]?.name)
   })
 })
 

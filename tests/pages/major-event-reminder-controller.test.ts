@@ -203,12 +203,14 @@ describe('單開關批次提醒與恢復', () => {
     await pending
     expect(e.calls.map((x) => x.action)).toEqual(['getBatchConfig', 'list'])
   })
-  it('新操作不預載，完整授權後觀看並自動開通，單次寫入', async () => {
+  it('配置就緒先預載，完整授權後觀看並自動開通，單次寫入', async () => {
     const e = setup()
     const c = e.create()
     await c.refresh()
+    expect(e.platform.preloadAd).toHaveBeenCalledWith('adunit-major')
+    expect(e.platform.watchAd).not.toHaveBeenCalled()
+    expect(e.platform.subscribeBatch).not.toHaveBeenCalled()
     await c.toggle(occurrence)
-    expect(e.platform.preloadAd).not.toHaveBeenCalled()
     expect(e.platform.watchAd).toHaveBeenCalledTimes(1)
     expect(e.calls.map((call) => call.action)).toEqual(['getBatchConfig', 'list', 'subscribeBatch'])
     expect(c.isChecked(key)).toBe(true)
