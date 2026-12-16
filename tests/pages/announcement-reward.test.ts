@@ -3,6 +3,9 @@ import type { AnnouncementReminderStatus } from '../../miniprogram/runtime/game-
 const units = vi.hoisted(() => ({ majorEvent: 'adunit-major', announcement: 'adunit-news' }))
 vi.mock('../../miniprogram/runtime/subscription-ad-units', () => ({ subscriptionAdUnits: units }))
 interface PageMock {
+  id?: string
+  loadedAt: number
+  onShow(): void
   data: {
     reminder: AnnouncementReminderStatus
     reminderBusy: boolean
@@ -15,17 +18,22 @@ interface PageMock {
   onUnload(): void
 }
 let definition: PageMock
+let listPage: PageMock
+let detailPage: PageMock
 beforeAll(async () => {
   vi.stubGlobal('Page', (p: PageMock) => {
     definition = p
   })
   await import('../../miniprogram/subpkg-game-announcements/pages/list/index')
+  listPage = definition
+  await import('../../miniprogram/subpkg-game-announcements/pages/detail/index')
+  detailPage = definition
 })
 afterEach(() => {
   vi.unstubAllGlobals()
   units.announcement = 'adunit-news'
 })
-function setup(isEnded: boolean | undefined = true) {
+function setup(isEnded: boolean | undefined = true, definition = listPage) {
   const p = Object.create(definition) as PageMock
   const templateId = 'fixture-template-00000001'
   p.data = {
@@ -65,6 +73,52 @@ function setup(isEnded: boolean | undefined = true) {
   return { p, wx, ad, callFunction, templateId }
 }
 describe('公告提醒激勵影片', () => {
+  it('詳情直接開啟可訂閱，返回列表同步狀態並可免廣告取消', async () => {
+    const { p: list } = setup()
+    list.loadedAt = Date.now()
+    const { p: detail, callFunction, templateId, ad, wx } = setup(true, detailPage)
+    detail.id = '1796885370428028800'
+    detail.data.reminder.templateId = ''
+    const status = (state: string, revision: number) => ({
+      result: { ok: true, data: { templateId, state, revision } },
+    })
+    callFunction.mockResolvedValueOnce(status('idle', 0))
+    detail.onShow()
+    await vi.waitFor(() => expect(detail.data.reminder.templateId).toBe(templateId))
+    expect(ad.load).toHaveBeenCalledOnce()
+    expect(wx.requestSubscribeMessage).not.toHaveBeenCalled()
+    await detail.onReminderTap()
+    expect(detail.data.reminder.state).toBe('pending')
+    expect(ad.show).toHaveBeenCalledOnce()
+    detail.onUnload()
+    expect(ad.destroy).toHaveBeenCalledOnce()
+
+    callFunction.mockResolvedValueOnce(status('pending', 1))
+    list.onShow()
+    await vi.waitFor(() => expect(list.data.reminder.state).toBe('pending'))
+    await list.onReminderTap()
+    expect(callFunction).toHaveBeenLastCalledWith(
+      expect.objectContaining({ data: { action: 'cancel', revision: 1 } }),
+    )
+    expect(list.data.reminder.state).toBe('idle')
+    expect(ad.show).toHaveBeenCalledOnce()
+    expect(wx.requestSubscribeMessage).toHaveBeenCalledOnce()
+    list.onUnload()
+  })
+  it('詳情連結無效時不讀訂閱，詳情卸載後忽略延遲回應', async () => {
+    const { p, wx, callFunction, templateId } = setup(true, detailPage)
+    p.onShow()
+    expect(callFunction).not.toHaveBeenCalled()
+    p.id = '1796885370428028800'
+    callFunction.mockResolvedValueOnce({
+      result: { ok: true, data: { templateId, state: 'idle', revision: 1 } },
+    })
+    const request = p.loadReminder()
+    p.onUnload()
+    await request
+    expect(p.data.reminder.revision).toBe(0)
+    expect(wx.createRewardedVideoAd).not.toHaveBeenCalled()
+  })
   it('可訂閱時預載一次，未點擊不授權、不展示，授權後重用', async () => {
     const { p, wx, ad, callFunction, templateId } = setup()
     const status = { result: { ok: true, data: { templateId, state: 'idle', revision: 0 } } }

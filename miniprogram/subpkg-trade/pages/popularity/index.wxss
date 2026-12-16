@@ -89,31 +89,56 @@
   padding: var(--uwo-space-2) var(--uwo-space-1) var(--uwo-space-2);
 }
 
-.major-events-summary__label {
+.major-events-summary__info {
   flex: 1;
+  min-width: 0;
+}
+
+.major-events-summary__label {
+  display: block;
   color: var(--uwo-color-text-primary);
   font-size: var(--uwo-font-size-body);
   font-weight: 600;
   line-height: 1.45;
 }
 
+.major-events-summary__picker {
+  flex: none;
+}
+
 .major-events-summary__timezone {
   display: flex;
   align-items: center;
-  min-height: 64rpx;
+  gap: var(--uwo-space-6);
+  min-height: max(44px, 88rpx);
+  padding: var(--uwo-space-2) var(--uwo-space-6) var(--uwo-space-2) var(--uwo-space-4);
+  border-radius: var(--uwo-radius-control);
+  background: var(--uwo-color-ink);
+  color: var(--uwo-color-surface);
+  font-size: var(--uwo-font-size-body);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.major-events-summary__offset {
+  display: block;
+  font-size: var(--uwo-font-size-supporting);
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
-  background: var(--uwo-color-surface);
-  padding: var(--uwo-space-1) var(--uwo-space-2);
-  border: 1rpx solid var(--uwo-color-border-subtle);
-  border-radius: var(--uwo-radius-pill);
-  color: var(--uwo-color-text-secondary);
-  font-size: var(--uwo-font-size-minimum-action);
+}
+
+.major-events-summary__chevron {
+  width: var(--uwo-space-4);
+  height: var(--uwo-space-4);
+  margin-bottom: var(--uwo-space-2);
+  border-right: 4rpx solid currentColor;
+  border-bottom: 4rpx solid currentColor;
+  transform: rotate(45deg);
 }
 
 .major-events-summary__updated {
   display: block;
-  margin: 0 0 var(--uwo-space-2);
-  padding-left: var(--uwo-space-1);
+  margin-top: var(--uwo-space-1);
   color: var(--uwo-color-text-secondary);
   font-size: var(--uwo-font-size-minimum-action);
   line-height: 1.4;
@@ -1019,6 +1044,7 @@ button.reminder-toggle[disabled][type='default'] {
   transform: translateY(2rpx);
 }
 
+.major-events-summary__picker:focus,
 .major-events-range__option:focus,
 .major-events-view-switch__option:focus,
 .matrix-segment-control__arrow:focus {

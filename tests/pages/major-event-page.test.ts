@@ -577,6 +577,15 @@ describe('大流行時刻表頁 markup contract', () => {
   const wxml = readFileSync(resolve(pageDirectory, 'index.wxml'), 'utf8')
   const wxss = readFileSync(resolve(pageDirectory, 'index.wxss'), 'utf8')
 
+  it('時區下拉明示切換動作和目前值，共用原生選擇器熱區', () => {
+    const picker = wxml.match(
+      /<picker[^>]*bindchange="onTimeZoneChange"[^>]*>[\s\S]*?<\/picker>/,
+    )?.[0]
+    expect(picker).toContain('>切換時區</text>')
+    expect(picker).toContain('{{timeZoneLabel}}')
+    expect(picker).toContain('major-events-summary__chevron')
+  })
+
   it('renders the approved matrix, journey, local assets, and accessible event actions', () => {
     expect(wxml).toContain('major-events-page')
     expect(wxml).toContain('matrix__slot')

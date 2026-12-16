@@ -2,7 +2,6 @@
 
 .announcement-article {
   min-width: 0;
-  margin-bottom: 88rpx;
   padding: var(--uwo-space-6);
   background: var(--uwo-color-surface);
   border: 1rpx solid var(--uwo-color-border-subtle);

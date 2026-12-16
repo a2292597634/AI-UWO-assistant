@@ -1,50 +1,23 @@
 <view class="announcements">
-  <view class="notice-toolbar">
-    <view class="notice-search">
-      <input
-        id="notice-search-input"
-        class="notice-search__input"
-        placeholder="搜尋標題或內文"
-        aria-label="搜尋公告標題或內文"
-        value="{{keyword}}"
-        maxlength="80"
-        confirm-type="search"
-        bindinput="onKeywordInput"
-        bindconfirm="onSearch"
-      />
-      <button
-        wx:if="{{keyword || activeKeyword}}"
-        class="ui-button ui-button--secondary notice-search__button"
-        bindtap="onClear"
-        aria-label="清除搜尋"
-      >清除</button>
-      <button id="notice-search-submit" class="ui-button ui-button--primary notice-search__button" bindtap="onSearch">搜尋</button>
-    </view>
+  <view class="notice-search">
+    <input
+      id="notice-search-input"
+      class="notice-search__input"
+      placeholder="搜尋標題或內文"
+      aria-label="搜尋公告標題或內文"
+      value="{{keyword}}"
+      maxlength="80"
+      confirm-type="search"
+      bindinput="onKeywordInput"
+      bindconfirm="onSearch"
+    />
     <button
-      wx:if="{{reminder.templateId || reminder.state === 'pending' || reminder.state === 'sending'}}"
-      id="notice-reminder-action"
-      class="notice-reminder {{reminder.state === 'pending' || reminder.state === 'sending' ? 'notice-reminder--checked' : ''}}"
-      disabled="{{reminderBusy || reminder.state === 'sending'}}"
-      aria-role="switch"
-      aria-checked="{{reminder.state === 'pending' || reminder.state === 'sending'}}"
-      aria-label="公告提醒，{{reminder.state === 'pending' ? '取消訂閱' : reminder.state === 'sending' ? '發送中' : reminderRewarded ? '重試訂閱' : '允許通知並看完廣告後自動訂閱下一則公告'}}"
-      bindtap="onReminderTap"
-    >
-      <view>
-        <text>{{reminderRewarded && !reminderBusy ? '重試訂閱' : '公告提醒'}}</text>
-        <text wx:if="{{reminder.state !== 'pending' && reminder.state !== 'sending' && !reminderRewarded}}" class="notice-reminder__hint">需看廣告</text>
-      </view>
-      <view class="notice-reminder__track" aria-hidden="true">
-        <view class="notice-reminder__thumb"></view>
-      </view>
-    </button>
-  </view>
-  <view class="notice-reminder__message" aria-live="polite">
-    <text wx:if="{{reminderBusy}}">正在更新公告提醒…</text>
-    <text wx:elif="{{reminderMessage}}">{{reminderMessage}}</text>
-    <text wx:elif="{{reminder.state === 'sending'}}">正在發送公告提醒</text>
-    <text wx:elif="{{reminder.state === 'failed'}}">上次提醒未能送出</text>
-    <text wx:elif="{{reminder.state === 'unknown'}}">無法確認上次提醒結果</text>
+      wx:if="{{keyword || activeKeyword}}"
+      class="ui-button ui-button--secondary notice-search__button"
+      bindtap="onClear"
+      aria-label="清除搜尋"
+    >清除</button>
+    <button id="notice-search-submit" class="ui-button ui-button--primary notice-search__button" bindtap="onSearch">搜尋</button>
   </view>
   <view wx:if="{{activeKeyword && items.length}}" class="announcements__query">「{{activeKeyword}}」的搜尋結果</view>
   <view wx:if="{{items.length}}" class="announcements__list">
@@ -75,4 +48,5 @@
     <button wx:if="{{activeKeyword}}" class="ui-button ui-button--secondary" bindtap="onClear">清除搜尋</button>
   </view>
   <button wx:elif="{{cursor}}" class="ui-button ui-button--secondary notice-more" bindtap="onLoadMore">載入更多公告</button>
+  <include src="../../reminder/index.wxml" />
 </view>
