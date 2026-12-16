@@ -38,6 +38,12 @@
       "selector": ".major-events-summary__timezone",
       "contains": "UTC"
     },
+    {
+      "action": "assertText",
+      "selector": ".major-events-summary__timezone",
+      "contains": "切換時區"
+    },
+    { "action": "assertVisible", "selector": ".major-events-summary__chevron" },
     { "action": "waitFor", "selector": ".matrix__slot-head" },
     {
       "action": "assertExists",

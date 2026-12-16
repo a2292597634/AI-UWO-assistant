@@ -1,6 +1,9 @@
 .announcements {
+  --notice-action-height: max(88rpx, 44px);
+  --notice-action-bottom: calc(var(--uwo-space-8) + env(safe-area-inset-bottom));
+
   padding: var(--uwo-space-6) var(--uwo-space-6)
-    calc(var(--uwo-space-12) + env(safe-area-inset-bottom));
+    calc(var(--notice-action-height) + var(--notice-action-bottom) + var(--uwo-space-4));
 }
 
 .notice-state {
@@ -12,4 +15,79 @@
   color: var(--uwo-color-text-secondary);
   font-size: var(--uwo-font-size-body);
   text-align: center;
+}
+
+.notice-reminder,
+.notice-reminder__message {
+  position: fixed;
+  z-index: 1;
+  left: calc(var(--uwo-space-6) + env(safe-area-inset-left));
+}
+
+button.notice-reminder {
+  bottom: var(--notice-action-bottom);
+  display: flex;
+  gap: var(--uwo-space-6);
+  min-height: var(--notice-action-height);
+  width: auto !important;
+  margin: 0;
+  padding: var(--uwo-space-2) var(--uwo-space-4);
+  border-radius: var(--uwo-radius-card);
+  box-shadow: var(--uwo-shadow-elevated);
+  font-size: var(--uwo-font-size-body);
+  line-height: 1.35;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.notice-reminder__hint {
+  display: block;
+  color: var(--uwo-color-text-secondary);
+  font-size: var(--uwo-font-size-minimum-action);
+  font-weight: 400;
+}
+
+.notice-reminder__track {
+  display: flex;
+  flex: 0 0 68rpx;
+  align-items: center;
+  width: 68rpx;
+  height: 40rpx;
+  padding: var(--uwo-space-1);
+  border: 1rpx solid var(--uwo-color-border-strong);
+  border-radius: var(--uwo-radius-pill);
+  background: var(--uwo-color-surface-muted);
+}
+
+.notice-reminder__thumb {
+  width: 28rpx;
+  height: 28rpx;
+  border-radius: var(--uwo-radius-pill);
+  background: var(--uwo-color-text-secondary);
+}
+
+.notice-reminder--checked .notice-reminder__track {
+  justify-content: flex-end;
+  background: var(--uwo-color-ink);
+}
+
+.notice-reminder--checked .notice-reminder__thumb {
+  background: var(--uwo-color-surface);
+}
+
+/* 發生錯誤時為浮動提示再留一行，讓最後一段也能捲到提示上方。 */
+.notice-reminder__feedback {
+  height: calc(var(--uwo-space-12) + var(--uwo-space-4));
+}
+
+.notice-reminder__message {
+  bottom: calc(var(--notice-action-bottom) + var(--notice-action-height) + var(--uwo-space-2));
+  width: max-content;
+  max-width: calc(100vw - var(--uwo-space-12));
+  padding: var(--uwo-space-2) var(--uwo-space-3);
+  border-radius: var(--uwo-radius-control);
+  background: var(--uwo-color-ink);
+  color: var(--uwo-color-surface);
+  font-size: var(--uwo-font-size-supporting);
+  pointer-events: none;
 }

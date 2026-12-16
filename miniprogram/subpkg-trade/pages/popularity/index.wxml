@@ -20,13 +20,28 @@
   </view>
 
   <view class="major-events-content">
-    <view class="major-events-summary" aria-role="status" aria-live="polite">
-      <text class="major-events-summary__label">{{summaryLabel}}</text>
-      <picker mode="selector" range="{{timeZoneOptions}}" value="{{timeZoneIndex}}" bindchange="onTimeZoneChange" aria-label="切換時刻表與提醒時區，目前{{timeZoneLabel}}">
-        <view class="major-events-summary__timezone" hover-class="major-events-control--pressed">{{timeZoneLabel}} ▾</view>
+    <view class="major-events-summary">
+      <view class="major-events-summary__info" aria-role="status" aria-live="polite">
+        <text class="major-events-summary__label">{{summaryLabel}}</text>
+        <text class="major-events-summary__updated">來源核對日期：{{sourceVerifiedLabel}}</text>
+      </view>
+      <picker
+        class="major-events-summary__picker"
+        mode="selector"
+        range="{{timeZoneOptions}}"
+        value="{{timeZoneIndex}}"
+        bindchange="onTimeZoneChange"
+        aria-label="切換時刻表與提醒時區，目前{{timeZoneLabel}}"
+      >
+        <view class="major-events-summary__timezone" hover-class="major-events-control--pressed">
+          <view>
+            <text>切換時區</text>
+            <text class="major-events-summary__offset">{{timeZoneLabel}}</text>
+          </view>
+          <view class="major-events-summary__chevron" aria-hidden="true"></view>
+        </view>
       </picker>
     </view>
-    <text class="major-events-summary__updated">來源核對日期：{{sourceVerifiedLabel}}</text>
 
     <view wx:if="{{activeView !== 'type'}}" class="major-events-range" aria-role="tablist" aria-label="時刻表範圍">
       <button

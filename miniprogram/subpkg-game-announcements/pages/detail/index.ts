@@ -1,3 +1,4 @@
+import { announcementReminder, createReminderData } from '../../reminder/index'
 import {
   formatAnnouncementTime,
   getAnnouncement,
@@ -11,9 +12,11 @@ import {
 } from '../../../controllers/horizontal-scroll-hints'
 
 Page({
+  ...announcementReminder,
   id: '',
   requestVersion: 0,
   data: {
+    ...createReminderData(),
     moreOnRight: {} as Record<string, boolean>,
     title: '',
     timeLabel: '',
@@ -34,6 +37,10 @@ Page({
     void this.loadArticle()
   },
 
+  onShow() {
+    if (this.id && !this.data.reminderBusy) void this.loadReminder()
+  },
+
   onShareAppMessage() {
     const { title, loading, error } = this.data
     if (loading || error || !title) return
@@ -45,6 +52,7 @@ Page({
 
   onUnload() {
     this.requestVersion++
+    this.disposeReminder()
     clearScrollHints(this)
   },
 

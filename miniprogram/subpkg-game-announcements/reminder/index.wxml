@@ -1,0 +1,25 @@
+<block wx:if="{{reminder.templateId || reminder.state === 'pending' || reminder.state === 'sending'}}">
+  <button
+    id="notice-reminder-action"
+    class="ui-button ui-button--secondary notice-reminder {{reminder.state === 'pending' || reminder.state === 'sending' ? 'notice-reminder--checked' : ''}}"
+    disabled="{{reminderBusy || reminder.state === 'sending'}}"
+    hover-class="{{reminderBusy || reminder.state === 'sending' ? 'none' : 'ui-button--pressed'}}"
+    aria-role="switch"
+    aria-checked="{{reminder.state === 'pending' || reminder.state === 'sending'}}"
+    aria-label="訂閱下次公告，{{reminderBusy ? '正在更新' : reminder.state === 'pending' ? '已訂閱，點按取消' : reminder.state === 'sending' ? '發送中' : reminderRewarded ? '重試訂閱' : '允許通知並看完廣告後自動訂閱'}}"
+    bindtap="onReminderTap"
+  >
+    <view>
+      <text>訂閱下次公告</text>
+      <text class="notice-reminder__hint">{{reminderBusy ? '正在更新…' : reminder.state === 'pending' ? '已訂閱，點按取消' : reminder.state === 'sending' ? '正在發送' : reminderRewarded ? '重試訂閱' : '需看廣告'}}</text>
+    </view>
+    <view class="notice-reminder__track" aria-hidden="true">
+      <view class="notice-reminder__thumb"></view>
+    </view>
+  </button>
+  <view wx:if="{{!reminderBusy && (reminderMessage || reminder.state === 'failed' || reminder.state === 'unknown')}}" class="notice-reminder__feedback">
+    <view class="notice-reminder__message" aria-live="polite">
+      {{reminderMessage || (reminder.state === 'failed' ? '上次提醒未能送出' : '無法確認上次提醒結果')}}
+    </view>
+  </view>
+</block>

@@ -29,6 +29,16 @@
       "contains": "分享"
     },
     {
+      "action": "waitFor",
+      "selector": "#notice-reminder-action",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "assertText",
+      "selector": "#notice-reminder-action",
+      "contains": "訂閱下次公告"
+    },
+    {
       "action": "screenshot",
       "name": "announcement-detail-direct"
     },
@@ -41,8 +51,20 @@
       "selector": ".announcement-article__share"
     },
     {
+      "action": "assertVisible",
+      "selector": "#notice-reminder-action"
+    },
+    {
       "action": "screenshot",
       "name": "announcement-share-after-scroll"
     }
+  ],
+  "watchPaths": [
+    "miniprogram/subpkg-game-announcements/pages/detail/",
+    "miniprogram/subpkg-game-announcements/reminder/",
+    "miniprogram/subpkg-game-announcements/styles/announcements.wxss",
+    "miniprogram/runtime/game-announcement-subscription-service.ts",
+    "miniprogram/runtime/subscription-ad-units.ts",
+    "miniprogram/runtime/major-event-reminder-platform.ts"
   ]
 }
