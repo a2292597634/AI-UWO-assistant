@@ -1,6 +1,6 @@
 # 任務交接入口
 
-先讀 [AGENTS](AGENTS.md)，再按任務 ID 開啟記錄及關聯 [DECISIONS](DECISIONS.md)。更新規則見[交接與決策機制](docs/development/handoff-and-decisions.md)，新記錄使用[既有任務模板](docs/development/task-record-template.md)。
+先讀 [AGENTS](AGENTS.md)，再按任務 ID 開啟記錄及關聯 [DECISIONS](DECISIONS.md)。跨任務防錯只需按關鍵詞查 [LESSONS](LESSONS.md)，不必逐份讀交接。更新規則見[交接與決策機制](docs/development/handoff-and-decisions.md)，新記錄使用[既有任務模板](docs/development/task-record-template.md)。
 
 此表只列已登記交接，並非全部工作樹或全項目即時狀態。每列是對應分支的時間快照；接手時重新核對實際工作區、HEAD、dirty 與遠端狀態。新增自己的列，不覆寫其他任務。
 
@@ -8,6 +8,7 @@
 
 | 任務 ID                                          | 更新時間                | 狀態    | 交接記錄                                                                                 | 下一步                                                     |
 | ------------------------------------------------ | ----------------------- | ------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| phase-20261217-10065601-lessons                  | 2026-12-17 10:52 +08:00 | ready   | [按需檢索開發經驗](docs/superpowers/handoffs/2026-12-17-lessons.md)                      | 已授權提交及整合，結果查任務 PR 與主線 Verify              |
 | phase-20261217-07543201-announcement-capsule     | 2026-12-17 09:41 +08:00 | ready   | [公告操作組方案 A](docs/superpowers/handoffs/2026-12-17-announcement-actions.md)         | 已授權合併與上傳開發版，結果見本機交付記錄                 |
 | phase-20261217-00345001-timezone-announcement    | 2026-12-17 07:10 +08:00 | blocked | [時區與公告懸浮開關](docs/superpowers/handoffs/2026-12-17-timezone-announcement.md)      | 已授權整合及上傳開發版，離線場景待驗                       |
 | phase-20261215-16032001-page-ad-performance      | 2026-12-15 16:40 +08:00 | blocked | [頁面切換與廣告預載](docs/superpowers/handoffs/2026-12-15-page-ad-performance.md)        | 四頁專項通過，名冊自動化受阻，待真機驗收                   |

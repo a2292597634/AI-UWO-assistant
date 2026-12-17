@@ -4,7 +4,7 @@
 
 開發規則見 [AGENTS](AGENTS.md)；當前版本、流程能力、驗收證據與未完成項集中在 [開發現況](docs/development/current-state.md)。
 
-接續任務先看 [HANDOFF](HANDOFF.md)，重要選擇與取捨查 [DECISIONS](DECISIONS.md)；填寫與更新方式見[交接與決策機制](docs/development/handoff-and-decisions.md)。
+接續任務先看 [HANDOFF](HANDOFF.md)，重要選擇與取捨查 [DECISIONS](DECISIONS.md)，防錯提醒按需查 [LESSONS](LESSONS.md)（例如 `npm run -s lessons -- 公告 分享`，最多三條）。填寫與更新方式見[交接與決策機制](docs/development/handoff-and-decisions.md)。
 
 ## 當前開發入口
 
