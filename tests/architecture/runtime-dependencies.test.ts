@@ -10,6 +10,8 @@ import { describe, it, expect } from 'vitest'
 import * as fs from 'node:fs'
 import { builtinModules } from 'node:module'
 import * as path from 'node:path'
+import ts from 'typescript'
+import { DATA_GENERATION_OUTPUT_PATHS } from '../../tools/data-pipeline/generated-output-paths'
 import { findRuntimeNetworkReferences } from '../../tools/quality/find-runtime-network-references'
 
 const MINIPROGRAM = path.resolve(__dirname, '../../miniprogram')
@@ -95,10 +97,84 @@ const readRuntimeFiles = (dir: string): string[] => {
   return results
 }
 
-const readPageFiles = (): string[] =>
-  [path.join(MINIPROGRAM, 'pages'), path.join(MINIPROGRAM, 'subpkg-detail', 'pages')]
-    .filter((dir) => fs.existsSync(dir))
-    .flatMap(readRuntimeFiles)
+const readPageFiles = (): string[] => {
+  const app = JSON.parse(readFileContent(path.join(MINIPROGRAM, 'app.json')))
+  const files = new Set<string>()
+  for (const { root, pages } of [
+    { root: '', pages: app.pages },
+    ...(app.subpackages ?? app.subPackages ?? []),
+  ]) {
+    const base = path.join(MINIPROGRAM, root)
+    const dir = path.join(base, 'pages')
+    if (fs.existsSync(dir)) for (const file of readRuntimeFiles(dir)) files.add(file)
+    // 也包含未使用 pages/ 慣例的註冊路由，不把整個分包當頁面掃描。
+    for (const page of pages) {
+      const entry = path.join(base, page)
+      for (const ext of RUNTIME_SOURCE_EXTENSIONS)
+        if (fs.existsSync(entry + ext)) files.add(entry + ext)
+    }
+  }
+  return [...files]
+}
+
+const generatedModules = new Set(
+  DATA_GENERATION_OUTPUT_PATHS.filter((p) => p.startsWith('miniprogram/') && p.endsWith('.js')).map(
+    (p) => p.slice('miniprogram/'.length, -3),
+  ),
+)
+
+function isExistingBridge(file: string, node: ts.StringLiteralLike): boolean {
+  const call = node.parent
+  if (
+    !ts.isCallExpression(call) ||
+    !ts.isIdentifier(call.expression) ||
+    call.expression.text !== 'require' ||
+    call.arguments.length !== 1
+  )
+    return false
+  let expression: ts.Expression = call
+  while (ts.isAsExpression(expression.parent) || ts.isParenthesizedExpression(expression.parent)) {
+    expression = expression.parent
+  }
+  const statement = expression.parent
+  if (file === 'subpkg-detail/pages/detail/index.ts' && node.text === '../../detail-loaders') {
+    return ts.isPropertyAccessExpression(statement) && statement.name.text === 'skills'
+  }
+  if (file !== 'subpkg-world-map/pages/index/index.ts' || node.text !== '../../generated/places')
+    return false
+  if (!ts.isReturnStatement(statement) || !ts.isBlock(statement.parent)) return false
+  const fn = statement.parent.parent
+  return ts.isFunctionDeclaration(fn) && fn.name?.text === 'getPlaces'
+}
+
+function pageDependencies(file: string, source: string): string[] {
+  const forbidden = /(?:^|\/)generated(?:\/|$)|^(?:\.\.\/)*tools(?:\/|$)/
+  if (!/\.(?:ts|js|wxs)$/.test(file)) {
+    return /['"](?:\.\.[\\/].*generated|[^'"]*tools)[\\/]/.test(source) ? [file] : []
+  }
+  const violations: string[] = []
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
+  const visit = (node: ts.Node): void => {
+    // 同時覆蓋間接傳給 require 的路徑與模板前綴，避免把註釋當成引用。
+    if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node)) {
+      const specifier = node.text.replace(/\\/g, '/')
+      const target = specifier.startsWith('.')
+        ? path.posix.join(path.posix.dirname(file), specifier)
+        : specifier.replace(/^\//, '')
+      if (
+        (forbidden.test(target) ||
+          (specifier.startsWith('.') && /(?:^|\/)tools\//.test(specifier)) ||
+          generatedModules.has(target.replace(/\.js$/, ''))) &&
+        !(ts.isStringLiteralLike(node) && isExistingBridge(file, node))
+      ) {
+        violations.push(file + ' → ' + node.text)
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(tree)
+  return violations
+}
 
 const GENERATED_RUNTIME_OUTPUT_PATTERNS = [
   /^generated\//,
@@ -195,19 +271,68 @@ describe('Runtime source directories must not reference canonical or archived da
 })
 
 describe('Page files must not bypass runtime modules', () => {
-  const forbiddenPatterns = [
-    { pattern: /['"]\.\.[\\/].*generated[\\/]/, desc: 'direct require of generated/' },
-    { pattern: /['"][^'"]*tools[\\/]/, desc: 'reference to tools/' },
-  ]
-
+  it('包含 app.json 的主包與每個分包頁面', () => {
+    const app = JSON.parse(readFileContent(path.join(MINIPROGRAM, 'app.json')))
+    const files = new Set(readPageFiles().map(relativeRuntimePath))
+    for (const { root, pages } of [
+      { root: '', pages: app.pages },
+      ...(app.subpackages ?? app.subPackages ?? []),
+    ]) {
+      for (const page of pages) {
+        const entry = path.posix.join(root, page)
+        expect(files.has(entry + '.ts') || files.has(entry + '.js'), entry).toBe(true)
+      }
+    }
+  })
+  it('海圖僅放行既有延遲讀取，其他分包及其他生成物照常攔截', () => {
+    const fleet = 'subpkg-fleet/pages/index/index.ts'
+    const map = 'subpkg-world-map/pages/index/index.ts'
+    const lazy = "function getPlaces() {return require('../../generated/places')}"
+    expect(pageDependencies(map, lazy)).toEqual([])
+    for (const [file, source] of [
+      [fleet, lazy],
+      [map, "import '../../generated/places'"],
+      [map, "require('../../generated/places')"],
+      [map, lazy.replace('places', 'trade-icons')],
+      [fleet, "import '../../../../tools/workflow/task-branch'"],
+      [fleet, "import('../../../generated/catalog.js')"],
+      [fleet, "export { x } from '../../../generated/catalog'"],
+      [fleet, "const p = '../../../generated/catalog'; require(p)"],
+      [fleet, "type Item = import('../../../../tools/import/types').CanonicalSkill"],
+      [fleet, "require('../../../generated/'+name)"],
+    ]) {
+      expect(pageDependencies(file, source), source).not.toEqual([])
+    }
+    expect(
+      pageDependencies(
+        fleet,
+        "// import '../../../generated/catalog.js'\nimport '../../runtime/service'",
+      ),
+    ).toEqual([])
+  })
+  it.each([
+    ['subpkg-trade/pages/index/index.ts', "require('../../trade-goods.js')"],
+    ['subpkg-trade/pages/detail/index.ts', "import '../../trade-details-4'"],
+    ['subpkg-detail/pages/detail/index.ts', "require('../../detail-loaders')"],
+    ['subpkg-detail/pages/detail/index.ts', "require('../../detail-loaders').officers"],
+    ['subpkg-maintenance/pages/work-orders/index.ts', "require('../../maintenance-officers')"],
+  ])('檔案不在 generated 目錄仍受產物清單約束 %s %s', (file, source) => {
+    expect(pageDependencies(file, source)).not.toEqual([])
+  })
+  it('保留詳情頁既有技能橋接及合法工具頁路由', () => {
+    const file = 'subpkg-detail/pages/detail/index.ts'
+    expect(
+      pageDependencies(
+        file,
+        "const skillsData = (require('../../detail-loaders') as DetailSkillsBridge).skills",
+      ),
+    ).toEqual([])
+    expect(pageDependencies(file, "wx.navigateTo({url:'/pages/tools/index'})")).toEqual([])
+  })
   it('all page runtime sources stay behind the runtime data boundary', () => {
-    const violations = readPageFiles().flatMap((file) => {
-      const content = readFileContent(file)
-      const rel = path.relative(MINIPROGRAM, file)
-      return forbiddenPatterns
-        .filter(({ pattern }) => pattern.test(content))
-        .map(({ desc }) => `${rel}: ${desc}`)
-    })
+    const violations = readPageFiles().flatMap((file) =>
+      pageDependencies(relativeRuntimePath(file), readFileContent(file)),
+    )
 
     expect(violations).toEqual([])
   })

@@ -111,9 +111,18 @@ export function validateMasterDataset(input: MasterDatasetInput): AuditFinding[]
             row.categoryId === skill.categoryId &&
             row.evidence.length > 0,
         )
-        if (evidence && relation.kind !== evidence.kind)
+        // 防禦力增加的 Lv.10 關係在 sk0，不能套用普通被動拼圖的預期值。
+        const confirmedKind =
+          evidence?.kind ??
+          (relation.skillId === 'skill_skill400481' &&
+          skill.categoryId === 'skill_category_naval_active_enhancement' &&
+          relation.sourceGroup === 'sk0' &&
+          relation.unlockLevel === 10
+            ? 'active'
+            : undefined)
+        if (confirmedKind && relation.kind !== confirmedKind)
           add('MASTER_SKILL_KIND_CONFLICT', `${path}/kind`, relation.kind, officer.id)
-        else if (!evidence)
+        else if (!confirmedKind)
           add(
             'MASTER_SKILL_MAPPING_UNVERIFIED',
             `${path}/kind`,

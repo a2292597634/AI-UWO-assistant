@@ -50,6 +50,9 @@
     "generate:check": "tsx tools/data-pipeline/check-generated.ts",
     "verify": "npm run workflow:preflight && npm run format:check && npm run lint && npm run typecheck && npm test && npm run check:runtime-network && npm run check:miniprogram-size && npm run assets:ui:check && npm run assets:major-events:check && npm run assets:manifest:check && npm run data:check && npm run generate:check",
     "lessons": "tsx tools/workflow/lessons.ts",
+    "task:branch": "tsx tools/workflow/task-branch.ts",
+    "intake:positions": "tsx tools/import/offline-skill-position.ts",
+    "intake:skill": "tsx tools/import/offline-skill-reference.ts",
     "workflow:preflight": "tsx tools/workflow/cli.ts preflight"
   },
   "devDependencies": {
