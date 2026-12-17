@@ -75,6 +75,48 @@ const fixture = (): MasterDatasetInput => ({
 })
 
 describe('正式 master 純校驗', () => {
+  it('防禦力增加的特例不能蓋過已審核分類的不相容證據', () => {
+    const input = fixture()
+    const skill = input.skills[0]
+    skill.id = 'skill_skill400481'
+    skill.categoryId = 'skill_category_trade_expertise'
+    input.dictionaries.skillCategories[0].id = skill.categoryId
+    Object.assign(input.officers[0].skills[0], {
+      skillId: skill.id,
+      sourceGroup: 'sk0',
+      unlockLevel: 10,
+      kind: 'active',
+    })
+    expect(validateMasterDataset(input)).toContainEqual(
+      expect.objectContaining({
+        code: 'MASTER_SKILL_KIND_CONFLICT',
+        severity: 'error',
+        path: '/officers/0/skills/0/kind',
+      }),
+    )
+  })
+  it.each([
+    ['sk0', 10],
+    ['sk2', 1],
+    ['sk2', 50],
+  ] as const)('防禦力增加 %s Lv.%i 不能因版面而被改成被動', (sourceGroup, unlockLevel) => {
+    const input = fixture()
+    const skill = input.skills[0]
+    skill.id = 'skill_skill400481'
+    skill.categoryId = 'skill_category_naval_active_enhancement'
+    input.dictionaries.skillCategories[0].id = skill.categoryId
+    const rel = input.officers[0].skills[0]
+    Object.assign(rel, { skillId: skill.id, sourceGroup, unlockLevel })
+    expect(validateMasterDataset(input).filter((row) => row.severity === 'error')).toEqual([])
+    rel.kind = 'passive'
+    expect(validateMasterDataset(input)).toContainEqual(
+      expect.objectContaining({
+        code: 'MASTER_SKILL_KIND_CONFLICT',
+        severity: 'error',
+        path: '/officers/0/skills/0/kind',
+      }),
+    )
+  })
   it('接受獨立最小集合，不要求代表性來源的固定數量', () =>
     expect(validateMasterDataset(fixture())).toEqual([]))
   const cases: Array<[string, string, (input: MasterDatasetInput) => void]> = [

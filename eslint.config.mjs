@@ -1,6 +1,7 @@
 import js from '@eslint/js'
 import eslintConfigPrettier from 'eslint-config-prettier'
 import tseslint from 'typescript-eslint'
+import noManualSubpackage from './tools/quality/no-manual-subpackage.mjs'
 
 export default tseslint.config(
   {
@@ -20,6 +21,13 @@ export default tseslint.config(
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  {
+    files: ['miniprogram/**/*.{ts,js}'],
+    plugins: { uwo: { rules: { 'no-manual-subpackage': noManualSubpackage } } },
+    rules: {
+      'uwo/no-manual-subpackage': 'error',
+    },
+  },
   {
     files: ['**/*.ts'],
     rules: {
