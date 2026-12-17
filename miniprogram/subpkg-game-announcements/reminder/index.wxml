@@ -1,5 +1,6 @@
-<block wx:if="{{reminder.templateId || reminder.state === 'pending' || reminder.state === 'sending'}}">
+<template name="notice-reminder">
   <button
+    wx:if="{{reminder.templateId || reminder.state === 'pending' || reminder.state === 'sending'}}"
     id="notice-reminder-action"
     class="ui-button ui-button--secondary notice-reminder {{reminder.state === 'pending' || reminder.state === 'sending' ? 'notice-reminder--checked' : ''}}"
     disabled="{{reminderBusy || reminder.state === 'sending'}}"
@@ -17,9 +18,14 @@
       <view class="notice-reminder__thumb"></view>
     </view>
   </button>
-  <view wx:if="{{!reminderBusy && (reminderMessage || reminder.state === 'failed' || reminder.state === 'unknown')}}" class="notice-reminder__feedback">
-    <view class="notice-reminder__message" aria-live="polite">
-      {{reminderMessage || (reminder.state === 'failed' ? '上次提醒未能送出' : '無法確認上次提醒結果')}}
+</template>
+
+<template name="notice-reminder-feedback">
+  <block wx:if="{{reminder.templateId || reminder.state === 'pending' || reminder.state === 'sending'}}">
+    <view wx:if="{{!reminderBusy && (reminderMessage || reminder.state === 'failed' || reminder.state === 'unknown')}}" class="notice-reminder__feedback">
+      <view class="notice-reminder__message" aria-live="polite">
+        {{reminderMessage || (reminder.state === 'failed' ? '上次提醒未能送出' : '無法確認上次提醒結果')}}
+      </view>
     </view>
-  </view>
-</block>
+  </block>
+</template>

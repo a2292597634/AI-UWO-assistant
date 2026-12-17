@@ -1,3 +1,4 @@
+<import src="../../reminder/index.wxml" />
 <view class="announcements">
   <view wx:if="{{loading}}" class="notice-state">正在載入公告…</view>
   <view wx:elif="{{error}}" class="notice-state">
@@ -40,14 +41,14 @@
         <rich-text wx:else nodes="{{item.nodes}}" />
       </block>
     </view>
-    <button
-      class="ui-button announcement-article__share"
-      size="mini"
-      open-type="share"
-      hover-class="ui-button--pressed"
-      aria-label="分享這則公告"
-    >
-      <view class="announcement-article__share-face">
+    <view class="announcement-article__actions">
+      <template is="notice-reminder" data="{{reminder, reminderBusy, reminderRewarded}}" />
+      <button
+        class="ui-button announcement-article__share"
+        open-type="share"
+        hover-class="ui-button--pressed"
+        aria-label="分享這則公告"
+      >
         <image
           class="announcement-article__share-icon"
           src="/assets/ui/share-action-icon.png"
@@ -55,8 +56,8 @@
           aria-hidden="true"
         />
         <text>分享</text>
-      </view>
-    </button>
-    <include src="../../reminder/index.wxml" />
+      </button>
+    </view>
+    <template is="notice-reminder-feedback" data="{{reminder, reminderBusy, reminderMessage}}" />
   </view>
 </view>

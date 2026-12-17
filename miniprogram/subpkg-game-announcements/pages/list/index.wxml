@@ -1,3 +1,4 @@
+<import src="../../reminder/index.wxml" />
 <view class="announcements">
   <view class="notice-search">
     <input
@@ -48,5 +49,6 @@
     <button wx:if="{{activeKeyword}}" class="ui-button ui-button--secondary" bindtap="onClear">清除搜尋</button>
   </view>
   <button wx:elif="{{cursor}}" class="ui-button ui-button--secondary notice-more" bindtap="onLoadMore">載入更多公告</button>
-  <include src="../../reminder/index.wxml" />
+  <template is="notice-reminder" data="{{reminder, reminderBusy, reminderRewarded}}" />
+  <template is="notice-reminder-feedback" data="{{reminder, reminderBusy, reminderMessage}}" />
 </view>

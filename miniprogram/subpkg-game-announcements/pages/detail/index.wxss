@@ -40,36 +40,64 @@
   overflow-wrap: anywhere;
 }
 
-.announcement-article__share {
+.announcement-article__actions {
+  --announcement-share-background: #254d7b;
+  --announcement-glow: #ffe1a0;
+
   position: fixed;
   z-index: 1;
   right: calc(var(--uwo-space-6) + env(safe-area-inset-right));
-  bottom: calc(var(--uwo-space-8) + env(safe-area-inset-bottom));
-  width: auto !important;
-  min-width: 44px;
-  min-height: 44px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-
-.announcement-article__share-face {
-  --announcement-share-background: #254d7b;
-  --announcement-share-border: #538abf;
-
+  bottom: var(--notice-action-bottom);
   display: flex;
-  align-items: center;
-  gap: var(--uwo-space-2);
-  min-height: calc(var(--uwo-space-12) + var(--uwo-space-4));
-  padding: 0 var(--uwo-space-3);
-  border: 1rpx solid var(--announcement-share-border);
+  align-items: stretch;
+  overflow: hidden;
   border-radius: var(--uwo-radius-card);
   background: var(--announcement-share-background);
+  /* 深色內框在淺底上界定輪廓，外圈亮邊和柔光只沿整組外緣顯示。 */
+  box-shadow:
+    0 0 0 1.5px var(--uwo-color-accent-text),
+    0 0 0 3px var(--announcement-glow),
+    0 0 22rpx 6rpx rgba(224, 152, 38, 0.5),
+    var(--uwo-shadow-elevated);
+}
+
+.announcement-article__actions button.notice-reminder {
+  position: static;
+  gap: var(--uwo-space-4);
+  padding: var(--uwo-space-2) var(--uwo-space-6);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* 按最長狀態預留寬度，切換訂閱時開關和分享鍵不移位。 */
+.announcement-article__actions .notice-reminder__hint {
+  min-width: 8em;
+  margin-top: var(--uwo-space-1);
+}
+
+button.announcement-article__share {
+  gap: var(--uwo-space-2);
+  width: auto !important;
+  min-width: 44px;
+  min-height: var(--notice-action-height);
+  margin: 0;
+  padding: 0 var(--uwo-space-6);
+  border: 0;
+  border-radius: 0;
+  background: var(--announcement-share-background);
   color: var(--uwo-color-surface);
-  font-size: var(--uwo-font-size-supporting);
   white-space: nowrap;
-  box-shadow: 0 var(--uwo-space-1) var(--uwo-space-4) rgba(38, 51, 47, 0.22);
+}
+
+.announcement-article__actions .ui-button:focus {
+  outline-offset: -4rpx;
+}
+
+.announcement-article .notice-reminder__message {
+  right: calc(var(--uwo-space-6) + env(safe-area-inset-right));
+  left: auto;
+  bottom: calc(var(--notice-action-bottom) + var(--notice-action-height) + var(--uwo-space-4));
 }
 
 .announcement-article__share-icon {

@@ -8,6 +8,7 @@
 
 | 任務 ID                                          | 更新時間                | 狀態    | 交接記錄                                                                                 | 下一步                                                     |
 | ------------------------------------------------ | ----------------------- | ------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| phase-20261217-07543201-announcement-capsule     | 2026-12-17 09:41 +08:00 | ready   | [公告操作組方案 A](docs/superpowers/handoffs/2026-12-17-announcement-actions.md)         | 已授權合併與上傳開發版，結果見本機交付記錄                 |
 | phase-20261217-00345001-timezone-announcement    | 2026-12-17 07:10 +08:00 | blocked | [時區與公告懸浮開關](docs/superpowers/handoffs/2026-12-17-timezone-announcement.md)      | 已授權整合及上傳開發版，離線場景待驗                       |
 | phase-20261215-16032001-page-ad-performance      | 2026-12-15 16:40 +08:00 | blocked | [頁面切換與廣告預載](docs/superpowers/handoffs/2026-12-15-page-ad-performance.md)        | 四頁專項通過，名冊自動化受阻，待真機驗收                   |
 | phase-20261203-07531701-handoff-decisions        | 2026-12-03 08:37 +08:00 | ready   | [交接與決策機制完善](docs/superpowers/handoffs/2026-12-03-handoff-decisions.md)          | 已獲提交／合併／推送授權；整合與 CI 結果查記錄中的 PR 入口 |
