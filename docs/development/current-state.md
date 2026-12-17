@@ -1,6 +1,6 @@
 # 開發現況與證據入口
 
-任務接續入口為 [HANDOFF](../../HANDOFF.md)，長期決策入口為 [DECISIONS](../../DECISIONS.md)，流程見[交接與決策機制](handoff-and-decisions.md)。下文保留各輪歷史基線與驗收；不以本文標題或歷史 SHA 判定當前工作區、遠端 main 或發布狀態。
+任務接續入口為 [HANDOFF](../../HANDOFF.md)，長期決策入口為 [DECISIONS](../../DECISIONS.md)，防錯經驗按需查 [LESSONS](../../LESSONS.md)，流程見[交接與決策機制](handoff-and-decisions.md)。下文保留各輪歷史基線與驗收；不以本文標題或歷史 SHA 判定當前工作區、遠端 main 或發布狀態。
 
 ## 新端主線（2026-11-12）
 
