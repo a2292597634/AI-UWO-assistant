@@ -1,6 +1,8 @@
+import rules from '../../cloudfunctions/fleet-config/paid-officers.json'
 import type { ReviewAdapter } from './adapter'
 
 export const REVIEW_FIXTURE_NAMES = [
+  'ownership',
   'error-report-review',
   'error-report-mine',
   'coupon-success',
@@ -39,7 +41,7 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
   parseReviewFixtureName(name)
   return `function () {
     var name = '${name}';
-    if (typeof wx.getAccountInfoSync === 'function' && wx.getAccountInfoSync().miniProgram.appId === 'wxd0bc7afdc9cd334a') throw new Error('共享連線尚未支援安全 fixture，禁止開啟目標頁');
+    if (name !== 'ownership' && typeof wx.getAccountInfoSync === 'function' && wx.getAccountInfoSync().miniProgram.appId === 'wxd0bc7afdc9cd334a') throw new Error('共享連線尚未支援安全 fixture，禁止開啟目標頁');
     if (!wx.cloud || typeof wx.cloud.callFunction !== 'function') throw new Error('缺少可替代的 cloud API');
     if (wx.__uwoReviewFixture) throw new Error('前次 fixture 尚未恢復');
     var saved = [], wrappers = [];
@@ -48,6 +50,25 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
     if (wx.__uwoReviewFixture !== marker) throw new Error('fixture marker 安裝失敗');
     function replace(target, key, fn) { saved.push([target, key, target[key]]); target[key] = fn; wrappers.push([target, key, fn]); if (target[key] !== fn) throw new Error('fixture API 安裝失敗'); }
     function clone(value) { return JSON.parse(JSON.stringify(value)); }
+    if(name==='ownership'){
+      var ids=${name === 'ownership' ? JSON.stringify(Object.keys(rules)) : '[]'}, value={key:'review',version:1,known:ids,owned:ids,regularExcluded:[]}, memo=null;
+      var get=wx.getStorageSync, set=wx.setStorageSync;
+      marker.read=Object.getOwnPropertyDescriptor(wx,'getStorageSync');
+      marker.write=Object.getOwnPropertyDescriptor(wx,'setStorageSync');
+      var probe='__ownership_review_probe__';
+      Object.defineProperty(wx,'getStorageSync',{configurable:true,value:function(k){return String(k).indexOf('fleet-exit-draft-v1-')===0?undefined:k===probe?probe:k==='fleet-ownership-v1'?clone(memo):get.call(wx,k);}});
+      Object.defineProperty(wx,'setStorageSync',{configurable:true,value:function(k,v){if(String(k).indexOf('fleet-exit-draft-v1-')===0)return;if(k==='fleet-ownership-v1')memo=clone(v);else set.call(wx,k,v);}});
+      if(wx.getStorageSync(probe)!==probe)throw new Error('未隔離快取');
+      marker.cloud=Object.getOwnPropertyDescriptor(wx,'cloud');
+      var fake={init:function(){},callFunction:function(input){
+        if(input.name!=='fleet-config'||input.data.action!=='ownership')return Promise.reject(new Error('驗收禁止其他雲端呼叫'));
+        if(input.data.version){value.owned=input.data.owned;value.regularExcluded=input.data.regularExcluded||value.regularExcluded;value.version++;}
+        return Promise.resolve({result:{ok:true,data:clone(value)}});
+      }};
+      Object.defineProperty(wx,'cloud',{configurable:true,value:fake});
+      if(wx.cloud!==fake)throw new Error('未隔離雲端');
+      return 'uwo-review-fixture:'+name;
+    }
     var at = '2026-10-01T00:00:00.000Z';
     var report = { reportId: 'fixture-report-1', officerId: 'officer_chast089', errorTypes: ['text'], description: '原始描述：航海士資料需核對', suggestedCorrection: '請核對文字', sourceUrl: 'https://example.invalid/original', screenshotFileIds: ['/assets/ui/share-action-icon.png'], supplement: '原始補充', status: name === 'error-report-mine' ? 'needsInfo' : 'pending', reviewReply: '請補充來源', fixedDatasetVersion: null, supplements: [{ text: '第一次補充', sourceUrl: 'https://example.invalid/first', screenshotFileIds: ['/assets/ui/config-paper-texture.png'], createdAt: at }, { text: '', sourceUrl: 'https://example.invalid/second', screenshotFileIds: [], createdAt: at }, { text: '', sourceUrl: '', screenshotFileIds: ['/assets/ui/share-action-icon.png'], createdAt: at }, { text: '', sourceUrl: '', screenshotFileIds: [], createdAt: at }], history: [{ action: 'createReport', reason: null, actorRole: 'owner', at: at, revision: 1 }, { action: 'requestReportInfo', reason: '請補充來源', actorRole: 'admin', at: at, revision: 2 }], revision: 2, createdAt: at, updatedAt: at };
     function failure(code) { return { result: { ok: false, code: code || 'unknown-action', message: '離線驗收不支持此操作' } }; }
@@ -97,6 +118,9 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
 export const fixtureRestoreSource = `function () {
   var marker = wx.__uwoReviewFixture;
   if (!marker) return 'uwo-review-fixture:restored';
+  if(marker.read)Object.defineProperty(wx,'getStorageSync',marker.read);
+  if(marker.write)Object.defineProperty(wx,'setStorageSync',marker.write);
+  if(marker.cloud)Object.defineProperty(wx,'cloud',marker.cloud);
   marker.saved.slice().reverse().forEach(function(item) { item[0][item[1]] = item[2]; });
   if (!marker.saved.every(function(item) { return item[0][item[1]] === item[2]; })) throw new Error('fixture API 恢復失敗');
   delete wx.__uwoReviewFixture;

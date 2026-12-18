@@ -463,7 +463,9 @@ const needsComponentScope = (scenarios: ReviewScenario[]): boolean =>
             : undefined
       return (
         selector !== undefined &&
-        /skill-picker-sheet|skill-sheet|config-bar|fleet-share-preview/.test(selector)
+        /skill-picker-sheet|skill-sheet|config-bar|fleet-share-preview|result-preview-sheet/.test(
+          selector,
+        )
       )
     }),
   )

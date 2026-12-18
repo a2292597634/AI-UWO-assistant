@@ -63,6 +63,24 @@
       </view>
   </view>
 
+  <block wx:if="{{copyOptions.length}}">
+    <view class="config-unsaved-guard__mask" bindtap="onCopyTargetsCancel"></view>
+    <view class="config-unsaved-guard__dialog battle-copy" role="dialog" aria-label="複製目標">
+      <text class="config-unsaved-guard__title">複製{{currentShip.label}}目標</text>
+      <text class="target-panel__notice">請選擇目的船。確認後將替換所選船的全部目標技能與等級，保留人員及鎖定。</text>
+      <view class="battle-range__options">
+        <button wx:for="{{copyOptions}}" wx:key="id" class="ui-button ui-button--secondary battle-range__ship battle-copy__ship-{{index}} {{item.selected ? 'battle-range__ship--selected' : ''}}"
+          aria-role="checkbox" aria-checked="{{item.selected}}" data-id="{{item.id}}" bindtap="onCopyTargetToggle">
+          {{item.selected ? '✓ ' : ''}}{{item.label}}
+        </button>
+      </view>
+      <view class="battle-copy__actions">
+        <button class="ui-button ui-button--secondary" bindtap="onCopyTargetsCancel">取消</button>
+        <button class="ui-button ui-button--primary" disabled="{{!copyCount}}" bindtap="onCopyTargetsConfirm">確認替換{{copyCount ? ' ' + copyCount + ' 艘' : ''}}</button>
+      </view>
+    </view>
+  </block>
+
   <config-conflict-modal
     visible="{{showConflictDialog}}"
     config-name="{{conflictConfigName}}"
@@ -72,7 +90,22 @@
     bind:cancel="onConflictCancel"
   />
 
+  <view wx:if="{{showOwnershipIssues && ownershipIssues.length}}" class="config-unsaved-guard__mask"></view>
+  <view wx:if="{{showOwnershipIssues && ownershipIssues.length}}" class="config-unsaved-guard__dialog">
+    <view class="config-unsaved-guard__header">未取得的鎖定人物</view>
+    <scroll-view scroll-y style="max-height:50vh">
+      <view wx:for="{{ownershipIssues}}" wx:key="id" class="config-unsaved-guard__body">
+        <text>{{item.label}} · {{item.name}}{{item.blocked ? '（需先取得'+item.blocked+'）' : ''}}</text>
+        <view class="config-unsaved-guard__actions">
+          <button class="ui-button ui-button--secondary" data-id="{{item.id}}" data-action="unlock" bindtap="resolveOwnership">解鎖</button>
+          <button class="ui-button ui-button--primary" data-id="{{item.id}}" data-action="own" disabled="{{!!item.blocked}}" bindtap="resolveOwnership">標為已取得</button>
+        </view>
+      </view>
+    </scroll-view>
+    <button class="ui-button ui-button--secondary" data-action="keep" bindtap="resolveOwnership">保留現狀</button>
+  </view>
   <scroll-view class="fleet-scroll" scroll-y>
+    <navigator class="ownership-link" url="/subpkg-fleet/pages/ownership/index?from=fleet">我的航海士　{{ownershipLabel}} {{ownershipIssues.length?(ownershipUnknown?' · 鎖定待確認':' · 鎖定衝突 '+ownershipIssues.length):''}}　›</navigator>
     <scroll-view class="ship-tabs" scroll-x="true" enable-flex>
       <view class="ship-tabs__content">
         <view
@@ -102,6 +135,7 @@
           <text class="officer-slot__number">{{item.position}}</text>
           <block wx:if="{{item.officer}}">
             <view class="officer-slot__visuals">
+              <view wx:if="{{paidFrames[item.officer.id]}}" class="prism" aria-hidden="true"></view>
               <image wx:if="{{item.officer.visuals.framePath && !failedPortraitImages[item.officer.id + '_frame']}}" class="officer-slot__frame" src="{{item.officer.visuals.framePath}}" mode="aspectFill" binderror="onImageError" data-kind="portrait" data-id="{{item.officer.id}}_frame" />
               <image wx:if="{{assetReady && !failedPortraitImages[item.officer.id]}}" class="officer-slot__portrait" src="{{item.officer.portraitPath}}" mode="aspectFill" binderror="onImageError" data-kind="portrait" data-id="{{item.officer.id}}" />
               <image wx:if="{{item.officer.visuals.rarityIconPath && !failedPortraitImages[item.officer.id + '_rarity']}}" class="officer-slot__rarity-icon" src="{{item.officer.visuals.rarityIconPath}}" mode="aspectFit" binderror="onImageError" data-kind="portrait" data-id="{{item.officer.id}}_rarity" />
@@ -127,7 +161,8 @@
       <view wx:if="{{mode === 'auto'}}" class="target-panel">
         <view class="panel-heading">
           <text class="panel-heading__title">自動配隊目標</text>
-          <text class="panel-heading__hint">僅計算目前船</text>
+          <text class="panel-heading__hint">各船獨立計算</text>
+          <button wx:if="{{canCopyTargets}}" class="ui-button ui-button--secondary ui-button--compact battle-copy__open" bindtap="onCopyTargetsOpen" disabled="{{isCalculating}}">複製目標</button>
         </view>
         <block wx:for="{{targets}}" wx:key="id">
           <view wx:if="{{item.configured}}" class="target-row">
@@ -154,8 +189,18 @@
             </view>
           </view>
         </block>
+        <view wx:if="{{battleShipOptions.length}}" class="battle-range">
+          <text class="panel-heading__title">計算範圍 · 已選 {{battleShipCount}} 艘</text>
+          <view class="battle-range__options">
+            <button wx:for="{{battleShipOptions}}" wx:key="id" class="ui-button ui-button--secondary ui-button--compact battle-range__ship {{item.selected ? 'battle-range__ship--selected' : ''}}"
+              aria-role="checkbox" aria-checked="{{item.selected}}" data-id="{{item.id}}" bindtap="onToggleBattleShip">
+              {{item.selected ? '✓ ' : ''}}{{item.label}} · {{item.targetCount}} 項
+            </button>
+          </view>
+          <text class="target-panel__notice">僅列出有 Lv.1 以上目標的船。選中船可互調未鎖定成員，其餘船維持原狀。</text>
+        </view>
         <view wx:if="{{!canRecalculate}}" class="target-panel__empty">
-          <text class="target-panel__empty-title">尚無可重算目標</text>
+          <text wx:if="{{!battleShipOptions.length}}" class="target-panel__empty-title">尚無可重算目標</text>
           <text class="target-panel__notice">{{recalculateDisabledReason}}</text>
         </view>
         <view class="target-actions">
@@ -194,6 +239,7 @@
         </view>
         <view wx:for="{{manualCandidates}}" wx:key="id" class="candidate-row" bindtap="onOfficerSelect" data-id="{{item.id}}">
           <view class="candidate-row__visuals">
+            <view wx:if="{{paidFrames[item.id]}}" class="prism" aria-hidden="true"></view>
             <image wx:if="{{item.visuals.framePath && !failedPortraitImages[item.id + '_frame']}}" class="candidate-row__frame" src="{{item.visuals.framePath}}" mode="aspectFill" binderror="onImageError" data-kind="portrait" data-id="{{item.id}}_frame" />
             <image wx:if="{{assetReady && !failedPortraitImages[item.id]}}" class="candidate-row__portrait" src="{{item.portraitPath}}" mode="aspectFill" binderror="onImageError" data-kind="portrait" data-id="{{item.id}}" />
             <image wx:if="{{item.visuals.rarityIconPath && !failedPortraitImages[item.id + '_rarity']}}" class="candidate-row__rarity-icon" src="{{item.visuals.rarityIconPath}}" mode="aspectFit" binderror="onImageError" data-kind="portrait" data-id="{{item.id}}_rarity" />
@@ -225,6 +271,7 @@
           <view wx:for="{{currentShipExcludedOfficers}}" wx:key="id" class="officer-exclusion-card">
             <view class="officer-exclusion-card__visuals">
               <view class="officer-exclusion-card__portrait-wrap">
+                <view wx:if="{{paidFrames[item.id]}}" class="prism" aria-hidden="true"></view>
                 <image wx:if="{{item.visuals.framePath && !failedPortraitImages[item.id + '_frame']}}" class="officer-exclusion-card__frame" src="{{item.visuals.framePath}}" mode="aspectFill" binderror="onImageError" data-kind="portrait" data-id="{{item.id}}_frame" />
                 <image wx:if="{{assetReady && !failedPortraitImages[item.id]}}" class="officer-exclusion-card__portrait" src="{{item.portraitPath}}" mode="aspectFill" binderror="onImageError" data-kind="portrait" data-id="{{item.id}}" />
                 <image wx:if="{{item.visuals.rarityIconPath && !failedPortraitImages[item.id + '_rarity']}}" class="officer-exclusion-card__rarity-icon" src="{{item.visuals.rarityIconPath}}" mode="aspectFit" binderror="onImageError" data-kind="portrait" data-id="{{item.id}}_rarity" />
@@ -253,6 +300,7 @@
             <view wx:for="{{bannedOfficers}}" wx:key="id" class="officer-exclusion-card">
               <view class="officer-exclusion-card__visuals">
                 <view class="officer-exclusion-card__portrait-wrap">
+                  <view wx:if="{{paidFrames[item.id]}}" class="prism" aria-hidden="true"></view>
                   <image wx:if="{{item.visuals.framePath && !failedPortraitImages[item.id + '_frame']}}" class="officer-exclusion-card__frame" src="{{item.visuals.framePath}}" mode="aspectFill" binderror="onImageError" data-kind="portrait" data-id="{{item.id}}_frame" />
                   <image wx:if="{{assetReady && !failedPortraitImages[item.id]}}" class="officer-exclusion-card__portrait" src="{{item.portraitPath}}" mode="aspectFill" binderror="onImageError" data-kind="portrait" data-id="{{item.id}}" />
                   <image wx:if="{{item.visuals.rarityIconPath && !failedPortraitImages[item.id + '_rarity']}}" class="officer-exclusion-card__rarity-icon" src="{{item.visuals.rarityIconPath}}" mode="aspectFit" binderror="onImageError" data-kind="portrait" data-id="{{item.id}}_rarity" />
@@ -291,7 +339,10 @@
             </view>
             <scroll-view class="summary-row__contributors" scroll-x="true" enable-flex>
               <view class="summary-row__contributors-content">
-                <image wx:if="{{assetReady && !failedPortraitImages[item.officerId]}}" wx:for="{{item.contributors}}" wx:key="officerId" class="contributor-avatar" src="{{item.portraitPath}}" mode="aspectFill" binderror="onImageError" data-kind="portrait" data-id="{{item.officerId}}" />
+                <view wx:for="{{item.contributors}}" wx:key="officerId" class="contributor-avatar prism-holder">
+                  <image wx:if="{{assetReady && !failedPortraitImages[item.officerId]}}" class="prism-photo" src="{{item.portraitPath}}" mode="aspectFill" binderror="onImageError" data-kind="portrait" data-id="{{item.officerId}}" />
+                  <view wx:if="{{paidFrames[item.officerId]}}" class="prism" aria-hidden="true"></view>
+                </view>
                 <text wx:if="{{item.contributors.length > 0}}" class="summary-row__contributors-count">{{item.contributors.length}} 人</text>
                 <text wx:if="{{item.contributors.length === 0}}" class="contributors-empty">尚無貢獻者</text>
               </view>

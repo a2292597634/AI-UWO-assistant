@@ -1,0 +1,237 @@
+{
+  "name": "普通人物預設全選、切頁、搜尋、批量與撤銷",
+  "entry": "/subpkg-fleet/pages/ownership/index",
+  "watchPaths": [
+    "miniprogram/subpkg-fleet/pages/ownership/",
+    "miniprogram/domain/ownership.ts",
+    "miniprogram/runtime/ownership-service.ts"
+  ],
+  "state": "normal",
+  "fixture": "ownership",
+  "devices": ["iphone-standard"],
+  "steps": [
+    {
+      "action": "waitFor",
+      "selector": ".roster__cell"
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__tab--admiral",
+      "contains": "35 / 35"
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__tab--officer",
+      "contains": "193 / 193"
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__tab--regular",
+      "contains": "423 / 423"
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__batch",
+      "contains": "35 人"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 800
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__sync",
+      "contains": "已同步"
+    },
+    {
+      "action": "screenshot",
+      "name": "admiral-first"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__tab--regular"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 1000
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__batch",
+      "contains": "423 人"
+    },
+    {
+      "action": "assertExists",
+      "selector": ".roster__categories",
+      "exists": false
+    },
+    {
+      "action": "assertExists",
+      "selector": ".roster__cell .prism",
+      "exists": false
+    },
+    {
+      "action": "screenshot",
+      "name": "regular"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__cell"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 550
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__tab--regular",
+      "contains": "422 / 423"
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__save",
+      "contains": "650 / 651"
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__sync",
+      "contains": "已自動儲存"
+    },
+    {
+      "action": "screenshot",
+      "name": "regular-unselected"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__foot .ui-button--secondary"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 400
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__save",
+      "contains": "651 / 651"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__batch [data-action=\"clear\"]"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 1700
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__tab--regular",
+      "contains": "0 / 423"
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__save",
+      "contains": "228 / 651"
+    },
+    {
+      "action": "screenshot",
+      "name": "regular-empty"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__batch [data-action=\"add\"]"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 1800
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__tab--regular",
+      "contains": "423 / 423"
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__save",
+      "contains": "651 / 651"
+    },
+    {
+      "action": "input",
+      "selector": ".roster__query",
+      "value": "奥托·斯賓"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 600
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__cell",
+      "contains": "奧托·斯賓諾拉"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__batch [data-action=\"clear\"]"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 600
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__tab--regular",
+      "contains": "422 / 423"
+    },
+    {
+      "action": "screenshot",
+      "name": "regular-search"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__tab--officer"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 700
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__batch",
+      "contains": "193 人"
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__tab--officer",
+      "contains": "193 / 193"
+    },
+    {
+      "action": "screenshot",
+      "name": "paid-second"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__tab--regular"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 500
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__tab--regular",
+      "contains": "422 / 423"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__foot .ui-button--secondary"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 300
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__save",
+      "contains": "651 / 651"
+    }
+  ]
+}

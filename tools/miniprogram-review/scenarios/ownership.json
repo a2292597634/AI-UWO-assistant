@@ -1,0 +1,201 @@
+{
+  "name": "持有名單與編年史",
+  "entry": "/subpkg-fleet/pages/ownership/index",
+  "watchPaths": [
+    "miniprogram/domain/ownership.ts",
+    "miniprogram/runtime/fleet-config-service.ts",
+    "miniprogram/runtime/paid-store.ts",
+    "miniprogram/styles/design-foundation.wxss",
+    "miniprogram/subpkg-fleet/pages/ownership/",
+    "miniprogram/runtime/ownership-service.ts"
+  ],
+  "state": "normal",
+  "fixture": "ownership",
+  "devices": ["iphone-standard"],
+  "steps": [
+    {
+      "action": "waitFor",
+      "selector": ".roster__cell"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__tab--officer"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".roster__chapter"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 1800
+    },
+    {
+      "action": "screenshot",
+      "name": "ownership"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__cell"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".roster__foot .ui-button--secondary"
+    },
+    {
+      "action": "screenshot",
+      "name": "ownership-off"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__foot .ui-button--secondary"
+    },
+    {
+      "action": "input",
+      "selector": ".roster__query",
+      "value": "安妮·邦妮"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 600
+    },
+    {
+      "action": "screenshot",
+      "name": "ownership-search"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__chapter"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".roster__parent"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 600
+    },
+    {
+      "action": "screenshot",
+      "name": "anne-family"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__parent"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 400
+    },
+    {
+      "action": "screenshot",
+      "name": "anne-disabled"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__foot .ui-button--secondary"
+    },
+    {
+      "action": "input",
+      "selector": ".roster__query",
+      "value": "拉希德"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 800
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__parent",
+      "contains": "伊歐琳"
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__cell",
+      "contains": "拉希德"
+    },
+    {
+      "action": "screenshot",
+      "name": "rashid-chronicle"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__parent"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 1800
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__cell",
+      "contains": "需先取得伊歐琳"
+    },
+    {
+      "action": "screenshot",
+      "name": "rashid-locked"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__foot .ui-button--secondary"
+    },
+    {
+      "action": "clearInput",
+      "selector": ".roster__query"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__paid"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 650
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__batch",
+      "contains": "50 人"
+    },
+    {
+      "action": "screenshot",
+      "name": "paid-merged"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__tab--admiral"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 900
+    },
+    {
+      "action": "assertExists",
+      "selector": ".roster__categories",
+      "exists": false
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__batch",
+      "contains": "35 人"
+    },
+    {
+      "action": "screenshot",
+      "name": "admirals"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__cell"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 1700
+    },
+    {
+      "action": "screenshot",
+      "name": "admiral-undo"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__foot .ui-button--secondary"
+    }
+  ]
+}

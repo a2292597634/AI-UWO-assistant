@@ -88,5 +88,12 @@ it('連續平移重用相同字體的標籤寬度，沒有選取點時不排重�
   canvas.requestAnimationFrame.mockClear()
   chart.setSelected()
   expect(canvas.requestAnimationFrame).not.toHaveBeenCalled()
+  // 廣告進出後仍聚焦同一點，畫布像素、比例與點按座標都要跟隨可見高度。
+  for (const height of [418, 540]) {
+    chart.resize({ width: 375, height })
+    expect(canvas).toMatchObject({ width: 750, height: height * 2 })
+    expect(chart.zoomLevel).toBeCloseTo(12)
+    expect(chart.hit({ x: 375 / 2 + 5, y: height / 2 })?.ids).toEqual(['test'])
+  }
   chart.destroy()
 })

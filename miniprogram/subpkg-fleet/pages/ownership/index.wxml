@@ -1,0 +1,68 @@
+<view class="roster">
+  <view wx:if="{{!ready}}" class="roster__empty">
+    <text>我的航海士</text>
+    <button class="ui-button ui-button--secondary" bindtap="retry">{{status}}</button>
+  </view>
+  <block wx:else>
+    <view class="roster__bar">
+      <view class="roster__row roster__tabs">
+        <button wx:for="{{tabs}}" wx:key="role" class="roster__tab roster__tab--{{item.role}} {{role === item.role ? 'roster__active' : ''}}" data-index="{{index}}" bindtap="tab" aria-selected="{{role === item.role}}">
+          <text>{{item.title}}</text>
+          <text class="roster__progress">{{item.progress}}</text>
+        </button>
+      </view>
+      <view class="roster__row">
+        <input class="roster__query" placeholder="{{role === 'admiral' ? '搜尋提督姓名或職業' : role === 'regular' ? '搜尋姓名或職業' : '搜尋姓名、職業或所屬提督'}}" value="{{q}}" bindinput="search"/>
+        <picker range="{{filters}}" value="{{filter}}" bindchange="filterBy"><view class="roster__filter">{{filters[filter]}} ▾</view></picker>
+      </view>
+    </view>
+    <scroll-view class="roster__body" scroll-y enhanced bindscrolltolower="more" lower-threshold="250">
+      <view wx:if="{{categories.length}}" class="roster__categories">
+        <button wx:for="{{categories}}" wx:key="*this" class="roster__tag {{item === '提督編年史' ? 'roster__chapter' : item === '付費航海士' ? 'roster__paid' : ''}} {{cat === item || (!cat && !index) ? 'roster__active':''}}" data-index="{{index}}" data-cat="{{item}}" bindtap="category">{{item}}</button>
+      </view>
+      <button wx:if="{{role !== 'regular' && newCount}}" class="ui-button ui-button--secondary" bindtap="seen">NEW · 新增 {{newCount}} 位，預設未取得 · 標為已讀</button>
+      <view class="roster__note" wx:if="{{chapter}}">取消提督會一併取消關聯人物。重新勾選提督會全選該組，之後可逐位調整。</view>
+      <view class="roster__row roster__batch">
+        <text class="roster__grow">顯示 {{ids.length}} 人 · 去重計數</text>
+        <button class="ui-button ui-button--compact ui-button--secondary" bindtap="change" data-action="add" disabled="{{!ids.length}}">全選結果</button>
+        <button class="ui-button ui-button--compact ui-button--secondary" bindtap="change" data-action="clear" disabled="{{!ids.length}}">清空結果</button>
+      </view>
+      <view wx:if="{{!ids.length}}" class="roster__empty">沒有符合條件的人物<button class="ui-button ui-button--secondary" bindtap="clear">清除篩選</button></view>
+      <view wx:for="{{groups}}" wx:key="id" class="roster__group" wx:for-item="group">
+        <view class="roster__row roster__heading" wx:if="{{group.parent}}">
+          <button class="roster__parent" data-id="{{group.id}}" bindtap="change">
+            <view class="roster__mini"><image src="{{group.parent.frame}}"/><image src="{{group.parent.portrait}}"/><image src="{{group.parent.rarity}}"/><image src="{{group.parent.type}}" class="roster__type"/><view class="prism"></view></view>
+            <view>{{group.parent.name}}<view class="roster__hint">{{group.parent.checked ? '已取得 · '+group.parent.hint : '未取得 · 關聯人物已停用'}}</view></view>
+          </button>
+          <button wx:if="{{group.parent.checked}}" class="ui-button ui-button--compact ui-button--secondary" data-group="{{group.id}}" bindtap="change">{{group.all ? '清空本組' : '全選本組'}}</button>
+          <button wx:else class="ui-button ui-button--compact ui-button--secondary" data-id="{{group.id}}" bindtap="change">取得提督</button>
+        </view>
+        <view wx:else class="roster__row roster__heading"><text class="roster__grow">{{role === 'admiral' ? '付費提督' : role === 'regular' ? '普通航海士' : (cat || '全部人物')}}</text>已取得 {{matched}} / {{ids.length}}</view>
+        <view class="roster__grid">
+          <button wx:for="{{group.items}}" wx:key="id" class="roster__cell" data-id="{{item.id}}" bindtap="change" aria-role="checkbox" aria-checked="{{item.checked}}" disabled="{{!!item.blocked}}">
+            <view class="roster__face {{!item.checked?'roster__muted':''}}">
+              <image src="{{item.frame}}" lazy-load/><image src="{{item.portrait}}" lazy-load/><image src="{{item.rarity}}" lazy-load/><image src="{{item.type}}" class="roster__type" lazy-load/>
+              <view wx:if="{{item.paid}}" class="prism"></view>
+              <view class="roster__tick {{item.checked?'roster__tick--on':''}}">{{item.checked?'✓':item.blocked?'−':''}}</view>
+            </view>
+            <text wx:if="{{item.fresh}}" class="roster__new">NEW</text>{{item.name}}
+            <text class="roster__hint" wx:if="{{item.blocked || (item.hint && !chapter)}}">{{item.blocked?'需先取得'+item.blocked:item.hint}}</text>
+          </button>
+        </view>
+      </view>
+      <button wx:if="{{role !== 'admiral' && limit < ids.length}}" class="ui-button ui-button--secondary" bindtap="more">顯示更多</button>
+      <view class="roster__note">{{role === 'admiral' ? '勾選或取消提督會同步選取或取消整組編年史航海士。' : role === 'regular' ? '包含非付費提督與航海士。預設全選，未勾選者不參與自動配隊。' : '首次全部勾選。批量操作只影響目前結果與其關聯人物。手動配隊不受限制。'}}</view>
+    </scroll-view>
+    <view class="roster__row roster__foot">
+      <view class="roster__save" bindtap="onStatusTap" aria-role="{{syncState === 'retry' ? 'button' : 'status'}}">
+        <text class="roster__count">已取得 {{count}} / {{total}} 位</text>
+        <view class="roster__sync roster__sync--{{syncState}}" aria-role="status" aria-live="polite">
+          <text wx:if="{{syncState === 'saved' || syncState === 'synced'}}" class="roster__check" aria-hidden="true">✓</text>
+          <text>{{status}}</text>
+        </view>
+      </view>
+      <button wx:if="{{canUndo}}" class="ui-button ui-button--secondary roster__action" hover-class="ui-button--pressed" bindtap="restore">撤銷</button>
+      <button class="ui-button ui-button--primary roster__action" hover-class="ui-button--pressed" bindtap="back">{{fromFleet?'返回配隊':'戰鬥配隊'}}</button>
+    </view>
+  </block>
+</view>

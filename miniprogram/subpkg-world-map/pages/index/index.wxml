@@ -82,10 +82,12 @@
   </view>
 
   <view class="map__viewport">
+    <view class="map__size-probe" aria-hidden="true"></view>
     <canvas
       id="world-chart"
       type="2d"
       class="map__canvas"
+      style="{{canvasHeight ? 'height:' + canvasHeight + 'px' : ''}}"
       aria-label="互動海圖，可拖動、雙指縮放，點按標記查看資料"
       bindtouchstart="onTouchStart"
       catchtouchmove="onTouchMove"

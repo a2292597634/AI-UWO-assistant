@@ -19,7 +19,7 @@
   z-index: 33;
   display: flex;
   flex-direction: column;
-  max-height: 82vh;
+  height: 82vh;
   overflow: hidden;
   padding: var(--uwo-space-8) var(--uwo-space-6) 0;
   border-radius: var(--uwo-radius-sheet) var(--uwo-radius-sheet) 0 0;
@@ -57,9 +57,10 @@
 }
 
 .result-preview-sheet__content {
+  /* 由彈層的明確高度分配剩餘空間，避免長內容撐開內部捲動容器。 */
+  height: 0;
   min-height: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
+  flex: 1;
 }
 
 .result-preview-sheet__title,

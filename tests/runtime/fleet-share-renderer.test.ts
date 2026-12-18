@@ -1,3 +1,4 @@
+import { getCatalog, getSkills } from '../../miniprogram/runtime/main-data-store'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
   AdventureFleetShareViewModel,
@@ -41,6 +42,8 @@ const createCanvas = (loadImages = false) => {
     closePath: vi.fn(),
     fill: vi.fn(),
     stroke: vi.fn(),
+    strokeRect: vi.fn(),
+    createLinearGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
     fillRect: vi.fn(),
     clearRect: vi.fn(),
     fillText: vi.fn(),
@@ -555,4 +558,54 @@ describe('配隊分享圖素材載入', () => {
     expect(report.degradedAssetCount).toBeGreaterThanOrEqual(2)
     expect(report.failedAssetKinds).toEqual(expect.arrayContaining(['portrait', 'skill']))
   })
+})
+
+it('分享圖讀取已發布頭像及技能，付費人物只畫靜態框，拒絕改寫地址', async () => {
+  const o = getCatalog().find((o) => o.id === 'officer_chast089')!
+  const skill = getSkills()[o.activeSkills[0]]
+  const canvas = createCanvas(true)
+  const v: AdventureFleetShareViewModel = {
+    ...view,
+    presetRangeEmpty: false,
+    groups: [
+      {
+        zone: 'trade',
+        zoneLabel: '交易',
+        officers: [
+          {
+            id: o.id,
+            name: o.name,
+            portraitPath: o.portraitPath,
+            rarityName: o.rarityName,
+            shipId: 'ship-1',
+            slotIndex: 0,
+            visuals: {
+              framePath: '/frame.png',
+              rarityIconPath: '/rarity.png',
+              typeIconPath: '/type.png',
+              genderIconPath: '',
+            },
+          },
+        ],
+      },
+    ],
+    skills: [
+      {
+        skillId: skill.id,
+        skillName: skill.n,
+        skillIconPath: skill.ip,
+        kind: 'active',
+        categoryId: skill.cat,
+        totalLevel: 1,
+      },
+    ],
+  }
+  const draw = () => drawFleetShareImage(canvas, v, measureAdventureFleetShare(v))
+  expect((await draw()).degradedAssetCount).toBe(0)
+  expect(canvas.getContext('2d').strokeRect).toHaveBeenCalledTimes(1)
+  const modified = { ...v, skills: [{ ...v.skills[0], skillIconPath: skill.ip + '?test' }] }
+  expect(
+    (await drawFleetShareImage(canvas, modified, measureAdventureFleetShare(modified)))
+      .degradedAssetCount,
+  ).toBe(1)
 })

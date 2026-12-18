@@ -18,6 +18,7 @@
     "tools/ui-assets/config.ts",
     "tools/ui-assets/build-ui-assets.ts"
   ],
+  "fixture": "ownership",
   "state": "normal",
   "devices": ["iphone-small", "iphone-standard", "android-large"],
   "steps": [

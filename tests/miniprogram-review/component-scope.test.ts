@@ -233,3 +233,17 @@ describe('正式 SDK 元件作用域查詢', () => {
     }
   })
 })
+
+it('名鑑篩選浮層消失無須遍歷每個技能圖示，配隊預覽優先查真實宿主', async () => {
+  const query = vi.fn(async (selector: string) =>
+    selector === 'result-preview-sheet'
+      ? [{ nodeId: 11, $$: async () => [{ tagName: 'view' }] }]
+      : [],
+  )
+  const page = { path: 'pages/catalog/index', $$: query }
+  const adapter = createAutomatorAdapter({ currentPage: async () => page } as never)
+  expect(await adapter.queryElement('.catalog-page__filter-sheet')).toBe(false)
+  expect(query).not.toHaveBeenCalledWith('*')
+  page.path = 'pages/adventure-fleet/index'
+  expect(await adapter.queryElement('.result-preview-sheet__title')).toBe(true)
+})

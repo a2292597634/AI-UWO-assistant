@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto'
 /** 只列工具擁有的產物，不含分包人工頁面與素材。 */
 export const DATA_GENERATION_OUTPUT_PATHS: readonly string[] = [
   'miniprogram/generated',
+  'cloudfunctions/fleet-config/paid-officers.json',
+  'cloudfunctions/fleet-config/regular-officers.json',
   'miniprogram/subpkg-fleet/generated/fleet-officers.js',
   ...Array.from({ length: 10 }, (_, n) => `miniprogram/subpkg-detail/details-${n}.js`),
   'miniprogram/subpkg-detail/detail-index.js',

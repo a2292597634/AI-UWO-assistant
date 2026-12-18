@@ -1,0 +1,162 @@
+{
+  "name": "重新勾選提督整組恢復與撤銷",
+  "entry": "/subpkg-fleet/pages/ownership/index",
+  "watchPaths": [
+    "miniprogram/subpkg-fleet/pages/ownership/",
+    "miniprogram/domain/ownership.ts",
+    "miniprogram/runtime/ownership-service.ts"
+  ],
+  "fixture": "ownership",
+  "state": "normal",
+  "devices": ["iphone-standard"],
+  "steps": [
+    {
+      "action": "waitFor",
+      "selector": ".roster__cell"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__tab--officer"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".roster__chapter"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__chapter"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 600
+    },
+    {
+      "action": "input",
+      "selector": ".roster__query",
+      "value": "鄭成功"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 850
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__parent",
+      "contains": "5/5"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__parent"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 1650
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__parent",
+      "contains": "未取得"
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__save",
+      "contains": "645 / 651"
+    },
+    {
+      "action": "screenshot",
+      "name": "cheng-off"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__parent"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 1650
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__parent",
+      "contains": "5/5"
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__save",
+      "contains": "651 / 651"
+    },
+    {
+      "action": "screenshot",
+      "name": "cheng-restored"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__foot .ui-button--secondary"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 400
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__save",
+      "contains": "645 / 651"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__parent"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 1650
+    },
+    {
+      "action": "input",
+      "selector": ".roster__query",
+      "value": "卡利克斯"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 700
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__parent",
+      "contains": "3/3"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__parent"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 1750
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__save",
+      "contains": "647 / 651"
+    },
+    {
+      "action": "tap",
+      "selector": ".roster__parent"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 1700
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__parent",
+      "contains": "3/3"
+    },
+    {
+      "action": "assertText",
+      "selector": ".roster__save",
+      "contains": "651 / 651"
+    },
+    {
+      "action": "screenshot",
+      "name": "calix-restored"
+    }
+  ]
+}

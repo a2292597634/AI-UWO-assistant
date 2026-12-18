@@ -1,3 +1,4 @@
+import { buildPaidOfficers, buildRegularOfficerIds } from '../data-pipeline/build-paid-officers'
 import { checkMasterDataset } from '../data-audit/check-master-dataset'
 import {
   readFileSync,
@@ -166,6 +167,24 @@ export const buildGeneratedOutputs = (stageRoot: string): void => {
   console.log(`  Asset roots: ${assetDependencies.roots.length}`)
 
   mkdirSync(OUTPUT_DIR, { recursive: true })
+  const paid = buildPaidOfficers(
+    JSON.parse(readFileSync(join(CANONICAL_DIR, 'paid-officers.json'), 'utf8')),
+    officers,
+  )
+  writeFileSync(
+    join(OUTPUT_DIR, 'paid-officers.js'),
+    'module.exports = ' + JSON.stringify(paid) + '\n',
+  )
+  const fleetDir = join(stageRoot, 'cloudfunctions/fleet-config')
+  mkdirSync(fleetDir, { recursive: true })
+  writeFileSync(
+    join(fleetDir, 'paid-officers.json'),
+    JSON.stringify(Object.fromEntries(paid.map(({ id, requires }) => [id, requires]))) + '\n',
+  )
+  writeFileSync(
+    join(fleetDir, 'regular-officers.json'),
+    JSON.stringify(buildRegularOfficerIds(officers, paid)) + '\n',
+  )
   const searchVariants = buildSearchVariants([
     ...officers.map(({ name }) => name),
     ...skills.map(({ name }) => name),

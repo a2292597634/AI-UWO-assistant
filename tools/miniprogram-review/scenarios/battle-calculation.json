@@ -1,5 +1,5 @@
 {
-  "name": "戰鬥自動配隊新增目標與方案預覽",
+  "name": "戰鬥聯合配隊、複製目標、逐船預覽與整批撤銷",
   "entry": "/subpkg-fleet/pages/index/index",
   "watchPaths": [
     "miniprogram/subpkg-fleet/pages/index/",
@@ -12,9 +12,10 @@
     "miniprogram/runtime/fleet-calculation.ts",
     "miniprogram/runtime/fleet-exit-guard.ts",
     "miniprogram/domain/fleet-solver-core.ts",
-    "miniprogram/domain/battle-fleet-solver.ts"
+    "miniprogram/subpkg-fleet/domain/battle-joint.ts"
   ],
   "state": "normal",
+  "fixture": "ownership",
   "devices": ["iphone-small", "iphone-standard", "android-large"],
   "steps": [
     { "action": "waitFor", "selector": ".fleet-context" },
@@ -30,13 +31,82 @@
     { "action": "tap", "selector": ".skill-picker-sheet--sheet .skill-picker-sheet__select" },
     { "action": "waitFor", "selector": ".target-row__progress" },
     { "action": "assertText", "selector": ".target-row__progress", "contains": "目前 Lv." },
-    { "action": "assertText", "selector": ".panel-heading__hint", "equals": "僅計算目前船" },
+    { "action": "assertText", "selector": ".panel-heading__hint", "equals": "各船獨立計算" },
     { "action": "screenshot", "name": "battle-target-current-levels" },
-    { "action": "scrollElement", "selector": ".fleet-scroll", "distance": -350 },
+    { "action": "tap", "selector": ".battle-copy__open" },
+    { "action": "waitFor", "selector": ".battle-copy__ship-0" },
+    { "action": "tap", "selector": ".battle-copy__ship-0" },
+    { "action": "tap", "selector": ".battle-copy__ship-1" },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".battle-copy__actions .ui-button--primary",
+        "contains": "2 艘"
+      }
+    },
+    { "action": "screenshot", "name": "battle-copy-targets" },
+    { "action": "tap", "selector": ".battle-copy__actions .ui-button--primary" },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".battle-range .panel-heading__title",
+        "contains": "已選 3 艘"
+      }
+    },
+    { "action": "tap", "selector": ".battle-range .battle-range__ship" },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".battle-range .panel-heading__title",
+        "contains": "已選 2 艘"
+      }
+    },
+    { "action": "screenshot", "name": "battle-range" },
     { "action": "tap", "selector": ".target-actions .ui-button--primary" },
     { "action": "waitFor", "selector": ".result-preview-sheet__title", "timeoutMs": 15000 },
     { "action": "assertText", "selector": ".result-preview-sheet__title", "equals": "方案預覽" },
+    { "action": "assertText", "selector": ".result-preview-sheet__scope", "contains": "2 艘" },
     { "action": "screenshot", "name": "battle-calculation-preview" },
-    { "action": "tap", "selector": ".result-preview-sheet__actions .ui-button--secondary" }
+    { "action": "tap", "selector": ".result-preview-sheet__actions .ui-button--secondary" },
+    {
+      "action": "waitUntil",
+      "condition": { "kind": "exists", "selector": ".result-preview-sheet__title", "exists": false }
+    },
+    { "action": "tap", "selector": ".target-actions .ui-button--primary" },
+    {
+      "action": "waitFor",
+      "selector": ".result-preview-sheet__actions .ui-button--primary",
+      "timeoutMs": 15000
+    },
+    { "action": "tap", "selector": ".result-preview-sheet__actions .ui-button--primary" },
+    { "action": "waitFor", "selector": ".result-preview-sheet__undo-action" },
+    { "action": "screenshot", "name": "battle-applied" },
+    { "action": "tap", "selector": ".result-preview-sheet__undo-action" },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".fleet-context__count",
+        "contains": "已配置 0 / 77"
+      }
+    },
+    { "action": "screenshot", "name": "battle-undone" },
+    { "action": "tap", "selector": ".target-actions .ui-button--primary" },
+    {
+      "action": "waitFor",
+      "selector": ".result-preview-sheet__actions .ui-button--primary",
+      "timeoutMs": 15000
+    },
+    { "action": "tap", "selector": ".result-preview-sheet__actions .ui-button--primary" },
+    { "action": "waitFor", "selector": ".result-preview-sheet__undo-action" },
+    { "action": "tap", "selector": ".config-bar__share--prominent" },
+    { "action": "waitFor", "selector": ".config-unsaved-guard__dialog" },
+    { "action": "tap", "selector": ".config-unsaved-guard__dialog .ui-button--secondary" },
+    { "action": "waitFor", "selector": ".fleet-share-preview__image", "timeoutMs": 20000 },
+    { "action": "waitFor", "durationMs": 1000 },
+    { "action": "screenshot", "name": "battle-share-members" }
   ]
 }

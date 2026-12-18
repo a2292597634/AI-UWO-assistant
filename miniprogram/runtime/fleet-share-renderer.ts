@@ -1,3 +1,5 @@
+import { getCatalog, getSkills } from './main-data-store'
+import { paidIds } from './paid-store'
 import type {
   AdventureFleetShareGroup,
   BattleFleetShareShipView,
@@ -89,9 +91,14 @@ const COLORS = {
 }
 
 const localAssetPath = (path: string): string => {
-  if (path.startsWith('/')) return path
+  if (path.startsWith('/') && !path.startsWith('//')) return path
   // 頭像與技能素材沿用既有 CDN 資料；不接受其他遠程來源。
-  if (path.startsWith('https:') && path.includes('.tcb.qcloud.la/')) return path
+  if (
+    path &&
+    (getCatalog().some((o) => o.portraitPath === path) ||
+      Object.values(getSkills()).some((s) => s.ip === path))
+  )
+    return path
   return ''
 }
 
@@ -948,6 +955,17 @@ const drawOfficer = (
 
   const typeIcon = images.get(officer.visuals.typeIconPath)
   drawImageOptional(context, typeIcon, visualRects.type, true)
+  if (paidIds.has(officer.id)) {
+    const { x, y, width, height } = visualRects.frame
+    context.save()
+    const hue = context.createLinearGradient(x, y, x + width, y + height)
+    const colors = ['#ff3686', '#8c57ff', '#15f4fa', '#42ffa7', '#ffb641']
+    colors.forEach((color, i) => hue.addColorStop(i / (colors.length - 1), color))
+    context.strokeStyle = hue
+    context.lineWidth = 5
+    context.strokeRect(x, y, width, height)
+    context.restore()
+  }
   drawCenteredText(
     context,
     officer.name,

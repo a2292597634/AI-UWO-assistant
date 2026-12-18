@@ -16,6 +16,7 @@
     "miniprogram/domain/battle-fleet.ts",
     "miniprogram/domain/fleet-config-conflict.ts"
   ],
+  "fixture": "ownership",
   "state": "normal",
   "devices": ["iphone-small", "iphone-standard", "android-large"],
   "steps": [

@@ -179,3 +179,81 @@ button::after {
 .ui-status--error {
   color: var(--uwo-color-danger);
 }
+
+/* 虹彩環流共用合成動畫。遮罩或漸層不可用時保留靜態邊色。 */
+.prism-holder {
+  position: relative;
+  border-radius: var(--uwo-radius-control);
+}
+.prism-photo {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+.prism {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: var(--uwo-radius-control);
+  border: 6rpx solid;
+  border-color: #ff3686 #8c57ff #15f4fa #ffb641;
+  box-shadow: 0 0 6rpx rgba(237, 89, 255, 0.48);
+  content-visibility: auto;
+}
+@supports (-webkit-mask-composite: xor) and (background: conic-gradient(red, blue)) {
+  .prism {
+    border: none;
+    padding: 6rpx;
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+  }
+  .prism::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: conic-gradient(
+      #ff3686,
+      #ed59ff,
+      #8c57ff,
+      #3f96ff,
+      #15f4fa,
+      #42ffa7,
+      #e0ff4e,
+      #ffb641,
+      #ff505a,
+      #ff3686
+    );
+    animation: prism-orbit 5.6s linear infinite;
+  }
+}
+@keyframes prism-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .prism::before {
+    animation: none;
+  }
+}
+
+.ownership-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 72rpx;
+  font-size: var(--uwo-font-size-supporting);
+  color: var(--uwo-color-accent-text);
+  font-weight: 600;
+}

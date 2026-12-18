@@ -9,6 +9,8 @@ describe('統一生成輸出集合', () => {
   it('精確涵蓋所有分片與 fleet，不包含人工頁面目錄', () => {
     const expected = [
       'miniprogram/generated',
+      'cloudfunctions/fleet-config/paid-officers.json',
+      'cloudfunctions/fleet-config/regular-officers.json',
       'miniprogram/subpkg-fleet/generated/fleet-officers.js',
       'miniprogram/subpkg-detail/detail-index.js',
       'miniprogram/subpkg-detail/detail-loaders.js',

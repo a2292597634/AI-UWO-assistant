@@ -69,7 +69,22 @@
     bind:cancel="onConflictCancel"
   />
 
+  <view wx:if="{{showOwnershipIssues && ownershipIssues.length}}" class="config-unsaved-guard__mask"></view>
+  <view wx:if="{{showOwnershipIssues && ownershipIssues.length}}" class="config-unsaved-guard__dialog">
+    <view class="config-unsaved-guard__header">未取得的鎖定人物</view>
+    <scroll-view scroll-y style="max-height:50vh">
+      <view wx:for="{{ownershipIssues}}" wx:key="id" class="config-unsaved-guard__body">
+        <text>{{item.label}} · {{item.name}}{{item.blocked ? '（需先取得'+item.blocked+'）' : ''}}</text>
+        <view class="config-unsaved-guard__actions">
+          <button class="ui-button ui-button--secondary" data-id="{{item.id}}" data-action="unlock" bindtap="resolveOwnership">解鎖</button>
+          <button class="ui-button ui-button--primary" data-id="{{item.id}}" data-action="own" disabled="{{!!item.blocked}}" bindtap="resolveOwnership">標為已取得</button>
+        </view>
+      </view>
+    </scroll-view>
+    <button class="ui-button ui-button--secondary" data-action="keep" bindtap="resolveOwnership">保留現狀</button>
+  </view>
   <scroll-view class="fleet-scroll" scroll-y>
+    <navigator class="ownership-link" url="/subpkg-fleet/pages/ownership/index?from=fleet">我的航海士　{{ownershipLabel}} {{ownershipIssues.length?(ownershipUnknown?' · 鎖定待確認':' · 鎖定衝突 '+ownershipIssues.length):''}}　›</navigator>
     <mode-tabs
       value="{{mode}}"
       options="{{[{ value: 'manual', label: '手動配隊' }, { value: 'auto', label: '自動配隊' }]}}"
@@ -179,6 +194,7 @@
       </view>
       <view wx:for="{{manualCandidates}}" wx:key="id" class="candidate-row" bindtap="onOfficerSelect" data-id="{{item.id}}">
         <view class="candidate-row__visuals">
+          <view wx:if="{{paidFrames[item.id]}}" class="prism" aria-hidden="true"></view>
           <image wx:if="{{item.visuals.framePath && !failedPortraitImages[item.id + '_frame']}}" class="candidate-row__frame" src="{{item.visuals.framePath}}" mode="aspectFill" binderror="onImageError" data-kind="portrait" data-id="{{item.id}}_frame" />
           <image wx:if="{{assetReady && !failedPortraitImages[item.id]}}" class="candidate-row__portrait" src="{{item.portraitPath}}" mode="aspectFill" binderror="onImageError" data-kind="portrait" data-id="{{item.id}}" />
           <image wx:if="{{item.visuals.rarityIconPath && !failedPortraitImages[item.id + '_rarity']}}" class="candidate-row__rarity-icon" src="{{item.visuals.rarityIconPath}}" mode="aspectFit" binderror="onImageError" data-kind="portrait" data-id="{{item.id}}_rarity" />
@@ -213,6 +229,7 @@
           class="officer-card {{item.status === 'locked' ? 'officer-card--locked' : ''}}"
         >
           <view class="officer-card__visuals">
+            <view wx:if="{{paidFrames[item.id]}}" class="prism" aria-hidden="true"></view>
             <image wx:if="{{item.visuals.framePath && !failedPortraitImages[item.id + '_frame']}}" class="officer-card__frame" src="{{item.visuals.framePath}}" mode="aspectFill" binderror="onImageError" data-kind="portrait" data-id="{{item.id}}_frame" />
             <image wx:if="{{assetReady && !failedPortraitImages[item.id]}}" class="officer-card__portrait" src="{{item.portraitPath}}" mode="aspectFill" binderror="onImageError" data-kind="portrait" data-id="{{item.id}}" />
             <image wx:if="{{item.visuals.rarityIconPath && !failedPortraitImages[item.id + '_rarity']}}" class="officer-card__rarity-icon" src="{{item.visuals.rarityIconPath}}" mode="aspectFit" binderror="onImageError" data-kind="portrait" data-id="{{item.id}}_rarity" />
@@ -245,6 +262,7 @@
         <view wx:if="{{bannedOfficers.length > 0}}" class="ban-grid">
           <view wx:for="{{bannedOfficers}}" wx:key="id" class="ban-card" bindtap="onUnbanOfficer" data-id="{{item.id}}">
             <view class="ban-card__visuals">
+              <view wx:if="{{paidFrames[item.id]}}" class="prism" aria-hidden="true"></view>
               <image wx:if="{{item.visuals.framePath && !failedPortraitImages[item.id + '_frame']}}" class="ban-card__frame" src="{{item.visuals.framePath}}" mode="aspectFill" binderror="onImageError" data-kind="portrait" data-id="{{item.id}}_frame" />
               <image wx:if="{{assetReady && !failedPortraitImages[item.id]}}" class="ban-card__portrait" src="{{item.portraitPath}}" mode="aspectFill" binderror="onImageError" data-kind="portrait" data-id="{{item.id}}" />
               <image wx:if="{{item.visuals.rarityIconPath && !failedPortraitImages[item.id + '_rarity']}}" class="ban-card__rarity-icon" src="{{item.visuals.rarityIconPath}}" mode="aspectFit" binderror="onImageError" data-kind="portrait" data-id="{{item.id}}_rarity" />
@@ -288,7 +306,10 @@
           />
           <scroll-view class="summary-row__contributors" scroll-x="true" enable-flex>
             <view class="summary-row__contributors-content">
-              <image wx:if="{{assetReady && !failedPortraitImages[item.officerId]}}" wx:for="{{item.contributors}}" wx:key="officerId" class="contributor-avatar" src="{{item.portraitPath}}" mode="aspectFill" binderror="onImageError" data-kind="portrait" data-id="{{item.officerId}}" />
+              <view wx:for="{{item.contributors}}" wx:key="officerId" class="contributor-avatar prism-holder">
+                <image wx:if="{{assetReady && !failedPortraitImages[item.officerId]}}" class="prism-photo" src="{{item.portraitPath}}" mode="aspectFill" binderror="onImageError" data-kind="portrait" data-id="{{item.officerId}}" />
+                <view wx:if="{{paidFrames[item.officerId]}}" class="prism" aria-hidden="true"></view>
+              </view>
               <text wx:if="{{item.contributors.length === 0}}" class="contributors-empty">尚無貢獻者</text>
             </view>
           </scroll-view>

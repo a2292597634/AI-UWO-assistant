@@ -1,7 +1,7 @@
 {
-  "releaseId": "officer-intake-20261113-complete-648-c00ac75320b3",
-  "manifestDigest": "c00ac75320b32de471a07ceff13fbff560d9347b0c0b8455a1e34dc7f3284672",
-  "contentVersion": "officer-intake-20261113-complete-648",
+  "releaseId": "officer-intake-20261218-december-651-e82ad850a213",
+  "manifestDigest": "e82ad850a213a6d72b63be78ece1bc05d028e7771ad99b7bc3cf4164122f5d91",
+  "contentVersion": "officer-intake-20261218-december-651",
   "cdnOrigin": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com",
   "cloudPathPrefix": "assets",
   "cacheControl": "public, max-age=31536000, immutable",
@@ -830,6 +830,17 @@
       "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/maintenance-756fe5d9f2b01a27-df032d8f2a03/skill_skill100048.png",
       "releaseId": "maintenance-756fe5d9f2b01a27-df032d8f2a03",
       "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/maintenance-756fe5d9f2b01a27-df032d8f2a03/skill_skill100048.png"
+    },
+    {
+      "sourcePath": "skill_wo_offline_marietta_trade_spoils.png",
+      "filename": "skill_wo_offline_marietta_trade_spoils.png",
+      "sha256": "5dd5274d57b04c7755ecb484987acce4b58623b048c99f3915a60f4206c5bc3a",
+      "bytes": 10888,
+      "contentType": "image/png",
+      "cloudPath": "assets/officer-intake-20261218-december-651-e82ad850a213/skill_wo_offline_marietta_trade_spoils.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261218-december-651-e82ad850a213/skill_wo_offline_marietta_trade_spoils.png",
+      "releaseId": "officer-intake-20261218-december-651-e82ad850a213",
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261218-december-651-e82ad850a213/skill_wo_offline_marietta_trade_spoils.png"
     },
     {
       "sourcePath": "skill_skill509998410.png",
@@ -6011,6 +6022,28 @@
       "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/maintenance-756fe5d9f2b01a27-df032d8f2a03/skill_skill509998266.png",
       "releaseId": "maintenance-756fe5d9f2b01a27-df032d8f2a03",
       "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/maintenance-756fe5d9f2b01a27-df032d8f2a03/skill_skill509998266.png"
+    },
+    {
+      "sourcePath": "skill_wo_offline_calix_melee_fire_demon.png",
+      "filename": "skill_wo_offline_calix_melee_fire_demon.png",
+      "sha256": "82669d3d89fd79e12a7474322b3f0dc3418b0c04830b70eef220ccdf57754afa",
+      "bytes": 11881,
+      "contentType": "image/png",
+      "cloudPath": "assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/skill_wo_offline_calix_melee_fire_demon.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/skill_wo_offline_calix_melee_fire_demon.png",
+      "releaseId": "officer-intake-20261109-calix-heidelloon-335f73cf3b40",
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/skill_wo_offline_calix_melee_fire_demon.png"
+    },
+    {
+      "sourcePath": "skill_wo_offline_calix_special_alcohol_markup.png",
+      "filename": "skill_wo_offline_calix_special_alcohol_markup.png",
+      "sha256": "4131dce3052db8a1450311b84c1f2004a6989a9dbec3412ec580ae93431b20c4",
+      "bytes": 11632,
+      "contentType": "image/png",
+      "cloudPath": "assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/skill_wo_offline_calix_special_alcohol_markup.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/skill_wo_offline_calix_special_alcohol_markup.png",
+      "releaseId": "officer-intake-20261109-calix-heidelloon-335f73cf3b40",
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/skill_wo_offline_calix_special_alcohol_markup.png"
     },
     {
       "sourcePath": "trade_trade0101.png",
@@ -25582,28 +25615,6 @@
       "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/maintenance-756fe5d9f2b01a27-f03056b93d4c/officer_wo_offline_giacomo_de_campania.png"
     },
     {
-      "sourcePath": "officer_custom_singuack.png",
-      "filename": "officer_custom_singuack.png",
-      "sha256": "69e22c39251820ba30e0f132cc7e7bcc9291682af37a265d7599d282cbc57bd0",
-      "bytes": 24832,
-      "contentType": "image/png",
-      "cloudPath": "assets/maintenance-756fe5d9f2b01a27-f03056b93d4c/officer_custom_singuack.png",
-      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/maintenance-756fe5d9f2b01a27-f03056b93d4c/officer_custom_singuack.png",
-      "releaseId": "maintenance-756fe5d9f2b01a27-f03056b93d4c",
-      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/maintenance-756fe5d9f2b01a27-f03056b93d4c/officer_custom_singuack.png"
-    },
-    {
-      "sourcePath": "officer_custom_piyale.png",
-      "filename": "officer_custom_piyale.png",
-      "sha256": "ce97a77a111cc617e310d8599aaafaa22974b504318ec2ca9492a20320a6e26d",
-      "bytes": 29930,
-      "contentType": "image/png",
-      "cloudPath": "assets/maintenance-756fe5d9f2b01a27-f03056b93d4c/officer_custom_piyale.png",
-      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/maintenance-756fe5d9f2b01a27-f03056b93d4c/officer_custom_piyale.png",
-      "releaseId": "maintenance-756fe5d9f2b01a27-f03056b93d4c",
-      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/maintenance-756fe5d9f2b01a27-f03056b93d4c/officer_custom_piyale.png"
-    },
-    {
       "sourcePath": "officer_wo_offline_calix.png",
       "filename": "officer_wo_offline_calix.png",
       "sha256": "b515abe44c765b1feb3a73e926fab953202ad1f1742fdc16d1df93f4a819f857",
@@ -25613,17 +25624,6 @@
       "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/officer_wo_offline_calix.png",
       "releaseId": "officer-intake-20261109-calix-heidelloon-335f73cf3b40",
       "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/officer_wo_offline_calix.png"
-    },
-    {
-      "sourcePath": "officer_wo_offline_heidelloon.png",
-      "filename": "officer_wo_offline_heidelloon.png",
-      "sha256": "24a839597da6e61eecd56d8451da3310b92fef1691e620051523a5e17d374b81",
-      "bytes": 109484,
-      "contentType": "image/png",
-      "cloudPath": "assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/officer_wo_offline_heidelloon.png",
-      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/officer_wo_offline_heidelloon.png",
-      "releaseId": "officer-intake-20261109-calix-heidelloon-335f73cf3b40",
-      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/officer_wo_offline_heidelloon.png"
     },
     {
       "sourcePath": "skill_wo_offline_calix_first_month.png",
@@ -25637,26 +25637,15 @@
       "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/skill_wo_offline_calix_first_month.png"
     },
     {
-      "sourcePath": "skill_wo_offline_calix_melee_fire_demon.png",
-      "filename": "skill_wo_offline_calix_melee_fire_demon.png",
-      "sha256": "82669d3d89fd79e12a7474322b3f0dc3418b0c04830b70eef220ccdf57754afa",
-      "bytes": 11881,
+      "sourcePath": "officer_wo_offline_heidelloon.png",
+      "filename": "officer_wo_offline_heidelloon.png",
+      "sha256": "24a839597da6e61eecd56d8451da3310b92fef1691e620051523a5e17d374b81",
+      "bytes": 109484,
       "contentType": "image/png",
-      "cloudPath": "assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/skill_wo_offline_calix_melee_fire_demon.png",
-      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/skill_wo_offline_calix_melee_fire_demon.png",
+      "cloudPath": "assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/officer_wo_offline_heidelloon.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/officer_wo_offline_heidelloon.png",
       "releaseId": "officer-intake-20261109-calix-heidelloon-335f73cf3b40",
-      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/skill_wo_offline_calix_melee_fire_demon.png"
-    },
-    {
-      "sourcePath": "skill_wo_offline_calix_special_alcohol_markup.png",
-      "filename": "skill_wo_offline_calix_special_alcohol_markup.png",
-      "sha256": "4131dce3052db8a1450311b84c1f2004a6989a9dbec3412ec580ae93431b20c4",
-      "bytes": 11632,
-      "contentType": "image/png",
-      "cloudPath": "assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/skill_wo_offline_calix_special_alcohol_markup.png",
-      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/skill_wo_offline_calix_special_alcohol_markup.png",
-      "releaseId": "officer-intake-20261109-calix-heidelloon-335f73cf3b40",
-      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/skill_wo_offline_calix_special_alcohol_markup.png"
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/officer_wo_offline_heidelloon.png"
     },
     {
       "sourcePath": "skill_wo_offline_heidelloon_battlefield_inspection.png",
@@ -25681,17 +25670,6 @@
       "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/skill_wo_offline_heidelloon_obsessive_pursuit.png"
     },
     {
-      "sourcePath": "skill_wo_offline_heidelloon_satellite_attack.png",
-      "filename": "skill_wo_offline_heidelloon_satellite_attack.png",
-      "sha256": "cba3e8a05758055fff974713730c2401579beda4d88125a77d6d687243ba7b1f",
-      "bytes": 10281,
-      "contentType": "image/png",
-      "cloudPath": "assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/skill_wo_offline_heidelloon_satellite_attack.png",
-      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/skill_wo_offline_heidelloon_satellite_attack.png",
-      "releaseId": "officer-intake-20261109-calix-heidelloon-335f73cf3b40",
-      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/skill_wo_offline_heidelloon_satellite_attack.png"
-    },
-    {
       "sourcePath": "skill_wo_offline_heidelloon_trained_eye.png",
       "filename": "skill_wo_offline_heidelloon_trained_eye.png",
       "sha256": "f9355887a174b4c1cb02533a13e6a287c25ba5360a5a851a81041ba8903b304d",
@@ -25701,6 +25679,17 @@
       "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/skill_wo_offline_heidelloon_trained_eye.png",
       "releaseId": "officer-intake-20261109-calix-heidelloon-335f73cf3b40",
       "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/skill_wo_offline_heidelloon_trained_eye.png"
+    },
+    {
+      "sourcePath": "skill_wo_offline_heidelloon_satellite_attack.png",
+      "filename": "skill_wo_offline_heidelloon_satellite_attack.png",
+      "sha256": "cba3e8a05758055fff974713730c2401579beda4d88125a77d6d687243ba7b1f",
+      "bytes": 10281,
+      "contentType": "image/png",
+      "cloudPath": "assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/skill_wo_offline_heidelloon_satellite_attack.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/skill_wo_offline_heidelloon_satellite_attack.png",
+      "releaseId": "officer-intake-20261109-calix-heidelloon-335f73cf3b40",
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261109-calix-heidelloon-335f73cf3b40/skill_wo_offline_heidelloon_satellite_attack.png"
     },
     {
       "sourcePath": "skill_wo_offline_heidelloon_veramode_damage.png",
@@ -25725,50 +25714,6 @@
       "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/officer_wo_offline_cyrano.png"
     },
     {
-      "sourcePath": "officer_wo_offline_mercedes.png",
-      "filename": "officer_wo_offline_mercedes.png",
-      "sha256": "b13ef365e6bde978c3345558894651338af6b096c6e5f7dfed7e169371a58640",
-      "bytes": 157047,
-      "contentType": "image/png",
-      "cloudPath": "assets/officer-intake-20261113-four-officers-b6bb7a79b80a/officer_wo_offline_mercedes.png",
-      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/officer_wo_offline_mercedes.png",
-      "releaseId": "officer-intake-20261113-four-officers-b6bb7a79b80a",
-      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/officer_wo_offline_mercedes.png"
-    },
-    {
-      "sourcePath": "officer_wo_offline_saladin.png",
-      "filename": "officer_wo_offline_saladin.png",
-      "sha256": "3fb4dc7cc6b779157e1b3d48f9f2e2bca7684f01b6f5143c7418f78ce9a4bf75",
-      "bytes": 151690,
-      "contentType": "image/png",
-      "cloudPath": "assets/officer-intake-20261113-four-officers-b6bb7a79b80a/officer_wo_offline_saladin.png",
-      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/officer_wo_offline_saladin.png",
-      "releaseId": "officer-intake-20261113-four-officers-b6bb7a79b80a",
-      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/officer_wo_offline_saladin.png"
-    },
-    {
-      "sourcePath": "officer_wo_offline_sherazad.png",
-      "filename": "officer_wo_offline_sherazad.png",
-      "sha256": "c9fffef2478d896c9a873e7e99dfd9d65b3c59590f45611778703db8a5a63b22",
-      "bytes": 107163,
-      "contentType": "image/png",
-      "cloudPath": "assets/officer-intake-20261113-four-officers-b6bb7a79b80a/officer_wo_offline_sherazad.png",
-      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/officer_wo_offline_sherazad.png",
-      "releaseId": "officer-intake-20261113-four-officers-b6bb7a79b80a",
-      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/officer_wo_offline_sherazad.png"
-    },
-    {
-      "sourcePath": "skill_wo_offline_cyrano_asura.png",
-      "filename": "skill_wo_offline_cyrano_asura.png",
-      "sha256": "56df54ee961dd661c37f73af29a61a158c16c5f07ed243859b7afe1ed6ac6e39",
-      "bytes": 11532,
-      "contentType": "image/png",
-      "cloudPath": "assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_cyrano_asura.png",
-      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_cyrano_asura.png",
-      "releaseId": "officer-intake-20261113-four-officers-b6bb7a79b80a",
-      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_cyrano_asura.png"
-    },
-    {
       "sourcePath": "skill_wo_offline_cyrano_dark_blood.png",
       "filename": "skill_wo_offline_cyrano_dark_blood.png",
       "sha256": "6f9425a26f5b865e9f1aafc760a842188444d13de5d5cbf205d9b0c51d7a8b7d",
@@ -25791,17 +25736,6 @@
       "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_cyrano_gale.png"
     },
     {
-      "sourcePath": "skill_wo_offline_cyrano_prisoner.png",
-      "filename": "skill_wo_offline_cyrano_prisoner.png",
-      "sha256": "6bae2c2f1118ab864b65270c8ff058fe4f62e817e3102e89907710e201dfc277",
-      "bytes": 8539,
-      "contentType": "image/png",
-      "cloudPath": "assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_cyrano_prisoner.png",
-      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_cyrano_prisoner.png",
-      "releaseId": "officer-intake-20261113-four-officers-b6bb7a79b80a",
-      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_cyrano_prisoner.png"
-    },
-    {
       "sourcePath": "skill_wo_offline_cyrano_sweet_salty.png",
       "filename": "skill_wo_offline_cyrano_sweet_salty.png",
       "sha256": "bedb151d8ad4a4c5e0117f716581aa1c6ae328b733a0652663db5b9172db1232",
@@ -25813,26 +25747,48 @@
       "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_cyrano_sweet_salty.png"
     },
     {
-      "sourcePath": "skill_wo_offline_mercedes_melody.png",
-      "filename": "skill_wo_offline_mercedes_melody.png",
-      "sha256": "eb456dee5269e3fac7acbf0c7a96702b110b4d900b288a9488d22be3ce0eb063",
-      "bytes": 8184,
+      "sourcePath": "skill_wo_offline_cyrano_asura.png",
+      "filename": "skill_wo_offline_cyrano_asura.png",
+      "sha256": "56df54ee961dd661c37f73af29a61a158c16c5f07ed243859b7afe1ed6ac6e39",
+      "bytes": 11532,
       "contentType": "image/png",
-      "cloudPath": "assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_mercedes_melody.png",
-      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_mercedes_melody.png",
+      "cloudPath": "assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_cyrano_asura.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_cyrano_asura.png",
       "releaseId": "officer-intake-20261113-four-officers-b6bb7a79b80a",
-      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_mercedes_melody.png"
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_cyrano_asura.png"
     },
     {
-      "sourcePath": "skill_wo_offline_saladin_alliance.png",
-      "filename": "skill_wo_offline_saladin_alliance.png",
-      "sha256": "0c2fa094766ee35a2dae595051c7725daf25cf32966879207d85b2e064dc4594",
-      "bytes": 12092,
+      "sourcePath": "skill_wo_offline_cyrano_prisoner.png",
+      "filename": "skill_wo_offline_cyrano_prisoner.png",
+      "sha256": "6bae2c2f1118ab864b65270c8ff058fe4f62e817e3102e89907710e201dfc277",
+      "bytes": 8539,
       "contentType": "image/png",
-      "cloudPath": "assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_saladin_alliance.png",
-      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_saladin_alliance.png",
+      "cloudPath": "assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_cyrano_prisoner.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_cyrano_prisoner.png",
       "releaseId": "officer-intake-20261113-four-officers-b6bb7a79b80a",
-      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_saladin_alliance.png"
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_cyrano_prisoner.png"
+    },
+    {
+      "sourcePath": "officer_wo_offline_saladin.png",
+      "filename": "officer_wo_offline_saladin.png",
+      "sha256": "3fb4dc7cc6b779157e1b3d48f9f2e2bca7684f01b6f5143c7418f78ce9a4bf75",
+      "bytes": 151690,
+      "contentType": "image/png",
+      "cloudPath": "assets/officer-intake-20261113-four-officers-b6bb7a79b80a/officer_wo_offline_saladin.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/officer_wo_offline_saladin.png",
+      "releaseId": "officer-intake-20261113-four-officers-b6bb7a79b80a",
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/officer_wo_offline_saladin.png"
+    },
+    {
+      "sourcePath": "skill_wo_offline_saladin_relentless.png",
+      "filename": "skill_wo_offline_saladin_relentless.png",
+      "sha256": "97426ee208cd98dd149969713bf89edc51a6eeb693b638497b9be2e0bdd33634",
+      "bytes": 11179,
+      "contentType": "image/png",
+      "cloudPath": "assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_saladin_relentless.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_saladin_relentless.png",
+      "releaseId": "officer-intake-20261113-four-officers-b6bb7a79b80a",
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_saladin_relentless.png"
     },
     {
       "sourcePath": "skill_wo_offline_saladin_counterattack.png",
@@ -25844,6 +25800,17 @@
       "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_saladin_counterattack.png",
       "releaseId": "officer-intake-20261113-four-officers-b6bb7a79b80a",
       "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_saladin_counterattack.png"
+    },
+    {
+      "sourcePath": "skill_wo_offline_saladin_alliance.png",
+      "filename": "skill_wo_offline_saladin_alliance.png",
+      "sha256": "0c2fa094766ee35a2dae595051c7725daf25cf32966879207d85b2e064dc4594",
+      "bytes": 12092,
+      "contentType": "image/png",
+      "cloudPath": "assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_saladin_alliance.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_saladin_alliance.png",
+      "releaseId": "officer-intake-20261113-four-officers-b6bb7a79b80a",
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_saladin_alliance.png"
     },
     {
       "sourcePath": "skill_wo_offline_saladin_earth.png",
@@ -25868,15 +25835,37 @@
       "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_saladin_ex_schmidt.png"
     },
     {
-      "sourcePath": "skill_wo_offline_saladin_relentless.png",
-      "filename": "skill_wo_offline_saladin_relentless.png",
-      "sha256": "97426ee208cd98dd149969713bf89edc51a6eeb693b638497b9be2e0bdd33634",
-      "bytes": 11179,
+      "sourcePath": "officer_wo_offline_mercedes.png",
+      "filename": "officer_wo_offline_mercedes.png",
+      "sha256": "b13ef365e6bde978c3345558894651338af6b096c6e5f7dfed7e169371a58640",
+      "bytes": 157047,
       "contentType": "image/png",
-      "cloudPath": "assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_saladin_relentless.png",
-      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_saladin_relentless.png",
+      "cloudPath": "assets/officer-intake-20261113-four-officers-b6bb7a79b80a/officer_wo_offline_mercedes.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/officer_wo_offline_mercedes.png",
       "releaseId": "officer-intake-20261113-four-officers-b6bb7a79b80a",
-      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_saladin_relentless.png"
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/officer_wo_offline_mercedes.png"
+    },
+    {
+      "sourcePath": "skill_wo_offline_mercedes_melody.png",
+      "filename": "skill_wo_offline_mercedes_melody.png",
+      "sha256": "eb456dee5269e3fac7acbf0c7a96702b110b4d900b288a9488d22be3ce0eb063",
+      "bytes": 8184,
+      "contentType": "image/png",
+      "cloudPath": "assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_mercedes_melody.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_mercedes_melody.png",
+      "releaseId": "officer-intake-20261113-four-officers-b6bb7a79b80a",
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/skill_wo_offline_mercedes_melody.png"
+    },
+    {
+      "sourcePath": "officer_wo_offline_sherazad.png",
+      "filename": "officer_wo_offline_sherazad.png",
+      "sha256": "c9fffef2478d896c9a873e7e99dfd9d65b3c59590f45611778703db8a5a63b22",
+      "bytes": 107163,
+      "contentType": "image/png",
+      "cloudPath": "assets/officer-intake-20261113-four-officers-b6bb7a79b80a/officer_wo_offline_sherazad.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/officer_wo_offline_sherazad.png",
+      "releaseId": "officer-intake-20261113-four-officers-b6bb7a79b80a",
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-four-officers-b6bb7a79b80a/officer_wo_offline_sherazad.png"
     },
     {
       "sourcePath": "skill_wo_offline_sherazad_craft.png",
@@ -25901,28 +25890,6 @@
       "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-complete-648-ae0e43b9d054/officer_wo_offline_majin.png"
     },
     {
-      "sourcePath": "officer_wo_offline_helen_raspberry.png",
-      "filename": "officer_wo_offline_helen_raspberry.png",
-      "sha256": "7f3f1ffb128b5c2cf0b74877d225fd5537de5cc371794de15f2b7bfaf59b6097",
-      "bytes": 128165,
-      "contentType": "image/png",
-      "cloudPath": "assets/officer-intake-20261113-complete-648-ae0e43b9d054/officer_wo_offline_helen_raspberry.png",
-      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261113-complete-648-ae0e43b9d054/officer_wo_offline_helen_raspberry.png",
-      "releaseId": "officer-intake-20261113-complete-648-ae0e43b9d054",
-      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-complete-648-ae0e43b9d054/officer_wo_offline_helen_raspberry.png"
-    },
-    {
-      "sourcePath": "officer_wo_offline_alvaro_de_bazan.png",
-      "filename": "officer_wo_offline_alvaro_de_bazan.png",
-      "sha256": "74e70a19cf4113943a4238712fc6c246c3baa28e6242e27fb25a50890bcbf2a6",
-      "bytes": 108718,
-      "contentType": "image/png",
-      "cloudPath": "assets/officer-intake-20261113-complete-648-ae0e43b9d054/officer_wo_offline_alvaro_de_bazan.png",
-      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261113-complete-648-ae0e43b9d054/officer_wo_offline_alvaro_de_bazan.png",
-      "releaseId": "officer-intake-20261113-complete-648-ae0e43b9d054",
-      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-complete-648-ae0e43b9d054/officer_wo_offline_alvaro_de_bazan.png"
-    },
-    {
       "sourcePath": "skill_wo_offline_majin_sweet_proposal.png",
       "filename": "skill_wo_offline_majin_sweet_proposal.png",
       "sha256": "b32c968410bf5dea7672ac88ad746c3682e516f4fe79a856d8530570fb2b71ea",
@@ -25932,6 +25899,17 @@
       "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261113-complete-648-ae0e43b9d054/skill_wo_offline_majin_sweet_proposal.png",
       "releaseId": "officer-intake-20261113-complete-648-ae0e43b9d054",
       "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-complete-648-ae0e43b9d054/skill_wo_offline_majin_sweet_proposal.png"
+    },
+    {
+      "sourcePath": "officer_wo_offline_helen_raspberry.png",
+      "filename": "officer_wo_offline_helen_raspberry.png",
+      "sha256": "7f3f1ffb128b5c2cf0b74877d225fd5537de5cc371794de15f2b7bfaf59b6097",
+      "bytes": 128165,
+      "contentType": "image/png",
+      "cloudPath": "assets/officer-intake-20261113-complete-648-ae0e43b9d054/officer_wo_offline_helen_raspberry.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261113-complete-648-ae0e43b9d054/officer_wo_offline_helen_raspberry.png",
+      "releaseId": "officer-intake-20261113-complete-648-ae0e43b9d054",
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-complete-648-ae0e43b9d054/officer_wo_offline_helen_raspberry.png"
     },
     {
       "sourcePath": "skill_wo_offline_helen_harvest.png",
@@ -25978,6 +25956,17 @@
       "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-complete-648-ae0e43b9d054/skill_wo_offline_helen_spice_seasoning.png"
     },
     {
+      "sourcePath": "officer_wo_offline_alvaro_de_bazan.png",
+      "filename": "officer_wo_offline_alvaro_de_bazan.png",
+      "sha256": "74e70a19cf4113943a4238712fc6c246c3baa28e6242e27fb25a50890bcbf2a6",
+      "bytes": 108718,
+      "contentType": "image/png",
+      "cloudPath": "assets/officer-intake-20261113-complete-648-ae0e43b9d054/officer_wo_offline_alvaro_de_bazan.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261113-complete-648-ae0e43b9d054/officer_wo_offline_alvaro_de_bazan.png",
+      "releaseId": "officer-intake-20261113-complete-648-ae0e43b9d054",
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-complete-648-ae0e43b9d054/officer_wo_offline_alvaro_de_bazan.png"
+    },
+    {
       "sourcePath": "skill_wo_offline_alvaro_promising_general.png",
       "filename": "skill_wo_offline_alvaro_promising_general.png",
       "sha256": "396ebfb15b4aea51dde94eafdf1562aa523675dce9216acbf5d69dfdb08c2adb",
@@ -25987,6 +25976,105 @@
       "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261113-complete-648-ae0e43b9d054/skill_wo_offline_alvaro_promising_general.png",
       "releaseId": "officer-intake-20261113-complete-648-ae0e43b9d054",
       "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261113-complete-648-ae0e43b9d054/skill_wo_offline_alvaro_promising_general.png"
+    },
+    {
+      "sourcePath": "officer_wo_offline_cyriacus_ancona.png",
+      "filename": "officer_wo_offline_cyriacus_ancona.png",
+      "sha256": "9d45135378646a9c0899dc2fd70a2959cd6ace4a02d96c55a6b32f68c05772e5",
+      "bytes": 155539,
+      "contentType": "image/png",
+      "cloudPath": "assets/officer-intake-20261218-december-651-e82ad850a213/officer_wo_offline_cyriacus_ancona.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261218-december-651-e82ad850a213/officer_wo_offline_cyriacus_ancona.png",
+      "releaseId": "officer-intake-20261218-december-651-e82ad850a213",
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261218-december-651-e82ad850a213/officer_wo_offline_cyriacus_ancona.png"
+    },
+    {
+      "sourcePath": "skill_wo_offline_cyriacus_careful_steps.png",
+      "filename": "skill_wo_offline_cyriacus_careful_steps.png",
+      "sha256": "339b3d40ebcbe86f9b9907490c8332d777c03717e1a019dfcef9df64011435f8",
+      "bytes": 10949,
+      "contentType": "image/png",
+      "cloudPath": "assets/officer-intake-20261218-december-651-e82ad850a213/skill_wo_offline_cyriacus_careful_steps.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261218-december-651-e82ad850a213/skill_wo_offline_cyriacus_careful_steps.png",
+      "releaseId": "officer-intake-20261218-december-651-e82ad850a213",
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261218-december-651-e82ad850a213/skill_wo_offline_cyriacus_careful_steps.png"
+    },
+    {
+      "sourcePath": "officer_wo_offline_marietta.png",
+      "filename": "officer_wo_offline_marietta.png",
+      "sha256": "9cbd6c8651e12157c2d492a631545d400a334c68f7298495c11af1c4bcc1dc1e",
+      "bytes": 160289,
+      "contentType": "image/png",
+      "cloudPath": "assets/officer-intake-20261218-december-651-e82ad850a213/officer_wo_offline_marietta.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261218-december-651-e82ad850a213/officer_wo_offline_marietta.png",
+      "releaseId": "officer-intake-20261218-december-651-e82ad850a213",
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261218-december-651-e82ad850a213/officer_wo_offline_marietta.png"
+    },
+    {
+      "sourcePath": "skill_wo_offline_marietta_sparkling_eyes.png",
+      "filename": "skill_wo_offline_marietta_sparkling_eyes.png",
+      "sha256": "daa633cca9f7c3da1b6a833a43910cac9ebc1237cfccc85fe436f86cf61477c3",
+      "bytes": 10853,
+      "contentType": "image/png",
+      "cloudPath": "assets/officer-intake-20261218-december-651-e82ad850a213/skill_wo_offline_marietta_sparkling_eyes.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261218-december-651-e82ad850a213/skill_wo_offline_marietta_sparkling_eyes.png",
+      "releaseId": "officer-intake-20261218-december-651-e82ad850a213",
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261218-december-651-e82ad850a213/skill_wo_offline_marietta_sparkling_eyes.png"
+    },
+    {
+      "sourcePath": "officer_wo_offline_vivian.png",
+      "filename": "officer_wo_offline_vivian.png",
+      "sha256": "fe8c3a93aeabaf8c55ea0ad9fd7d3f344e050fd71bdbd0adfe8658d137e8dc1b",
+      "bytes": 186723,
+      "contentType": "image/png",
+      "cloudPath": "assets/officer-intake-20261218-december-651-e82ad850a213/officer_wo_offline_vivian.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261218-december-651-e82ad850a213/officer_wo_offline_vivian.png",
+      "releaseId": "officer-intake-20261218-december-651-e82ad850a213",
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261218-december-651-e82ad850a213/officer_wo_offline_vivian.png"
+    },
+    {
+      "sourcePath": "skill_wo_offline_vivian_melee_resistance.png",
+      "filename": "skill_wo_offline_vivian_melee_resistance.png",
+      "sha256": "39877a51e1de99194a7506b6d07d9770f45143ed711380372463494073d6aa87",
+      "bytes": 11811,
+      "contentType": "image/png",
+      "cloudPath": "assets/officer-intake-20261218-december-651-e82ad850a213/skill_wo_offline_vivian_melee_resistance.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261218-december-651-e82ad850a213/skill_wo_offline_vivian_melee_resistance.png",
+      "releaseId": "officer-intake-20261218-december-651-e82ad850a213",
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261218-december-651-e82ad850a213/skill_wo_offline_vivian_melee_resistance.png"
+    },
+    {
+      "sourcePath": "skill_wo_offline_vivian_rough_bargain.png",
+      "filename": "skill_wo_offline_vivian_rough_bargain.png",
+      "sha256": "301ea7ac28bfed08b954701d69ca500792b0a15c3dd1c66967f740d488476fa2",
+      "bytes": 10923,
+      "contentType": "image/png",
+      "cloudPath": "assets/officer-intake-20261218-december-651-e82ad850a213/skill_wo_offline_vivian_rough_bargain.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/officer-intake-20261218-december-651-e82ad850a213/skill_wo_offline_vivian_rough_bargain.png",
+      "releaseId": "officer-intake-20261218-december-651-e82ad850a213",
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/officer-intake-20261218-december-651-e82ad850a213/skill_wo_offline_vivian_rough_bargain.png"
+    },
+    {
+      "sourcePath": "officer_custom_singuack.png",
+      "filename": "officer_custom_singuack.png",
+      "sha256": "69e22c39251820ba30e0f132cc7e7bcc9291682af37a265d7599d282cbc57bd0",
+      "bytes": 24832,
+      "contentType": "image/png",
+      "cloudPath": "assets/maintenance-756fe5d9f2b01a27-f03056b93d4c/officer_custom_singuack.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/maintenance-756fe5d9f2b01a27-f03056b93d4c/officer_custom_singuack.png",
+      "releaseId": "maintenance-756fe5d9f2b01a27-f03056b93d4c",
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/maintenance-756fe5d9f2b01a27-f03056b93d4c/officer_custom_singuack.png"
+    },
+    {
+      "sourcePath": "officer_custom_piyale.png",
+      "filename": "officer_custom_piyale.png",
+      "sha256": "ce97a77a111cc617e310d8599aaafaa22974b504318ec2ca9492a20320a6e26d",
+      "bytes": 29930,
+      "contentType": "image/png",
+      "cloudPath": "assets/maintenance-756fe5d9f2b01a27-f03056b93d4c/officer_custom_piyale.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/maintenance-756fe5d9f2b01a27-f03056b93d4c/officer_custom_piyale.png",
+      "releaseId": "maintenance-756fe5d9f2b01a27-f03056b93d4c",
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/maintenance-756fe5d9f2b01a27-f03056b93d4c/officer_custom_piyale.png"
     }
   ]
 }

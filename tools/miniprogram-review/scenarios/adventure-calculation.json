@@ -15,6 +15,7 @@
     "miniprogram/domain/adventure-fleet-solver.ts"
   ],
   "state": "normal",
+  "fixture": "ownership",
   "devices": ["iphone-small", "iphone-standard", "android-large"],
   "steps": [
     { "action": "waitFor", "selector": ".fleet-context" },
@@ -41,6 +42,20 @@
     { "action": "waitFor", "selector": ".result-preview-sheet__title", "timeoutMs": 15000 },
     { "action": "assertText", "selector": ".result-preview-sheet__title", "equals": "方案預覽" },
     { "action": "screenshot", "name": "adventure-calculation-preview" },
-    { "action": "tap", "selector": ".result-preview-sheet__actions .ui-button--secondary" }
+    { "action": "tap", "selector": ".result-preview-sheet__actions .ui-button--secondary" },
+    { "action": "tap", "selector": ".target-actions .ui-button--primary" },
+    {
+      "action": "waitFor",
+      "selector": ".result-preview-sheet__actions .ui-button--primary",
+      "timeoutMs": 15000
+    },
+    { "action": "tap", "selector": ".result-preview-sheet__actions .ui-button--primary" },
+    { "action": "waitFor", "selector": ".result-preview-sheet__undo-action" },
+    { "action": "tap", "selector": ".config-bar__share--prominent" },
+    { "action": "waitFor", "selector": ".config-unsaved-guard__dialog" },
+    { "action": "tap", "selector": ".config-unsaved-guard__dialog .ui-button--secondary" },
+    { "action": "waitFor", "selector": ".fleet-share-preview__image", "timeoutMs": 20000 },
+    { "action": "waitFor", "durationMs": 1000 },
+    { "action": "screenshot", "name": "adventure-share-members" }
   ]
 }

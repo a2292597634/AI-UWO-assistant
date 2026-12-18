@@ -1,3 +1,6 @@
+import { ownership } from '../../../runtime/ownership-service'
+import { lockedConflicts } from '../../../domain/ownership'
+import { paidFrames } from '../../../runtime/paid-store'
 import { createFleetExitGuard } from '../../../runtime/fleet-exit-guard'
 import {
   FleetCalculationRunner,
@@ -14,7 +17,6 @@ import {
   addOfficerToShip,
   assignSkillToFirstOpenTarget,
   createFleetState,
-  getBattleOptimizationTargets,
   excludeOfficerFromShip,
   lockOfficer,
   moveOfficerToShip,
@@ -24,12 +26,14 @@ import {
   unlockOfficer,
   updateShipTargets,
 } from '../../../domain/battle-fleet'
-import { createBattleTargetCalculation } from '../../../domain/battle-fleet-solver'
 import {
-  applyBattleProposal,
-  cloneFleetState,
-  fleetStateFingerprint,
-} from '../../../domain/fleet-proposal'
+  applyBattleBatch,
+  copyBattleTargets,
+  createBattleBatchCalculation,
+  type BattleBatchInput,
+  type BattleBatchProposal,
+} from '../../domain/battle-joint'
+import { cloneFleetState, fleetStateFingerprint } from '../../../domain/fleet-proposal'
 import { getDictionaries, getSkills } from '../../../runtime/main-data-store'
 import { getFleetOfficers } from '../../runtime/fleet-data-store'
 import { buildBattleFleetPageData } from '../../../presenters/battle-fleet-presenter'
@@ -59,8 +63,6 @@ import type { FleetConfigService } from '../../../runtime/fleet-config-service'
 import type { FleetConfigSummary } from '../../../contracts/fleet-config'
 import type { BattleSkillFilter, FleetState } from '../../../contracts/battle-fleet'
 import type { BattleFleetPageData } from '../../../presenters/battle-fleet-presenter'
-import type { FleetProposal } from '../../../contracts/fleet-proposal'
-import type { FleetProposalPreviewView } from '../../../presenters/fleet-proposal-presenter'
 import type { SkillSheetView } from '../../../presenters/skill-sheet'
 import { buildBattleFleetShareViewModel } from '../../../presenters/fleet-share-presenter'
 import {
@@ -78,6 +80,10 @@ import type {
 // ── Page data ──
 
 interface FleetPageData extends BattleFleetPageData {
+  ownershipIssues: ReturnType<typeof lockedConflicts>
+  ownershipUnknown: boolean
+  ownershipLabel: string
+  showOwnershipIssues: boolean
   showTargetPicker: boolean
   resumeTargetPickerAfterSkillSheet: boolean
   assetLoading: boolean
@@ -113,7 +119,10 @@ interface FleetPageData extends BattleFleetPageData {
   conflictCanForce: boolean
   calculation: FleetCalculationView | null
   isCalculating: boolean
-  proposalPreview: FleetProposalPreviewView | null
+  proposalPreview: ReturnType<typeof buildBattlePreview> | null
+  copyOptions: { id: string; label: string; selected: boolean }[]
+  copyCount: number
+  canCopyTargets: boolean
   canUndoProposal: boolean
   shareStatus: FleetShareStatus
   shareImagePath: string
@@ -151,12 +160,16 @@ interface FleetPageState {
   configListRequestVersion: number
   conflictContext: FleetConfigConflict | null
   retryLoadConfigId: string | null
-  calculationRunner: FleetCalculationRunner<FleetProposal>
+  calculationRunner: FleetCalculationRunner<BattleBatchProposal>
   calculationTaskId: number
   calculationIsCurrent: (() => boolean) | null
+  ownershipRefreshing?: boolean
   hidden: boolean
   unloaded: boolean
-  proposal: FleetProposal | null
+  proposal: BattleBatchProposal | null
+  omittedShipIds: string[]
+  unownedOfficerIds: readonly string[]
+  copyingFrom: { fleet: FleetState; shipId: string } | null
   undoFleetState: FleetState | null
 }
 
@@ -270,6 +283,10 @@ const createDefaultBattleFleetState = (): FleetState => {
 }
 
 const emptyPageData: FleetPageData = {
+  ownershipIssues: [],
+  ownershipUnknown: false,
+  ownershipLabel: '讀取中',
+  showOwnershipIssues: false,
   occupiedCount: 0,
   fleetCapacity: 77,
   needsReview: false,
@@ -300,6 +317,11 @@ const emptyPageData: FleetPageData = {
   skillCategories: [],
   targets: [],
   canRecalculate: false,
+  battleShipCount: 0,
+  battleShipOptions: [],
+  copyOptions: [],
+  copyCount: 0,
+  canCopyTargets: false,
   recalculateDisabledReason: '請先設定至少一個 Lv.1 以上的戰鬥技能目標',
   bannedOfficers: [],
   skillSummary: [],
@@ -406,6 +428,30 @@ const applyResult = (page: FleetPageLike, next: { state: FleetState; error?: str
   updateDirty(page, state)
 }
 
+const batchInput = ({
+  fleet,
+  officers,
+  omittedShipIds,
+  unownedOfficerIds,
+}: FleetPageState): BattleBatchInput => ({ fleet, officers, omittedShipIds, unownedOfficerIds })
+
+const buildBattlePreview = (state: FleetPageState, proposal: BattleBatchProposal) => {
+  const ships = proposal.ships.map((plan) => ({
+    ...buildFleetProposalPreview(state.fleet, plan, state.officers, state.skills),
+    scopeLabel: state.fleet.ships.find((ship) => ship.id === plan.shipId)!.label,
+    id: plan.shipId,
+  }))
+  if (ships.length === 1) return { ...ships[0], limited: proposal.limited }
+  return {
+    ships,
+    scopeLabel: '聯合配隊 · ' + ships.length + ' 艘',
+    achievedTargetCount: ships.reduce((sum, s) => sum + s.achievedTargetCount, 0),
+    targetCount: ships.reduce((sum, s) => sum + s.targetCount, 0),
+    canApply: proposal.canApply,
+    limited: proposal.limited,
+  }
+}
+
 const render = (page: FleetPageLike, startAssetLoading = true): Promise<void> => {
   const state = getState(page)
   if (state.calculationIsCurrent && !state.calculationIsCurrent()) {
@@ -419,9 +465,19 @@ const render = (page: FleetPageLike, startAssetLoading = true): Promise<void> =>
     state.currentShipId,
     state.manualFilters,
     state.manualSkillId,
+    state.omittedShipIds,
   )
+  if (state.copyingFrom?.fleet !== state.fleet || state.copyingFrom.shipId !== state.currentShipId)
+    state.copyingFrom = null
   page.setData({
     ...view,
+    ownershipIssues: lockedConflicts(
+      state.fleet.ships,
+      state.unownedOfficerIds,
+      view.battleShipOptions.filter((o) => o.selected).map((o) => o.id),
+    ),
+    canCopyTargets: view.targets.some((t) => t.configured),
+    ...(!state.copyingFrom ? { copyOptions: [], copyCount: 0 } : {}),
     manualSkills: view.manualSkills.slice(0, state.manualSkillLimit),
     manualSkillHasMore: view.manualSkills.length > state.manualSkillLimit,
     manualKind: state.manualFilters.kind,
@@ -433,9 +489,7 @@ const render = (page: FleetPageLike, startAssetLoading = true): Promise<void> =>
     assetReady: true,
     failedPortraitImages: page.data.failedPortraitImages ?? {},
     failedSkillImages: page.data.failedSkillImages ?? {},
-    proposalPreview: state.proposal
-      ? buildFleetProposalPreview(state.fleet, state.proposal, state.officers, state.skills)
-      : null,
+    proposalPreview: state.proposal ? buildBattlePreview(state, state.proposal) : null,
     canUndoProposal: state.undoFleetState !== null,
     configStatus: deriveConfigStatus(state.isDirty, state.activeConfigId ?? ''),
     conflictCanForce:
@@ -457,6 +511,7 @@ const applySavedConfig = (
 ): void => {
   cancelCalculation(page, state, '配置已變更，請重新計算')
   state.fleet = record.fleetState
+  state.omittedShipIds = []
   state.proposal = null
   state.undoFleetState = null
   state.activeConfigId = record.configId
@@ -506,6 +561,7 @@ const restoreSavedFleetState = (page: FleetPageLike, state: FleetPageState): boo
   invalidateConfigOperation(state)
   cancelCalculation(page, state, '配置已變更，請重新計算')
   state.fleet = restored
+  state.omittedShipIds = []
   state.proposal = null
   state.undoFleetState = null
   state.isDirty = false
@@ -755,6 +811,7 @@ const doLoadConfig = async (page: FleetPageLike, configId: string): Promise<void
     const fleetState = record.fleetState
     cancelCalculation(page, state, '配置已變更，請重新計算')
     state.fleet = fleetState
+    state.omittedShipIds = []
     state.proposal = null
     state.undoFleetState = null
     state.activeConfigId = record.configId
@@ -788,6 +845,7 @@ const doNewConfig = (page: FleetPageLike): void => {
   invalidateConfigOperation(state)
   cancelCalculation(page, state, '配置已變更，請重新計算')
   state.fleet = createDefaultBattleFleetState()
+  state.omittedShipIds = []
   state.proposal = null
   state.undoFleetState = null
   state.activeConfigId = null
@@ -945,6 +1003,7 @@ const handleConflictReload = async (page: FleetPageLike): Promise<void> => {
     if (!isCurrentConfigOperation(state, operationVersion)) return
     cancelCalculation(page, state, '配置已變更，請重新計算')
     state.fleet = record.fleetState
+    state.omittedShipIds = []
     state.proposal = null
     state.undoFleetState = null
     state.configVersion = record.version
@@ -1029,6 +1088,7 @@ const handleConflictForceOverwrite = async (page: FleetPageLike): Promise<void> 
 
 Page({
   data: {
+    paidFrames,
     ...emptyPageData,
     manualKind: 'all',
     manualCategoryId: null,
@@ -1062,7 +1122,10 @@ Page({
       configListRequestVersion: 0,
       conflictContext: null,
       retryLoadConfigId: null,
-      calculationRunner: new FleetCalculationRunner<FleetProposal>(),
+      omittedShipIds: [],
+      unownedOfficerIds: [],
+      copyingFrom: null,
+      calculationRunner: new FleetCalculationRunner<BattleBatchProposal>(),
       calculationTaskId: 0,
       calculationIsCurrent: null,
       hidden: false,
@@ -1078,6 +1141,7 @@ Page({
         state.authStatus === 'guest',
       (fleet, selectedShipId) => {
         state.fleet = fleet
+        state.omittedShipIds = []
         if (fleet.ships.some((ship) => ship.id === selectedShipId))
           state.currentShipId = selectedShipId
         state.isDirty = true
@@ -1461,11 +1525,61 @@ Page({
     handleConflictForceOverwrite(this).catch(() => {})
   },
 
+  updateOwnership() {
+    const state = pageStateByInstance.get(this)
+    if (!state || state.hidden || state.unloaded) return
+    const { excluded, owned, ready, fresh, status } = ownership.snapshot()
+    state.ownershipRefreshing = false
+    this.setData({
+      ownershipUnknown: !ready,
+      ownershipLabel: ready
+        ? owned.length +
+          ' / ' +
+          (excluded.length + owned.length) +
+          (fresh.length ? ' · NEW' : '') +
+          (status.includes('重試') ? ' · 本機' : '')
+        : '名單讀取失敗，點此重試',
+    })
+    if (state.unownedOfficerIds.join() === excluded.join()) return
+    state.unownedOfficerIds = excluded
+    cancelCalculation(this, state, '持有名單已變更，請重新計算')
+    state.proposal = null
+    void render(this)
+  },
+  resolveOwnership(event: WechatMiniprogram.BaseEvent) {
+    const state = getState(this)
+    if (state.ownershipRefreshing) return
+    const { id, action } = event.currentTarget.dataset
+    const item = this.data.ownershipIssues.find((i) => i.id === id)
+    if (!item || action === 'keep') {
+      this.setData({ showOwnershipIssues: false })
+      return
+    }
+    if (action === 'unlock') {
+      applyResult(this, unlockOfficer(state.fleet, item.shipId, id))
+      void render(this)
+    } else if (!item.blocked) {
+      if (!ownership.snapshot().ready) {
+        showError('名單讀取失敗，請先重試')
+        return
+      }
+      state.ownershipRefreshing = true
+      void ownership.edit([item.id], true).then(() => {
+        this.updateOwnership()
+        if (!state.unloaded && !this.data.ownershipIssues.length)
+          this.setData({ showOwnershipIssues: false })
+      })
+    }
+    if (!this.data.ownershipIssues.length) this.setData({ showOwnershipIssues: false })
+  },
   onShow() {
     const state = pageStateByInstance.get(this)
     if (state) {
       state.hidden = false
       state.exitGuard.setVisible(true)
+      state.ownershipRefreshing = true
+      this.setData({ ownershipLabel: '同步中', showOwnershipIssues: false })
+      void ownership.refresh().then(() => this.updateOwnership())
     }
   },
 
@@ -1682,31 +1796,88 @@ Page({
     )
   },
 
+  onToggleBattleShip(event: WechatMiniprogram.BaseEvent) {
+    const id = eventDataset(event).id
+    const state = getState(this)
+    if (typeof id !== 'string' || !this.data.battleShipOptions.some((s) => s.id === id)) return
+    cancelCalculation(this, state, '計算範圍已變更，請重新計算')
+    state.proposal = null
+    state.omittedShipIds = state.omittedShipIds.includes(id)
+      ? state.omittedShipIds.filter((item) => item !== id)
+      : [...state.omittedShipIds, id]
+    render(this)
+  },
+
+  onCopyTargetsOpen() {
+    const state = getState(this)
+    if (!this.data.canCopyTargets || this.data.isCalculating) return
+    state.copyingFrom = { fleet: state.fleet, shipId: state.currentShipId }
+    this.setData({
+      copyOptions: state.fleet.ships
+        .filter((s) => s.id !== state.currentShipId)
+        .map(({ id, label }) => ({ id, label, selected: false })),
+      copyCount: 0,
+    })
+  },
+
+  onCopyTargetsCancel() {
+    getState(this).copyingFrom = null
+    this.setData({ copyOptions: [], copyCount: 0 })
+  },
+
+  onCopyTargetToggle(event: WechatMiniprogram.BaseEvent) {
+    const id = eventDataset(event).id
+    const copyOptions = this.data.copyOptions.map((o) =>
+      o.id === id ? { ...o, selected: !o.selected } : o,
+    )
+    this.setData({ copyOptions, copyCount: copyOptions.filter((o) => o.selected).length })
+  },
+
+  onCopyTargetsConfirm() {
+    const state = getState(this)
+    const source = state.copyingFrom
+    if (
+      !source ||
+      source.fleet !== state.fleet ||
+      source.shipId !== state.currentShipId ||
+      this.data.isCalculating
+    )
+      return
+    const destinations = this.data.copyOptions.filter((o) => o.selected).map((o) => o.id)
+    if (!destinations.length) return
+    const next = copyBattleTargets(state.fleet, source.shipId, destinations)
+    applyResult(this, next)
+    if (!next.error) {
+      state.copyingFrom = null
+      state.omittedShipIds = state.omittedShipIds.filter((id) => !destinations.includes(id))
+      wx.showToast({ title: '已複製至 ' + destinations.length + ' 艘船', icon: 'none' })
+    }
+    render(this)
+  },
+
   async onRecalculate(): Promise<void> {
     const state = getState(this)
-    if (state.hidden || state.unloaded || this.data.isCalculating) return
-    const current = state.fleet.ships.find((ship) => ship.id === state.currentShipId)!
-    const targets = getBattleOptimizationTargets(current.targets)
-    if (targets.length === 0) {
-      showError('請先設定至少一個 Lv.1 以上的戰鬥技能目標')
+    if (state.ownershipRefreshing) {
+      showError('正在同步持有名單，請稍候')
       return
     }
-    const otherShipOfficerIds = state.fleet.ships
-      .filter((ship) => ship.id !== current.id)
-      .flatMap((ship) => ship.officerIds)
-    const input = {
-      officers: state.officers,
-      targets,
-      lockedOfficerIds: current.lockedOfficerIds,
-      excludedOfficerIds: [...state.fleet.bannedOfficerIds, ...current.removedOfficerIds],
-      occupiedByOtherShips: otherShipOfficerIds,
-      currentOfficerIds: current.officerIds,
-      capacity: 11,
-      shipId: current.id,
-      baseStateFingerprint: fleetStateFingerprint(state.fleet),
+    if (state.hidden || state.unloaded || this.data.isCalculating) return
+    const current = state.fleet.ships.find((ship) => ship.id === state.currentShipId)!
+    if (!this.data.canRecalculate) {
+      showError(this.data.recalculateDisabledReason)
+      return
     }
+    if (this.data.ownershipUnknown) {
+      showError('請點「我的航海士」重試，確認持有名單後再自動配隊')
+      return
+    }
+    if (this.data.ownershipIssues.length) {
+      this.setData({ showOwnershipIssues: true })
+      return
+    }
+    const input = batchInput(state)
     const taskId = ++state.calculationTaskId
-    const baseline = input.baseStateFingerprint
+    const baseline = fleetStateFingerprint(state.fleet)
     const officers = state.officers
     const mode = current.mode
     const isCurrent = (): boolean =>
@@ -1715,6 +1886,8 @@ Page({
       !state.unloaded &&
       state.calculationTaskId === taskId &&
       state.officers === officers &&
+      state.omittedShipIds === input.omittedShipIds &&
+      state.unownedOfficerIds === input.unownedOfficerIds &&
       state.currentShipId === current.id &&
       state.fleet.ships.find((s) => s.id === current.id)?.mode === mode &&
       fleetStateFingerprint(state.fleet) === baseline
@@ -1729,7 +1902,7 @@ Page({
       const outcome = await state.calculationRunner.start({
         // 整份有效輸入只在任務邊界序列化，包含實際貢獻、目標順序與基線。
         key: () => buildFleetCalculationKey('battle', input, mode),
-        create: () => createBattleTargetCalculation(input),
+        create: () => createBattleBatchCalculation(input),
         isCurrent,
         onProgress: (calculation) => {
           if (isCurrent()) this.setData({ calculation })
@@ -1742,12 +1915,7 @@ Page({
         return
       }
       if (outcome.status === 'completed') {
-        const preview = buildFleetProposalPreview(
-          state.fleet,
-          outcome.value,
-          officers,
-          state.skills,
-        )
+        const preview = buildBattlePreview(state, outcome.value)
         if (!isCurrent()) return
         state.proposal = outcome.value
         this.setData({ proposalPreview: preview, calculation: null })
@@ -1785,11 +1953,15 @@ Page({
 
   onProposalApply() {
     const state = getState(this)
+    if (state.ownershipRefreshing) {
+      showError('正在同步持有名單，請稍候')
+      return
+    }
     const proposal = state.proposal
     if (!proposal) return
 
     const snapshot = cloneFleetState(state.fleet)
-    const result = applyBattleProposal(state.fleet, proposal)
+    const result = applyBattleBatch(batchInput(state), proposal)
     if (result.error) {
       showError(
         result.error === 'invalid-recommendation'

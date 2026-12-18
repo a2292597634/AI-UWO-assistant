@@ -640,7 +640,7 @@ export const writeRuntimeData = (
   const write = (name: string, data: unknown) =>
     writeFileSync(`${outputDir}/${name}.js`, `module.exports = ${JSON.stringify(data)}\n`)
 
-  write('catalog', catalog)
+  writeFileSync(outputDir + '/catalog.js', catalogModule(catalog))
   const fleetWriteDir = fleetOutputDir ?? outputDir
   mkdirSync(fleetWriteDir, { recursive: true })
   writeFileSync(
@@ -675,5 +675,28 @@ export const writeRuntimeData = (
   )
   console.log(
     `  dataset-meta.js: officerCount=${catalog.length}, skillCount=${Object.keys(runtimeSkills).length}`,
+  )
+}
+
+// 名鑑內每筆解鎖等級只存技能序號和值。仍按原鍵順序還原，技能等級欄位不參與壓縮。
+export function catalogModule(catalog: readonly RuntimeCatalogEntry[]) {
+  const compact = catalog.map((row) => {
+    if (!row.skillUnlockLevels) return row
+    const ids = row.activeSkills.concat(row.passiveSkills)
+    const pairs = Object.entries(row.skillUnlockLevels).map(([id, level]) => {
+      const index = ids.indexOf(id)
+      if (index < 0) throw Error('找不到解鎖技能 ' + id)
+      return [index, level]
+    })
+    return { ...row, skillUnlockLevels: pairs }
+  })
+  return (
+    'module.exports = ' +
+    JSON.stringify(compact) +
+    '\n' +
+    'for (const row of module.exports) if (row.skillUnlockLevels) {\n' +
+    '  const ids = row.activeSkills.concat(row.passiveSkills), levels = {}\n' +
+    '  for (const pair of row.skillUnlockLevels) levels[ids[pair[0]]] = pair[1]\n' +
+    '  row.skillUnlockLevels = levels\n}\n'
   )
 }

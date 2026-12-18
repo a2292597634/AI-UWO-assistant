@@ -240,6 +240,25 @@ const findElement = async (
   if (!page.$$) return page.$(selector)
   const direct = await page.$$(selector)
   if (direct[0]) return direct[0]
+  // 名鑑篩選浮層屬於頁面。收起時不必再逐一跨越列表內數百個技能元件。
+  if (
+    page.path.replace(/^\//, '') === 'pages/catalog/index' &&
+    selector.startsWith('.catalog-page__filter-')
+  )
+    return null
+  // 配隊有多個選擇器實例，先在每個真實宿主定位；無可辨識宿主時保留通用查詢。
+  const host =
+    /^\.(result-preview-sheet|skill-picker-sheet|fleet-share-preview|config-bar)(?:__|--|$)/.exec(
+      selector,
+    )?.[1]
+  if (host) {
+    const components = (await page.$$(host)).filter((item) => item.nodeId != null)
+    for (const component of components) {
+      const matches = await component.$$(selector)
+      if (matches[0]) return matches[0]
+    }
+    if (components.length) return null
+  }
   const pending = (await page.$$('*')).filter((candidate) => candidate.nodeId != null)
   const visited = new Set<unknown>()
   while (pending.length > 0) {

@@ -1,4 +1,4 @@
-import { getDatasetMeta } from '../../runtime/main-data-store'
+import { getCatalog, getDatasetMeta } from '../../runtime/main-data-store'
 
 const errorReportEntry = {
   id: 'error-report',
@@ -9,6 +9,8 @@ const errorReportEntry = {
 Page({
   data: {
     title: '航海助手',
+    ownershipPortrait: getCatalog().find((o) => o.id === 'officer_chast089')?.portraitPath ?? '',
+    ownershipPortraitFailed: false,
     count: 0,
     bannerFailed: false,
     modules: [
@@ -78,6 +80,9 @@ Page({
     this.setData({ count: meta.officerCount })
   },
 
+  onOwnershipPortraitError() {
+    this.setData({ ownershipPortraitFailed: true })
+  },
   onBannerError() {
     this.setData({ bannerFailed: true })
   },

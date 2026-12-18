@@ -542,6 +542,7 @@ function createRepository(db) {
   }
 
   return {
+    ensureCollection,
     listByOwner,
     findByOwnerAndId,
     countByOwner,

@@ -1,6 +1,7 @@
 <scroll-view class="detail-page" scroll-y wx:if="{{officer}}">
   <view class="dossier-card">
     <view class="dossier-portrait" aria-label="{{officer.name}}頭像">
+      <view wx:if="{{prismatic}}" class="prism" aria-hidden="true"></view>
       <image
         wx:if="{{officer.visuals.framePath && !frameFail}}"
         class="portrait-layer portrait-frame"

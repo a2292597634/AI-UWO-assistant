@@ -115,10 +115,22 @@
 }
 
 .map__viewport {
+  position: relative;
+  display: flex;
+  align-items: center;
   flex: 1;
   min-height: 0;
   overflow: hidden;
   background: var(--uwo-color-ink);
+}
+
+.map__size-probe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 100vh;
+  pointer-events: none;
 }
 
 .map__canvas {

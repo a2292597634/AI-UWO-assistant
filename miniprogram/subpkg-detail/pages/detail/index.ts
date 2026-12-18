@@ -1,3 +1,4 @@
+import { paidFrames } from '../../../runtime/paid-store'
 import type { RuntimeSkill } from '../../../contracts/runtime-data'
 import type { SkillSheetView } from '../../../presenters/skill-sheet'
 import { emptyDetailState, presentDetail } from '../../runtime/detail-presenter'
@@ -14,6 +15,7 @@ interface DetailSkillsBridge {
 const skillsData = (require('../../detail-loaders') as DetailSkillsBridge).skills
 
 interface DetailPageData extends DetailPageState {
+  prismatic?: boolean
   sheetSkill: SkillSheetView | null
   assetLoading: boolean
   assetLoadError: string | null
@@ -31,6 +33,7 @@ const eventDataset = (event: WechatMiniprogram.BaseEvent): Record<string, unknow
 
 Page({
   data: {
+    paidFrames,
     ...emptyDetailState(),
     sheetSkill: null,
     assetLoading: false,
@@ -52,6 +55,7 @@ Page({
     if (!record) return
 
     const state = presentDetail(record, skillsData)
+    this.setData({ prismatic: !!paidFrames[officerId] })
     this.setData({
       ...state,
       assetLoading: false,

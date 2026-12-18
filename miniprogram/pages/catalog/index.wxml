@@ -27,6 +27,7 @@
     <scroll-view class="catalog-page__list" scroll-y bindscrolltolower="loadMore" lower-threshold="200">
       <view wx:for="{{visibleRows}}" wx:key="id" class="catalog-page__officer-row" bindtap="onOfficerTap" data-id="{{item.id}}">
         <view class="catalog-page__officer-portrait" aria-role="link" aria-label="查看{{item.name}}的航海士詳情" catchtap="onOfficerTap" data-id="{{item.id}}">
+          <view wx:if="{{paidFrames[item.id]}}" class="prism" aria-hidden="true"></view>
           <image wx:if="{{item.visuals.framePath && !item.frameFail}}" src="{{item.visuals.framePath}}" mode="aspectFill" class="catalog-page__officer-portrait-layer catalog-page__officer-portrait-layer--frame" binderror="onPortraitLayerError" data-index="{{index}}" data-layer="frameFail" />
           <image wx:if="{{item.assetReady && !item.portraitFail}}" src="{{item.portraitPath}}" mode="aspectFill" class="catalog-page__officer-portrait-layer catalog-page__officer-avatar" binderror="onPortraitError" data-index="{{index}}" />
           <view class="catalog-page__officer-portrait-layer catalog-page__officer-portrait-fallback" wx:else>
@@ -113,6 +114,7 @@
           <view class="catalog-page__skill-expanded-list">
             <view wx:for="{{expandedOfficers}}" wx:for-item="officer" wx:key="officerId" class="catalog-page__expanded-officer" aria-role="link" bindtap="onExpandedOfficerTap" data-id="{{officer.officerId}}">
               <view class="catalog-page__expanded-officer-visuals">
+                <view wx:if="{{paidFrames[officer.officerId]}}" class="prism" aria-hidden="true"></view>
                 <image wx:if="{{expandedOfficerAssetReady && officer.visuals.framePath}}" class="catalog-page__expanded-officer-frame" src="{{officer.visuals.framePath}}" mode="aspectFill" />
                 <image wx:if="{{expandedOfficerAssetReady}}" class="catalog-page__expanded-officer-portrait" src="{{officer.portraitPath}}" mode="aspectFill" />
                 <image wx:if="{{expandedOfficerAssetReady && officer.visuals.rarityIconPath}}" class="catalog-page__expanded-officer-rarity" src="{{officer.visuals.rarityIconPath}}" mode="aspectFit" />

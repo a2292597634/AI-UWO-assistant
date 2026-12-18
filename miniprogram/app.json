@@ -39,7 +39,7 @@
     {
       "root": "subpkg-fleet",
       "name": "fleet",
-      "pages": ["pages/index/index"]
+      "pages": ["pages/index/index", "pages/ownership/index"]
     }
   ],
   "preloadRule": {

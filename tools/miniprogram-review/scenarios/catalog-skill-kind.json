@@ -49,6 +49,10 @@
     },
     {
       "action": "waitFor",
+      "durationMs": 1300
+    },
+    {
+      "action": "waitFor",
       "selector": ".catalog-page__filter-body"
     },
     {
@@ -61,7 +65,7 @@
     },
     {
       "action": "waitFor",
-      "durationMs": 1000
+      "durationMs": 2200
     },
     {
       "action": "assertExists",
@@ -100,6 +104,10 @@
     },
     {
       "action": "waitFor",
+      "durationMs": 1300
+    },
+    {
+      "action": "waitFor",
       "selector": ".catalog-page__filter-body"
     },
     {
@@ -112,7 +120,7 @@
     },
     {
       "action": "waitFor",
-      "durationMs": 1000
+      "durationMs": 2200
     },
     {
       "action": "assertExists",

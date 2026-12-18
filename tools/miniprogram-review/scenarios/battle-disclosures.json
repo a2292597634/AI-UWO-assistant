@@ -6,6 +6,7 @@
     "miniprogram/components/config-bar/",
     "miniprogram/components/disclosure-section/"
   ],
+  "fixture": "ownership",
   "state": "normal",
   "devices": ["iphone-standard"],
   "steps": [

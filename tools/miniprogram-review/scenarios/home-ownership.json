@@ -1,0 +1,18 @@
+{
+  "name": "首頁港景進入我的航海士",
+  "entry": "/pages/home/index",
+  "watchPaths": ["miniprogram/pages/home/"],
+  "fixture": "ownership",
+  "state": "normal",
+  "devices": ["iphone-standard"],
+  "steps": [
+    { "action": "waitFor", "selector": "#home-ownership" },
+    { "action": "assertText", "selector": "#home-ownership", "contains": "我的航海士" },
+    { "action": "waitFor", "durationMs": 1200 },
+    { "action": "screenshot", "name": "home-ownership" },
+    { "action": "tap", "selector": "#home-ownership" },
+    { "action": "waitFor", "selector": ".roster__cell", "timeoutMs": 12000 },
+    { "action": "waitFor", "durationMs": 1000 },
+    { "action": "screenshot", "name": "home-ownership-open" }
+  ]
+}
