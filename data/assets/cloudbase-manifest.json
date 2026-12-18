@@ -1,7 +1,7 @@
 {
-  "releaseId": "officer-intake-20261218-december-651-e82ad850a213",
-  "manifestDigest": "e82ad850a213a6d72b63be78ece1bc05d028e7771ad99b7bc3cf4164122f5d91",
-  "contentVersion": "officer-intake-20261218-december-651",
+  "releaseId": "nile-trade-20261218-055df94bf9a2",
+  "manifestDigest": "055df94bf9a2db47afd4aecb5ea801e9a4920fb0001af6a138dcd36cce0deaaa",
+  "contentVersion": "nile-trade-20261218",
   "cdnOrigin": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com",
   "cloudPathPrefix": "assets",
   "cacheControl": "public, max-age=31536000, immutable",
@@ -13007,6 +13007,28 @@
       "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/maintenance-756fe5d9f2b01a27-6b686142a7ad/trade_trade2011.png",
       "releaseId": "maintenance-756fe5d9f2b01a27-6b686142a7ad",
       "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/maintenance-756fe5d9f2b01a27-6b686142a7ad/trade_trade2011.png"
+    },
+    {
+      "sourcePath": "trade_tradeOfficialBalasRuby.png",
+      "filename": "trade_tradeOfficialBalasRuby.png",
+      "sha256": "d09108e22f5531363f8cc031b07db8d6b8d0c3be2b3f62f0834638f1d1d9847d",
+      "bytes": 8823,
+      "contentType": "image/png",
+      "cloudPath": "assets/nile-trade-20261218-055df94bf9a2/trade_tradeOfficialBalasRuby.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/nile-trade-20261218-055df94bf9a2/trade_tradeOfficialBalasRuby.png",
+      "releaseId": "nile-trade-20261218-055df94bf9a2",
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/nile-trade-20261218-055df94bf9a2/trade_tradeOfficialBalasRuby.png"
+    },
+    {
+      "sourcePath": "trade_tradeOfficialUltramarine.png",
+      "filename": "trade_tradeOfficialUltramarine.png",
+      "sha256": "3dc9a21e4602618818d9eda64f51429d6c52e8cc57e82d9f1cf3e578da169ae1",
+      "bytes": 6624,
+      "contentType": "image/png",
+      "cloudPath": "assets/nile-trade-20261218-055df94bf9a2/trade_tradeOfficialUltramarine.png",
+      "publicUrl": "https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/assets/nile-trade-20261218-055df94bf9a2/trade_tradeOfficialUltramarine.png",
+      "releaseId": "nile-trade-20261218-055df94bf9a2",
+      "fileID": "cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/assets/nile-trade-20261218-055df94bf9a2/trade_tradeOfficialUltramarine.png"
     },
     {
       "sourcePath": "officer_chasbd020.png",

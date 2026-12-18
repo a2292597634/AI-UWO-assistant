@@ -391,11 +391,15 @@ describe('Task 5 單一配置管理共享元件契約', () => {
     )
     expect(wxss).toMatch(/\.config-bar__button\s*\{[\s\S]*margin:\s*0/)
     expect(wxss).toMatch(
-      /\.config-bar__management-actions\s*\{[\s\S]*grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\)/,
+      /\.config-bar__management-actions\s*\{[^}]*grid-auto-flow:\s*column[^}]*grid-auto-columns:\s*minmax\(0,\s*1fr\)/,
     )
     expect(wxss).toMatch(
       /\.config-bar__share\s*\{[\s\S]*width:\s*104rpx\s*!important[\s\S]*min-width:\s*104rpx\s*!important[\s\S]*max-width:\s*104rpx\s*!important[\s\S]*min-height:\s*88rpx[\s\S]*flex:\s*0\s+0\s+104rpx\s*!important/,
     )
+    expect(wxml).toMatch(
+      /<scroll-view scroll-y class="config-bar__scroll">[\s\S]*config-bar__load[\s\S]*<\/scroll-view>\s*<view class="config-bar__action-row">/,
+    )
+    expect(wxss).toMatch(/\.config-bar__scroll\s*\{[^}]*max-height:\s*24vh/)
     expect(wxml).toContain('config-bar__load')
     expect(wxml).toContain('config-bar__exit')
     expect(wxss).toMatch(
@@ -464,7 +468,7 @@ describe('Task 5 單一配置管理共享元件契約', () => {
       /\.config-bar--prominent-share\s+\.config-bar__name\s*\{[\s\S]*font-size:\s*var\(--uwo-font-size-emphasis\)[\s\S]*font-weight:\s*700/,
     )
     expect(wxss).toMatch(
-      /\.config-bar--prominent-share\s+\.config-bar__share--prominent\s*\{[\s\S]*font-size:\s*var\(--uwo-font-size-body\)/,
+      /\.config-bar--prominent-share\s+\.config-bar__share--prominent\s*\{[\s\S]*font-size:\s*var\(--uwo-font-size-minimum-action\)/,
     )
     expect(wxss).toMatch(
       /\.config-bar--prominent-share\s+\.config-bar__config-toggle:focus,[\s\S]*\.config-bar__share--prominent:focus[\s\S]*outline:\s*4rpx\s+solid\s+var\(--uwo-color-accent-brass\)[\s\S]*outline-offset:\s*4rpx/,
@@ -492,7 +496,7 @@ describe('Task 5 單一配置管理共享元件契約', () => {
       /\.config-bar--prominent-share\s+\.config-bar__name\s*\{[\s\S]*font-size:\s*var\(--uwo-font-size-emphasis\)/,
     )
     expect(wxss).toMatch(
-      /\.config-bar--prominent-share\s+\.config-bar__share-label\s*\{[\s\S]*font-size:\s*var\(--uwo-font-size-body\)/,
+      /\.config-bar--prominent-share\s+\.config-bar__share-label\s*\{[\s\S]*font-size:\s*var\(--uwo-font-size-minimum-action\)/,
     )
     expect(wxss).toMatch(
       /\.config-bar--prominent-share\s+\.config-bar__share-image\s*\{[\s\S]*width:\s*56rpx[\s\S]*height:\s*52rpx[\s\S]*flex-basis:\s*52rpx/,
@@ -510,6 +514,7 @@ describe('Task 5 單一配置管理共享元件契約', () => {
     expect(script).toMatch(/triggerEvent\(\s*['"]change['"]\s*,\s*\{\s*value\s*\}/)
     expect(wxml).toContain('data-value="{{item.value}}"')
     expect(wxml).toContain('mode-tabs__item--active')
+    expect(wxss).toMatch(/\.mode-tabs__face\s*\{[^}]*min-height:\s*64rpx/)
     expect(wxss).toMatch(/\.mode-tabs__item\s*\{[\s\S]*min-height:\s*88rpx[\s\S]*margin:\s*0/)
   })
 
@@ -719,10 +724,10 @@ describe('Task 4 航海士操作共享元件契約', () => {
       /\.officer-action-sheet__trigger-actions\s*\{[\s\S]*display\s*:\s*flex[\s\S]*gap\s*:/,
     )
     expect(wxss).toMatch(
-      /\.officer-action-sheet__icon-button\s*\{[\s\S]*min-width\s*:\s*36rpx\s*!important[\s\S]*min-height\s*:\s*40rpx\s*!important[\s\S]*margin\s*:\s*0\s*!important/,
+      /\.officer-action-sheet__icon-button\s*\{[\s\S]*min-width\s*:\s*0\s*!important[\s\S]*min-height\s*:\s*64rpx\s*!important[\s\S]*margin\s*:\s*0\s*!important/,
     )
     expect(wxss).toMatch(
-      /\.officer-action-sheet__icon-button\s*\{[\s\S]*width:\s*36rpx\s*!important[\s\S]*min-width:\s*36rpx\s*!important[\s\S]*max-width:\s*36rpx\s*!important[\s\S]*height:\s*40rpx\s*!important[\s\S]*min-height:\s*40rpx\s*!important[\s\S]*flex:\s*0\s+0\s+36rpx\s*!important[\s\S]*margin:\s*0\s*!important[\s\S]*padding:\s*0\s*!important/,
+      /\.officer-action-sheet__icon-button\s*\{[\s\S]*width:\s*0\s*!important[\s\S]*min-width:\s*0\s*!important[\s\S]*max-width:\s*100%\s*!important[\s\S]*height:\s*64rpx\s*!important[\s\S]*min-height:\s*64rpx\s*!important[\s\S]*flex:\s*1\s+1\s+0\s*!important[\s\S]*margin:\s*0\s*!important[\s\S]*padding:\s*0\s*!important/,
     )
     expect(wxss).toMatch(/\.officer-action-sheet__close\s*\{[\s\S]*margin:\s*0/)
     expect(wxss).toMatch(/\.officer-action-sheet__action\s*\{[\s\S]*margin:\s*0/)
@@ -863,7 +868,7 @@ describe('Task 4 技能選擇共享元件契約', () => {
       /\.skill-picker-sheet__dismiss,\s*\.skill-picker-sheet__tab,\s*\.skill-picker-sheet__select\s*\{[\s\S]*margin:\s*0/,
     )
     expect(wxss).toMatch(
-      /\.skill-picker-sheet--inline\s+\.skill-picker-sheet__tab\s*\{[\s\S]*width:\s*auto[\s\S]*min-width:\s*0[\s\S]*min-height:\s*48rpx[\s\S]*padding:\s*0\s+var\(--uwo-space-1\)/,
+      /\.skill-picker-sheet--inline\s+\.skill-picker-sheet__tab\s*\{[\s\S]*width:\s*auto[\s\S]*min-width:\s*0[\s\S]*min-height:\s*64rpx[\s\S]*padding:\s*0\s+var\(--uwo-space-1\)/,
     )
     expect(wxss).toMatch(
       /\.skill-picker-sheet--inline\s+\.skill-picker-sheet__icon(?:,|\s*\{)[\s\S]*width:\s*40rpx[\s\S]*height:\s*40rpx/,
@@ -872,7 +877,7 @@ describe('Task 4 技能選擇共享元件契約', () => {
       /\.skill-picker-sheet--inline\s+\.skill-picker-sheet__detail\s*\{[\s\S]*min-height:\s*56rpx/,
     )
     expect(wxss).toMatch(
-      /\.skill-picker-sheet__dismiss,\s*\.skill-picker-sheet__tab,\s*\.skill-picker-sheet__select\s*\{[^}]*min-height:\s*88rpx/,
+      /\.skill-picker-sheet__dismiss,\s*\.skill-picker-sheet__tab,\s*\.skill-picker-sheet__select\s*\{[^}]*min-height:\s*64rpx/,
     )
     expect(wxss).toMatch(/\.skill-picker-sheet__select\s*\{[^}]*min-width:\s*88rpx/)
     expect(wxss).toMatch(

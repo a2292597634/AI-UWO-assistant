@@ -513,8 +513,11 @@ describe('adventure fleet page safety guard', () => {
     page.onLoad()
     wxStub.showToast.mockClear()
 
+    page.onConfigToggle()
+    expect(page.data.expanded).toBe(true)
     page.onAddTarget()
 
+    expect(page.data.expanded).toBe(false)
     expect(page.data.showTargetPicker).toBe(true)
     expect(wxStub.showToast).not.toHaveBeenCalled()
   })
@@ -1157,14 +1160,14 @@ describe('adventure fleet shared component wiring', () => {
     expect(adventureWxml).toContain('Lv.0 僅顯示累計；設為 Lv.1–Lv.10 後移至上方並參與計算')
     expect(adventureWxml).toMatch(/<result-preview-sheet[\s\S]*asset-ready="\{\{assetReady\}\}"/)
     expect(adventureWxss).toMatch(/\.target-actions\s*\{[\s\S]*display:\s*flex/)
-    expect(adventureWxss).toMatch(/\.target-actions \.ui-button\s*\{[\s\S]*min-height:\s*88rpx/)
+    expect(adventureWxss).toMatch(/\.target-actions \.ui-button\s*\{[\s\S]*min-height:\s*64rpx/)
   })
 
   it('使用 Token 上下文與可讀操作文字', () => {
     expect(adventureWxss).toMatch(/\.fleet-context\s*\{[\s\S]*var\(--uwo-/)
     expect(adventureWxss).toMatch(/\.target-row\s*\{[\s\S]*min-height:\s*64rpx/)
     expect(adventureWxss).toMatch(/\.level-input\s*\{[^}]*min-height:\s*56rpx/)
-    expect(adventureWxss).toMatch(/\.target-row__remove\s*\{[^}]*min-height:\s*56rpx/)
+    expect(adventureWxss).toMatch(/\.target-row__remove\s*\{[^}]*min-height:\s*64rpx/)
     expect(adventureWxss).toContain('--target-action-gap: max(var(--uwo-space-4), 8px)')
     expect(adventureWxss).toContain('calc(112rpx + var(--uwo-space-1) - var(--target-action-gap))')
     for (const selector of [

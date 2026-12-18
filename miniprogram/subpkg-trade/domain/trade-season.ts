@@ -80,7 +80,8 @@ export const buildTradePortMatrix = (
     reference.seasonProfiles.find((profile) => profile.id === port?.seasonProfileId),
   )
 
-  if (profiles.some((profile) => profile === undefined)) {
+  // 公告新增的港口可以明確標為待補，不影響其餘港口的已知月份。
+  if (profiles.some((profile, i) => profile === undefined && ports[i]?.seasonProfileId !== null)) {
     return []
   }
 

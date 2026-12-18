@@ -460,3 +460,20 @@
   border-right: 2rpx solid var(--uwo-color-border-strong);
   transform: rotate(45deg);
 }
+
+.map-sheet__copy {
+  flex: 1;
+  min-width: 0;
+}
+.map-sheet__image {
+  width: 96rpx;
+  height: 96rpx;
+  flex-shrink: 0;
+  border-radius: var(--uwo-radius-control);
+  margin-right: var(--uwo-space-4);
+}
+.map-trade__local {
+  width: 64rpx;
+  height: 64rpx;
+  display: block;
+}

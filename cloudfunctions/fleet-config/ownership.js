@@ -1,3 +1,4 @@
+const { getOptionalDocument } = require('./fleet-config-repository')
 const { createHash } = require('crypto')
 const rules = require('./paid-officers.json')
 const ids = Object.keys(rules)
@@ -43,20 +44,7 @@ async function ownership(db, ownerUid, payload) {
   }
   return db.runTransaction(async (tx) => {
     const doc = tx.collection(collection).doc(key)
-    // 新端 PG 在交易中可能以通用系統錯誤回報文件缺失，不能只判斷錯誤碼。
-    const { data } = await doc.get().catch((error) => {
-      if (
-        error?.errCode === -501001 &&
-        error.message === 'document.get:fail -501001 resource system error. Document not found'
-      )
-        return { data: null }
-      if (
-        (error?.errCode === -1 || error?.errCode === '-1') &&
-        error.message === 'document.get:fail document with _id ' + key + ' does not exist'
-      )
-        return { data: null }
-      throw error
-    })
+    const { data } = await getOptionalDocument(doc, key)
     if (
       data !== null &&
       (!data ||

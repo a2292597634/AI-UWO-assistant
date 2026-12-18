@@ -20,6 +20,8 @@ export interface TradeDetailPageState {
     season: Array<{ id: string; name: string; glyph: string }>
     status: Array<{ key: string; name: string; glyph: string }>
   }
+  exchanges: Array<{ village: string; materials: string; conditions: string; amount: string }>
+  preferredPorts: string
   hasPorts: boolean
   seasonDataPending: boolean
   emptyMessage: string | null
@@ -76,6 +78,18 @@ export const presentTradeDetail = (
         { key: 'normal', name: '一般', glyph: reference.glyphs.status.normal },
       ],
     },
+    exchanges: (detail.exchanges ?? []).map((offer) => ({
+      village: offer.village,
+      conditions: offer.conditions.join('、'),
+      amount: [
+        offer.quantity ? '可換 ' + offer.quantity + ' 件' : '',
+        offer.maxQuantity ? '單次上限 ' + offer.maxQuantity + ' 件' : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      materials: offer.materials.join('、') || '材料待確認',
+    })),
+    preferredPorts: detail.preferredPorts?.join('、') ?? '',
     hasPorts: ports.length > 0,
     seasonDataPending,
     emptyMessage: ports.length > 0 ? null : '目前沒有固定銷售港口矩陣',

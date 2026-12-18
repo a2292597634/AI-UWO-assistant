@@ -1165,6 +1165,7 @@ Page({
   },
 
   onShareFleet() {
+    this.collapseConfig()
     if (this.data.shareStatus === 'generating') return Promise.resolve()
     return checkUnsavedAndProceed(this, { type: 'share' })
   },
@@ -1203,6 +1204,10 @@ Page({
   },
 
   // ── 配置：折疊模組 ──
+
+  collapseConfig() {
+    if (this.data.expanded) this.setData({ expanded: false })
+  },
 
   onConfigToggle() {
     this.setData({ expanded: !this.data.expanded })
@@ -1768,7 +1773,7 @@ Page({
       showError(resultMessage['target-limit'])
       return
     }
-    this.setData({ showTargetPicker: true })
+    this.setData({ expanded: false, showTargetPicker: true })
   },
 
   onTargetPickerClose() {

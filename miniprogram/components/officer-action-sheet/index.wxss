@@ -14,12 +14,12 @@
 .officer-action-sheet__icon-button {
   box-sizing: border-box;
   display: flex;
-  width: 36rpx !important;
-  min-width: 36rpx !important;
-  max-width: 36rpx !important;
-  height: 40rpx !important;
-  min-height: 40rpx !important;
-  flex: 0 0 36rpx !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  height: 64rpx !important;
+  min-height: 64rpx !important;
+  flex: 1 1 0 !important;
   margin: 0 !important;
   align-items: center;
   justify-content: center;
@@ -38,7 +38,7 @@
 }
 
 .officer-action-sheet__icon-button--lock {
-  color: var(--uwo-color-accent-brass);
+  color: var(--uwo-color-accent-text);
 }
 
 .officer-action-sheet__icon-button--ban {

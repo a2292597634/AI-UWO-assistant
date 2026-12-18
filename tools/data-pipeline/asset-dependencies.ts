@@ -1,6 +1,6 @@
 import type { CanonicalOfficer, CanonicalSkill, CanonicalTradeGood } from '../import/types'
 import { writeFileSync } from 'node:fs'
-import { buildTradeIconSources } from '../asset-pipeline/trade-icons'
+import { buildTradeIconIndex } from '../asset-pipeline/trade-icons'
 import type {
   RuntimeAssetDependencyIndex,
   RuntimeAssetReference,
@@ -150,7 +150,7 @@ export const buildAssetDependencyIndex = (
   for (const filename of skillFilenames.values()) {
     if (filename) addFirstOwner(ownerByFilename, filename, firstRoot)
   }
-  const tradeIconSources = buildTradeIconSources(options.trades ?? [])
+  const tradeIconSources = buildTradeIconIndex(options.trades ?? [])
   for (const source of tradeIconSources) {
     addFirstOwner(ownerByFilename, source.filename, firstRoot)
   }

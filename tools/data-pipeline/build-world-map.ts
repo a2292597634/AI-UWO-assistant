@@ -79,7 +79,13 @@ function isSalvagePlace({ positions, location, category, salvage }: MapPlace): b
 export function buildWorldMapPlaces(
   data: WorldMapData,
   ports: readonly { id: string; name: string }[],
-  tradeGoods: readonly { id: string; name: string; salesPortIds: string[] }[],
+  tradeGoods: readonly {
+    id: string
+    name: string
+    salesPortIds: string[]
+    preferredPortIds?: string[]
+    localMapIcon?: true
+  }[],
 ): RuntimeMapPlace[] {
   if (
     !data ||
@@ -91,7 +97,25 @@ export function buildWorldMapPlaces(
     throw new Error('世界地圖資料缺少來源快照或點位')
   }
   const names = new Map(ports.map(({ id, name }) => [id, name]))
-  const tradeNames = new Map(tradeGoods.map(({ id, name }) => [id, name]))
+  const trades = new Map(
+    tradeGoods.map(({ id, name, localMapIcon }) => [
+      id,
+      {
+        id,
+        name,
+        ...(localMapIcon && { iconPath: '/subpkg-world-map/assets/trades/' + id + '.png' }),
+      },
+    ]),
+  )
+  const preferred = new Map<string, MapPortGood[]>()
+  for (const trade of tradeGoods) {
+    for (const port of trade.preferredPortIds ?? []) {
+      if (!names.has(port)) throw new Error('無效的出售偏好港口：' + port)
+      const list = preferred.get(port) ?? []
+      list.push(trades.get(trade.id)!)
+      preferred.set(port, list)
+    }
+  }
   const goodsByPort = new Map<string, MapPortGood[]>()
   for (const { id, name, salesPortIds } of tradeGoods) {
     for (const portId of salesPortIds) {
@@ -105,13 +129,14 @@ export function buildWorldMapPlaces(
   const barterIds = new Set<string>()
   const layers = new Set(MAP_LAYERS.map(({ id }) => id))
   const resolveTrade = (trade: MapTradeQuantityReference, barterId: string): MapTradeQuantity => {
-    const name = tradeNames.get(trade?.id)
-    if (!name || (trade.quantity !== undefined && !isQuantity(trade.quantity))) {
+    const good = trades.get(trade?.id)
+    if (!good || (trade.quantity !== undefined && !isQuantity(trade.quantity))) {
       throw new Error(`換貨方案的交易品或數量無效：${barterId} / ${trade?.id}`)
     }
-    return { ...trade, name }
+    return { ...trade, ...good }
   }
-  return data.places.map(({ purchaseConditions, barters, ...place }) => {
+  const sourceById = new Map(data.places.map((p) => [p.id, p]))
+  return data.places.map(({ purchaseConditions, barters, findingIds, ...place }) => {
     const { id, name, layer, positions } = place
     if (
       typeof id !== 'string' ||
@@ -171,19 +196,53 @@ export function buildWorldMapPlaces(
     ) {
       throw new Error(`無效的世界地圖詳情欄位：${id}`)
     }
+    if (
+      (place.namePending !== undefined && place.namePending !== true) ||
+      (place.hasImage !== undefined && (place.hasImage !== true || !/^[a-z0-9-]+$/.test(id))) ||
+      (location?.kind === 'reference' &&
+        location.origin !== undefined &&
+        !isNonEmptyText(location.origin))
+    ) {
+      throw new Error('無效的地圖圖鑑欄位：' + id)
+    }
     ids.add(id)
+    const site: RuntimeMapPlace = place
+    if (findingIds !== undefined) {
+      if (
+        !isTextList(findingIds) ||
+        new Set(findingIds).size !== findingIds.length ||
+        !['village', 'land'].includes(layer)
+      )
+        throw new Error('無效的探險區清單：' + id)
+      site.findings = findingIds.map((childId) => {
+        const target = sourceById.get(childId)
+        if (
+          !target ||
+          target.layer !== layer ||
+          target.id === id ||
+          target.region !== name ||
+          !target.positions.some((pt) => positions.some((p) => pt.x === p.x && pt.y === p.y))
+        )
+          throw new Error('探險區發現物未匹配位置：' + childId)
+        return { id: target.id, name: target.name }
+      })
+    }
     if (barters !== undefined) {
       if (layer !== 'village' || !Array.isArray(barters)) {
         throw new Error(`無效的世界地圖換貨方案：${id}`)
       }
       return {
-        ...place,
+        ...site,
         barters: barters.map((barter) => {
           if (
             !isNonEmptyText(barter?.id) ||
             barterIds.has(barter.id) ||
             !Array.isArray(barter.requirements) ||
-            !barter.requirements.length ||
+            (barter.requirementsPending === true
+              ? barter.requirements.length !== 0
+              : !barter.requirements.length) ||
+            (barter.requirementsPending !== undefined && barter.requirementsPending !== true) ||
+            (barter.showInTrade !== undefined && barter.showInTrade !== true) ||
             (barter.conditions !== undefined && !isTextList(barter.conditions)) ||
             (barter.maxQuantity !== undefined && !isQuantity(barter.maxQuantity))
           ) {
@@ -198,11 +257,13 @@ export function buildWorldMapPlaces(
         }),
       }
     }
-    if (layer !== 'port') return place
+    if (layer !== 'port') return site
     const portName = names.get(id)
     if (!portName) throw new Error(`世界地圖港口未對應交易品港口資料：${id}`)
     const goods = goodsByPort.get(id) ?? []
-    if (purchaseConditions === undefined) return { ...place, name: portName, goods }
+    const preferredGoods = preferred.get(id)
+    const port = { ...place, name: portName, ...(preferredGoods && { preferredGoods }) }
+    if (purchaseConditions === undefined) return { ...port, goods }
     if (
       !purchaseConditions ||
       typeof purchaseConditions !== 'object' ||
@@ -214,12 +275,41 @@ export function buildWorldMapPlaces(
       throw new Error(`港口購買條件未對應販售貨表：${id}`)
     }
     return {
-      ...place,
-      name: portName,
+      ...port,
       goods: goods.map((good) => {
         const conditions = purchaseConditions[good.id]
         return conditions ? { ...good, conditions } : good
       }),
     }
   })
+}
+
+// 將高頻欄位改為固定順序，稀疏欄位照原樣保留。只在海圖第一次載入時還原。
+export function worldMapModule(places: readonly RuntimeMapPlace[]): string {
+  const rows = places.map(({ id, name, layer, positions, method, category, rank, ...extra }) => [
+    id,
+    name,
+    layer,
+    positions.map(({ x, y }) => [x, y]),
+    method,
+    category,
+    rank,
+    extra,
+  ])
+  return (
+    'module.exports = ' +
+    JSON.stringify(rows) +
+    `.map(function(row) {
+  var place = row[7]
+  place.id = row[0]
+  place.name = row[1]
+  place.layer = row[2]
+  place.positions = row[3].map(function(p) { return {x:p[0],y:p[1]} })
+  if (row[4] !== null) place.method = row[4]
+  if (row[5] !== null) place.category = row[5]
+  if (row[6] !== null) place.rank = row[6]
+  return place
+})
+`
+  )
 }

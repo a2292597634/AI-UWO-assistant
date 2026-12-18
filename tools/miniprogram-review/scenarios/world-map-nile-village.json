@@ -1,0 +1,234 @@
+{
+  "name": "新港、村莊發現物、群青換貨及出售偏好",
+  "entry": "/subpkg-world-map/pages/index/index",
+  "watchPaths": ["miniprogram/subpkg-world-map/"],
+  "state": "normal",
+  "devices": ["iphone-standard"],
+  "steps": [
+    {
+      "action": "waitFor",
+      "selector": "#map-reset"
+    },
+    {
+      "action": "input",
+      "selector": ".map-search__input",
+      "value": "森纳尔"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-results__row",
+        "contains": "森納爾"
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".map-results__row"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-sheet__title",
+        "contains": "森納爾"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-preferred",
+      "contains": "巴拉斯紅寶石"
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-sheet__facts",
+      "contains": "235"
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-sheet__coordinates",
+      "contains": "北緯 9.70° · 東經 37.86°"
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-sheet__facts",
+      "contains": "東南方的支流"
+    },
+    {
+      "action": "screenshot",
+      "name": "nile-sennar"
+    },
+    {
+      "action": "scrollElement",
+      "selector": ".map-sheet__scroll",
+      "distance": 240
+    },
+    {
+      "action": "screenshot",
+      "name": "nile-sennar-goods"
+    },
+    {
+      "action": "tap",
+      "selector": ".map-sheet__close"
+    },
+    {
+      "action": "input",
+      "selector": ".map-search__input",
+      "value": "群青"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-results__row",
+        "contains": "希盧克族的村莊"
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".map-results__row"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-sheet__title",
+        "contains": "希盧克族的村莊"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-sheet__findings",
+      "contains": "哈特謝普蘇特女王石像"
+    },
+    {
+      "action": "assertVisible",
+      "selector": ".map-trade__local"
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-sheet__barters",
+      "contains": "尼羅尖吻鱸"
+    },
+    {
+      "action": "screenshot",
+      "name": "nile-shilluk"
+    },
+    {
+      "action": "scrollElement",
+      "selector": ".map-sheet__scroll",
+      "distance": 210
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-barter__materials",
+      "contains": "乳香黃連木"
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-barter__conditions",
+      "contains": "出售戰略 Lv.24"
+    },
+    {
+      "action": "screenshot",
+      "name": "nile-barter"
+    },
+    {
+      "action": "scrollElement",
+      "selector": ".map-sheet__scroll",
+      "distance": 340
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-sheet__barters",
+      "contains": "雞肉"
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-sheet__barters",
+      "contains": "黃麻"
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-sheet__barters",
+      "contains": "投槍"
+    },
+    {
+      "action": "screenshot",
+      "name": "nile-perch"
+    },
+    {
+      "action": "scrollElement",
+      "selector": ".map-sheet__scroll",
+      "distance": -340
+    },
+    {
+      "action": "tap",
+      "selector": ".map-trade--barter"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "page",
+        "path": "/subpkg-trade/pages/detail/index"
+      }
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".trade-detail__title",
+        "contains": "群青"
+      }
+    },
+    {
+      "action": "assertVisible",
+      "selector": ".trade-detail__icon"
+    },
+    {
+      "action": "assertText",
+      "selector": ".trade-exchange__materials",
+      "contains": "考里松"
+    },
+    {
+      "action": "assertText",
+      "selector": ".trade-exchange__ports",
+      "contains": "威尼斯、安科納"
+    },
+    {
+      "action": "screenshot",
+      "name": "nile-ultramarine"
+    },
+    {
+      "action": "navigate",
+      "path": "/subpkg-trade/pages/detail/index?id=trade01T008"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".trade-detail__title",
+        "contains": "尼羅尖吻鱸"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".trade-exchange",
+      "contains": "希盧克族的村莊"
+    },
+    {
+      "action": "assertText",
+      "selector": ".trade-exchange",
+      "contains": "投槍"
+    },
+    {
+      "action": "assertText",
+      "selector": ".trade-exchange",
+      "contains": "古希拿族的村莊"
+    },
+    {
+      "action": "screenshot",
+      "name": "nile-perch-detail"
+    }
+  ]
+}

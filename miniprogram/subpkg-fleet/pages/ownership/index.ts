@@ -1,7 +1,52 @@
+import { getDictionaries } from '../../../runtime/main-data-store'
+import { buildCatalogFilterOptions } from '../../../presenters/catalog-presenter'
+import {
+  createEmptyFilterState,
+  hasActiveFilters,
+  toggleArrayFilter,
+} from '../../../domain/filter-state'
+import type { CatalogFilterState } from '../../../contracts/filter-state'
+import { isCatalogFilterField } from '../../../contracts/page-events'
 import { reverseChange } from '../../../domain/ownership'
 import { ownership } from '../../../runtime/ownership-service'
 import { roster, type RosterRole } from './roster'
-const defaults = { role: 'admiral' as RosterRole, filter: 0, q: '', cat: '' }
+const dicts = getDictionaries()
+const sections = [
+  {
+    title: '稀有度',
+    field: 'selectedRarities',
+    options: buildCatalogFilterOptions(dicts.rarities, 'rarity'),
+  },
+  {
+    title: '類型',
+    field: 'selectedTypes',
+    options: buildCatalogFilterOptions(dicts.types, 'type'),
+  },
+  {
+    title: '性別',
+    field: 'selectedGenders',
+    options: buildCatalogFilterOptions(dicts.genders, 'gender'),
+  },
+  { title: '語言', field: 'selectedLanguages', options: dicts.languages },
+  { title: '技能', field: 'selectedSkillCategories', options: dicts.skillCategories },
+] as const
+const skillKinds = [
+  { id: 'all', name: '全部' },
+  { id: 'active', name: '主動' },
+  { id: 'passive', name: '被動' },
+]
+function selectedOptions(draft: CatalogFilterState) {
+  return Object.fromEntries(
+    sections.map(({ field }) => [field, Object.fromEntries(draft[field].map((id) => [id, true]))]),
+  )
+}
+const defaults = {
+  catalogFilters: createEmptyFilterState(),
+  role: 'admiral' as RosterRole,
+  filter: 0,
+  q: '',
+  cat: '',
+}
 const undo = new WeakMap<object, { ids: string[]; after: string[]; key?: string }>()
 Page({
   data: {
@@ -9,6 +54,14 @@ Page({
     ...roster(defaults, [], []),
     groups: [] as ReturnType<typeof roster>['groups'],
     limit: 30,
+    sections,
+    skillKinds,
+    filterOpen: false,
+    filtered: false,
+    draft: createEmptyFilterState(),
+    draftOwned: 0,
+    draftCount: 0,
+    selected: selectedOptions(createEmptyFilterState()),
     filters: ['全部', '已取得', '未取得'],
     ready: false,
     status: '讀取中',
@@ -49,6 +102,7 @@ Page({
       groups[0].items = groups[0].items.slice(0, this.data.limit)
     this.setData({
       ...model,
+      filtered: !!this.data.filter || hasActiveFilters(this.data.catalogFilters),
       groups,
       ready,
       status,
@@ -65,8 +119,45 @@ Page({
     this.setData({ limit: 30, q: e.detail.value })
     this.draw()
   },
-  filterBy(e: WechatMiniprogram.PickerChange) {
-    this.setData({ limit: 30, filter: Number(e.detail.value) })
+  openFilters() {
+    this.preview(this.data.catalogFilters, this.data.filter)
+  },
+  preview(draft: CatalogFilterState, draftOwned: number) {
+    const { owned, fresh } = ownership.snapshot()
+    const draftCount = roster(
+      { ...this.data, filter: draftOwned, catalogFilters: draft },
+      owned,
+      fresh,
+    ).ids.length
+    this.setData({
+      filterOpen: true,
+      draft,
+      draftOwned,
+      draftCount,
+      selected: selectedOptions(draft),
+    })
+  },
+  chooseFilter(e: WechatMiniprogram.BaseEvent) {
+    const { field, id } = e.currentTarget.dataset
+    const { draft, draftOwned } = this.data
+    if (field === 'owned') this.preview(draft, Number(id))
+    else if (field === 'kind') this.preview({ ...draft, activeFilter: id }, draftOwned)
+    else if (isCatalogFilterField(field))
+      this.preview({ ...draft, [field]: toggleArrayFilter(draft[field], id) }, draftOwned)
+  },
+  resetFilters() {
+    this.preview(createEmptyFilterState(), 0)
+  },
+  cancelFilters() {
+    this.setData({ filterOpen: false })
+  },
+  applyFilters() {
+    this.setData({
+      limit: 30,
+      filterOpen: false,
+      filter: this.data.draftOwned,
+      catalogFilters: this.data.draft,
+    })
     this.draw()
   },
   tab(e: WechatMiniprogram.BaseEvent) {

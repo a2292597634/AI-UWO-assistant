@@ -196,6 +196,15 @@
     {
       "action": "tap",
       "selector": ".roster__foot .ui-button--secondary"
-    }
+    },
+    {
+      "action": "waitUntil",
+      "condition": { "kind": "text", "selector": ".roster__save", "contains": "651 / 651" }
+    },
+    {
+      "action": "waitUntil",
+      "condition": { "kind": "text", "selector": ".roster__sync", "contains": "已自動儲存" }
+    },
+    { "action": "screenshot", "name": "admiral-undo-synced" }
   ]
 }

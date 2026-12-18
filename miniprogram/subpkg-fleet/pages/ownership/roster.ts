@@ -1,5 +1,8 @@
+import { queryCatalog } from '../../../domain/catalog-query'
+import type { CatalogFilterState } from '../../../contracts/filter-state'
+import { hasActiveFilters } from '../../../domain/filter-state'
 import { paidOfficers, paidIds } from '../../../runtime/paid-store'
-import { getCatalog } from '../../../runtime/main-data-store'
+import { getCatalog, getSkills } from '../../../runtime/main-data-store'
 import { normalizeSearchText } from '../../../domain/search-text'
 import { buildOfficerVisuals } from '../../../presenters/officer-visuals'
 const catalog = new Map(getCatalog().map((o) => [o.id, o]))
@@ -35,7 +38,19 @@ const parents = rows
   .filter((r) => r.adm)
   .map((r) => ({ ...r, children: rows.filter((c) => c.root === r.id).map((c) => c.id) }))
 export function roster(
-  { cat, q, role, filter }: { cat: string; q: string; role: RosterRole; filter: number },
+  {
+    cat,
+    q,
+    role,
+    filter,
+    catalogFilters,
+  }: {
+    catalogFilters?: CatalogFilterState
+    cat: string
+    q: string
+    role: RosterRole
+    filter: number
+  },
   owned: string[],
   fresh: string[],
 ) {
@@ -78,8 +93,13 @@ export function roster(
         ...[...kinds].filter((c) => !priority.includes(c)),
       ]
   const term = normalizeSearchText(q)
+  const allowed =
+    catalogFilters && hasActiveFilters(catalogFilters)
+      ? new Set(queryCatalog(getCatalog(), getSkills(), catalogFilters).map((o) => o.id))
+      : null
   const result = pool.filter(
     (r) =>
+      (!allowed || allowed.has(r.id)) &&
       r.text.includes(term) &&
       (!filter || selected.has(r.id) === (filter === 1)) &&
       (!canCategorize || !cat || r.cats.includes(cat)),

@@ -83,7 +83,7 @@
     </scroll-view>
     <button class="ui-button ui-button--secondary" data-action="keep" bindtap="resolveOwnership">保留現狀</button>
   </view>
-  <scroll-view class="fleet-scroll" scroll-y>
+  <scroll-view class="fleet-scroll" scroll-y bindtap="collapseConfig">
     <navigator class="ownership-link" url="/subpkg-fleet/pages/ownership/index?from=fleet">我的航海士　{{ownershipLabel}} {{ownershipIssues.length?(ownershipUnknown?' · 鎖定待確認':' · 鎖定衝突 '+ownershipIssues.length):''}}　›</navigator>
     <mode-tabs
       value="{{mode}}"

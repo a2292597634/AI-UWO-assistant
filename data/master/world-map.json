@@ -19408,7 +19408,8 @@
             }
           ]
         }
-      ]
+      ],
+      "hasImage": true
     },
     {
       "id": "discov06d011",
@@ -20396,7 +20397,8 @@
             }
           ]
         }
-      ]
+      ],
+      "hasImage": true
     },
     {
       "id": "discov07a004",
@@ -22766,7 +22768,8 @@
             }
           ]
         }
-      ]
+      ],
+      "hasImage": true
     },
     {
       "id": "discov08a001",
@@ -22850,7 +22853,8 @@
       "layer": "fishing",
       "method": "釣魚",
       "category": "魚類",
-      "rank": 4
+      "rank": 4,
+      "hasImage": true
     },
     {
       "id": "discov08a007",
@@ -23636,7 +23640,8 @@
       "layer": "fishing",
       "method": "釣魚",
       "category": "魚類",
-      "rank": 3
+      "rank": 3,
+      "hasImage": true
     },
     {
       "id": "discov08b013",
@@ -34586,7 +34591,8 @@
             }
           ]
         }
-      ]
+      ],
+      "hasImage": true
     },
     {
       "id": "discov12b002",
@@ -35280,7 +35286,8 @@
             }
           ]
         }
-      ]
+      ],
+      "hasImage": true
     },
     {
       "id": "discov12d001",
@@ -35874,7 +35881,8 @@
       "layer": "sea",
       "method": "海上探索",
       "category": "宗教建築",
-      "rank": 4
+      "rank": 4,
+      "hasImage": true
     },
     {
       "id": "discov14a010",
@@ -35888,7 +35896,8 @@
       "layer": "sea",
       "method": "海上探索",
       "category": "宗教建築",
-      "rank": 4
+      "rank": 4,
+      "hasImage": true
     },
     {
       "id": "discov14b002",
@@ -36586,7 +36595,8 @@
             }
           ]
         }
-      ]
+      ],
+      "hasImage": true
     },
     {
       "id": "discov15a010",
@@ -37122,7 +37132,8 @@
             }
           ]
         }
-      ]
+      ],
+      "hasImage": true
     },
     {
       "id": "discov15b010",
@@ -40218,7 +40229,8 @@
             }
           ]
         }
-      ]
+      ],
+      "hasImage": true
     },
     {
       "id": "discov16c010",
@@ -47348,7 +47360,8 @@
               "quantity": 1
             }
           ],
-          "conditions": ["尼羅河鱸"]
+          "conditions": ["尼羅河鱸"],
+          "showInTrade": true
         },
         {
           "id": "barter020",
@@ -50014,6 +50027,28 @@
               "quantity": 2
             }
           ]
+        },
+        {
+          "id": "official-barter-balas-ruby",
+          "product": {
+            "id": "tradeOfficialBalasRuby"
+          },
+          "requirements": [
+            {
+              "id": "trade1804"
+            },
+            {
+              "id": "trade0907"
+            },
+            {
+              "id": "trade0213"
+            },
+            {
+              "id": "trade1315"
+            }
+          ],
+          "conditions": ["賽季限定，2027 年 3 月 10 日維護前可兌換"],
+          "showInTrade": true
         }
       ]
     },
@@ -53578,6 +53613,557 @@
         "reward": "深淵寶箱",
         "findings": []
       }
+    },
+    {
+      "id": "townSennar",
+      "name": "森納爾",
+      "layer": "port",
+      "region": "清尼羅河",
+      "searchAliases": ["青尼羅河", "清尼羅河"],
+      "positions": [
+        {
+          "x": 5719,
+          "y": 2690
+        }
+      ],
+      "location": {
+        "kind": "game",
+        "latitude": 9.6981,
+        "longitude": 37.8611
+      },
+      "note": "沿尼羅河南下，在分岔處轉入東南方的支流，沿河駛至南端港灣。清尼羅河（青尼羅河）需抗波力 270、突破力 235。港內設有造船廠。"
+    },
+    {
+      "id": "village-shilluk",
+      "name": "希盧克族的村莊",
+      "layer": "village",
+      "method": "村莊",
+      "category": "村莊",
+      "region": "清尼羅河",
+      "searchAliases": ["希盧克族村莊", "清尼羅河", "青尼羅河"],
+      "positions": [
+        {
+          "x": 5717,
+          "y": 2651
+        }
+      ],
+      "location": {
+        "kind": "game",
+        "latitude": 11.0692,
+        "longitude": 37.7848
+      },
+      "note": "位於森納爾北方、青尼羅河西岸。需抗波力 270、突破力 235。",
+      "barters": [
+        {
+          "id": "official-barter-ultramarine",
+          "product": {
+            "id": "tradeOfficialUltramarine"
+          },
+          "requirements": [
+            {
+              "id": "trade1820"
+            },
+            {
+              "id": "trade10T005"
+            },
+            {
+              "id": "trade09T050"
+            },
+            {
+              "id": "trade0219"
+            }
+          ],
+          "conditions": ["出售戰略 Lv.24"],
+          "showInTrade": true
+        },
+        {
+          "id": "official-barter-shilluk-perch",
+          "product": {
+            "id": "trade01T008"
+          },
+          "requirements": [{ "id": "trade0111" }, { "id": "trade1120" }, { "id": "trade1913" }],
+          "showInTrade": true
+        }
+      ],
+      "findingIds": ["nile-reh084", "nile-relb033", "nile-reh081"]
+    },
+    {
+      "id": "nile-giza",
+      "name": "吉薩，太陽王的陵墓區",
+      "layer": "land",
+      "category": "探險區",
+      "method": "陸地探險區",
+      "positions": [
+        {
+          "x": 5575,
+          "y": 2337
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "note": "戰鬥力、採集力、觀察力各需 470。使用探險家用小型帳篷。圖上標示為玩家記錄的探險區參考點。",
+      "searchAliases": ["陸地探險區", "尼羅河"],
+      "findingIds": ["nile-reh079", "nile-tre098", "nile-art038"],
+      "region": "尼羅河"
+    },
+    {
+      "id": "nile-abu-simbel",
+      "name": "阿布辛貝根據地",
+      "layer": "land",
+      "category": "探險區",
+      "method": "陸地探險區",
+      "positions": [
+        {
+          "x": 5582,
+          "y": 2754
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "note": "戰鬥力、採集力、觀察力各需 790。使用探險家用小型帳篷。圖上標示為玩家記錄的探險區參考點。",
+      "searchAliases": ["陸地探險區", "尼羅河"],
+      "findingIds": ["nile-reh078", "nile-reh082", "nile-tre096", "nile-reh085", "nile-reh083"],
+      "region": "尼羅河"
+    },
+    {
+      "id": "nile-blue-nile",
+      "name": "青尼羅河河口",
+      "layer": "land",
+      "category": "探險區",
+      "method": "陸地探險區",
+      "positions": [
+        {
+          "x": 5750,
+          "y": 2629
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "note": "戰鬥力、採集力、觀察力各需 1000。使用探險家用小型帳篷。圖上標示為玩家記錄的探險區參考點。",
+      "searchAliases": ["陸地探險區", "尼羅河", "清尼羅河河口"],
+      "findingIds": ["nile-rer078", "nile-rer082", "nile-rer080", "nile-rer079"],
+      "region": "尼羅河"
+    },
+    {
+      "id": "nile-relb032",
+      "name": "古夫金字塔",
+      "category": "宗教建築",
+      "rank": 5,
+      "hasImage": true,
+      "layer": "sea",
+      "method": "海上探索",
+      "region": "開羅南方",
+      "searchAliases": ["古夫王金字塔", "胡夫金字塔"],
+      "positions": [
+        {
+          "x": 5514,
+          "y": 2172
+        }
+      ],
+      "location": {
+        "kind": "game",
+        "latitude": 27.36,
+        "longitude": 30.46
+      },
+      "note": "從開羅向南駛入尼羅河，在西岸附近進行海上探索。座標為船隻移動參考點，古夫金字塔圖示在該點西南方。"
+    },
+    {
+      "id": "nile-reh079",
+      "name": "古夫王的象牙雕像",
+      "category": "歷史遺物",
+      "rank": 5,
+      "hasImage": true,
+      "layer": "land",
+      "method": "陸地探索",
+      "region": "吉薩，太陽王的陵墓區",
+      "positions": [
+        {
+          "x": 5575,
+          "y": 2337
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "note": "戰鬥力、採集力、觀察力各需 470。使用探險家用小型帳篷。圖上標示為玩家記錄的探險區參考點。",
+      "searchAliases": ["胡夫象牙像", "胡夫王的象牙雕像"]
+    },
+    {
+      "id": "nile-tre098",
+      "name": "古夫王的手杖",
+      "category": "寶物",
+      "rank": 3,
+      "namePending": true,
+      "hasImage": true,
+      "layer": "land",
+      "method": "陸地探索",
+      "region": "吉薩，太陽王的陵墓區",
+      "positions": [
+        {
+          "x": 5575,
+          "y": 2337
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "note": "戰鬥力、採集力、觀察力各需 470。使用探險家用小型帳篷。圖上標示為玩家記錄的探險區參考點。",
+      "searchAliases": ["胡夫權杖", "胡夫王的手杖"]
+    },
+    {
+      "id": "nile-art038",
+      "name": "卡夫拉王坐像",
+      "category": "美術品",
+      "rank": 5,
+      "namePending": true,
+      "hasImage": true,
+      "layer": "land",
+      "method": "陸地探索",
+      "region": "吉薩，太陽王的陵墓區",
+      "positions": [
+        {
+          "x": 5575,
+          "y": 2337
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "note": "戰鬥力、採集力、觀察力各需 470。使用探險家用小型帳篷。圖上標示為玩家記錄的探險區參考點。",
+      "searchAliases": ["哈夫拉王坐像"]
+    },
+    {
+      "id": "nile-reh078",
+      "name": "拉美西斯二世的頭飾",
+      "category": "歷史遺物",
+      "rank": 5,
+      "namePending": true,
+      "hasImage": true,
+      "layer": "land",
+      "method": "陸地探索",
+      "region": "阿布辛貝根據地",
+      "positions": [
+        {
+          "x": 5582,
+          "y": 2754
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "note": "戰鬥力、採集力、觀察力各需 790。使用探險家用小型帳篷。圖上標示為玩家記錄的探險區參考點。",
+      "searchAliases": ["拉美西斯二世頭飾"]
+    },
+    {
+      "id": "nile-reh082",
+      "name": "拉美西斯二世的壁畫",
+      "category": "歷史遺物",
+      "rank": 3,
+      "namePending": true,
+      "hasImage": true,
+      "layer": "land",
+      "method": "陸地探索",
+      "region": "阿布辛貝根據地",
+      "positions": [
+        {
+          "x": 5582,
+          "y": 2754
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "note": "戰鬥力、採集力、觀察力各需 790。使用探險家用小型帳篷。圖上標示為玩家記錄的探險區參考點。",
+      "searchAliases": ["拉美西斯二世壁畫"]
+    },
+    {
+      "id": "nile-tre096",
+      "name": "拉美西斯二世的強弓",
+      "category": "寶物",
+      "rank": 5,
+      "namePending": true,
+      "hasImage": true,
+      "layer": "land",
+      "method": "陸地探索",
+      "region": "阿布辛貝根據地",
+      "positions": [
+        {
+          "x": 5582,
+          "y": 2754
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "note": "戰鬥力、採集力、觀察力各需 790。使用探險家用小型帳篷。圖上標示為玩家記錄的探險區參考點。",
+      "searchAliases": ["拉美西斯二世強弓"]
+    },
+    {
+      "id": "nile-reh085",
+      "name": "埃及和平談判文書",
+      "category": "歷史遺物",
+      "rank": 1,
+      "namePending": true,
+      "hasImage": true,
+      "layer": "land",
+      "method": "陸地探索",
+      "region": "阿布辛貝根據地",
+      "positions": [
+        {
+          "x": 5582,
+          "y": 2754
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "note": "戰鬥力、採集力、觀察力各需 790。使用探險家用小型帳篷。圖上標示為玩家記錄的探險區參考點。"
+    },
+    {
+      "id": "nile-reh083",
+      "name": "梅爾內普塔碑文",
+      "category": "歷史遺物",
+      "rank": 3,
+      "namePending": true,
+      "hasImage": true,
+      "layer": "land",
+      "method": "陸地探索",
+      "region": "阿布辛貝根據地",
+      "positions": [
+        {
+          "x": 5582,
+          "y": 2754
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "note": "戰鬥力、採集力、觀察力各需 790。使用探險家用小型帳篷。圖上標示為玩家記錄的探險區參考點。",
+      "searchAliases": ["梅內普塔石碑"]
+    },
+    {
+      "id": "nile-rer078",
+      "name": "奧西里斯像",
+      "category": "宗教遺物",
+      "rank": 5,
+      "namePending": true,
+      "hasImage": true,
+      "layer": "land",
+      "method": "陸地探索",
+      "region": "青尼羅河河口",
+      "positions": [
+        {
+          "x": 5750,
+          "y": 2629
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "note": "戰鬥力、採集力、觀察力各需 1000。使用探險家用小型帳篷。圖上標示為玩家記錄的探險區參考點。"
+    },
+    {
+      "id": "nile-rer082",
+      "name": "伊西斯雕像",
+      "category": "宗教遺物",
+      "rank": 4,
+      "namePending": true,
+      "hasImage": true,
+      "layer": "land",
+      "method": "陸地探索",
+      "region": "青尼羅河河口",
+      "positions": [
+        {
+          "x": 5750,
+          "y": 2629
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "note": "戰鬥力、採集力、觀察力各需 1000。使用探險家用小型帳篷。圖上標示為玩家記錄的探險區參考點。",
+      "searchAliases": ["伊西斯像"]
+    },
+    {
+      "id": "nile-rer080",
+      "name": "奈芙蒂斯像",
+      "category": "宗教遺物",
+      "rank": 4,
+      "namePending": true,
+      "hasImage": true,
+      "layer": "land",
+      "method": "陸地探索",
+      "region": "青尼羅河河口",
+      "positions": [
+        {
+          "x": 5750,
+          "y": 2629
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "note": "戰鬥力、採集力、觀察力各需 1000。使用探險家用小型帳篷。圖上標示為玩家記錄的探險區參考點。"
+    },
+    {
+      "id": "nile-rer079",
+      "name": "荷魯斯像",
+      "category": "宗教遺物",
+      "rank": 5,
+      "namePending": true,
+      "hasImage": true,
+      "layer": "land",
+      "method": "陸地探索",
+      "region": "青尼羅河河口",
+      "positions": [
+        {
+          "x": 5750,
+          "y": 2629
+        }
+      ],
+      "location": {
+        "kind": "reference"
+      },
+      "note": "戰鬥力、採集力、觀察力各需 1000。使用探險家用小型帳篷。圖上標示為玩家記錄的探險區參考點。"
+    },
+    {
+      "id": "nile-reh084",
+      "name": "哈特謝普蘇特女王石像",
+      "category": "歷史遺物",
+      "rank": 3,
+      "namePending": true,
+      "hasImage": true,
+      "layer": "village",
+      "method": "村莊探索",
+      "region": "希盧克族的村莊",
+      "positions": [
+        {
+          "x": 5717,
+          "y": 2651
+        }
+      ],
+      "location": {
+        "kind": "game",
+        "latitude": 11.0692,
+        "longitude": 37.7848
+      },
+      "note": "在希盧克族的村莊探索，圖上標示村莊位置。"
+    },
+    {
+      "id": "nile-relb033",
+      "name": "哈特謝普蘇特葬祭殿",
+      "category": "宗教建築",
+      "rank": 4,
+      "namePending": true,
+      "hasImage": true,
+      "layer": "village",
+      "method": "村莊探索",
+      "region": "希盧克族的村莊",
+      "positions": [
+        {
+          "x": 5717,
+          "y": 2651
+        }
+      ],
+      "location": {
+        "kind": "game",
+        "latitude": 11.0692,
+        "longitude": 37.7848
+      },
+      "note": "在希盧克族的村莊探索，圖上標示村莊位置。",
+      "searchAliases": ["哈特謝普蘇特祭廟"]
+    },
+    {
+      "id": "nile-reh081",
+      "name": "圖特摩斯三世的編年史",
+      "category": "歷史遺物",
+      "rank": 4,
+      "namePending": true,
+      "hasImage": true,
+      "layer": "village",
+      "method": "村莊探索",
+      "region": "希盧克族的村莊",
+      "positions": [
+        {
+          "x": 5717,
+          "y": 2651
+        }
+      ],
+      "location": {
+        "kind": "game",
+        "latitude": 11.0692,
+        "longitude": 37.7848
+      },
+      "note": "在希盧克族的村莊探索，圖上標示村莊位置。",
+      "searchAliases": ["圖特摩斯三世年代記"]
+    },
+    {
+      "id": "nile-ast059",
+      "name": "波江座",
+      "category": "天文",
+      "rank": 3,
+      "hasImage": true,
+      "layer": "sea",
+      "method": "海上探索",
+      "positions": [
+        {
+          "x": 5514,
+          "y": 2397
+        }
+      ],
+      "location": {
+        "kind": "game",
+        "latitude": 19.91,
+        "longitude": 30.46
+      },
+      "note": "玩家記錄的觀測位置。取得線索後，請於遊戲內確認觀測範圍。"
+    },
+    {
+      "id": "nile-ast060",
+      "name": "巨爵座",
+      "category": "天文",
+      "rank": 4,
+      "namePending": true,
+      "hasImage": true,
+      "layer": "sea",
+      "method": "海上探索",
+      "positions": [
+        {
+          "x": 5613,
+          "y": 2474
+        }
+      ],
+      "location": {
+        "kind": "game",
+        "latitude": 17.26,
+        "longitude": 34.03
+      },
+      "note": "玩家記錄的觀測位置。取得線索後，請於遊戲內確認觀測範圍。"
+    },
+    {
+      "id": "nile-ast058",
+      "name": "南魚座",
+      "category": "天文",
+      "rank": 1,
+      "namePending": true,
+      "hasImage": true,
+      "layer": "sea",
+      "method": "海上探索",
+      "positions": [
+        {
+          "x": 5572,
+          "y": 2709
+        }
+      ],
+      "location": {
+        "kind": "game",
+        "latitude": 9.01,
+        "longitude": 32.55
+      },
+      "note": "玩家記錄的觀測位置。取得線索後，請於遊戲內確認觀測範圍。"
     }
   ]
 }

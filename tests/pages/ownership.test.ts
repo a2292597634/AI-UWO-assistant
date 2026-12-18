@@ -1,3 +1,4 @@
+import { createEmptyFilterState } from '../../miniprogram/domain/filter-state'
 import { getCatalog } from '../../miniprogram/runtime/main-data-store'
 import { paidIds } from '../../miniprogram/runtime/paid-store'
 import { it, expect } from 'vitest'
@@ -45,4 +46,24 @@ it('付費提督置首，三頁互斥，普通頁含 423 人並支援簡繁搜�
   expect(model('', 2).ids).toEqual([free[0]])
   expect(model('奥托·斯賓').ids).toContain(catalog.find((o) => o.name === '奧托·斯賓諾拉')?.id)
   expect(view.groups[0].items.every((r) => !r.paid && !r.blocked)).toBe(true)
+})
+
+it('名鑒條件和持有、分頁及搜尋取交集，批量操作只取得符合的 ID', () => {
+  const regular = getCatalog().filter((o) => !paidIds.has(o.id))
+  const first = regular[0]
+  const other = regular.find((o) => o.rarityId !== first.rarityId)!
+  const query = {
+    role: 'regular' as const,
+    q: '',
+    cat: '',
+    filter: 1,
+    catalogFilters: { ...createEmptyFilterState(), selectedRarities: [first.rarityId] },
+  }
+  const owned = [first.id, other.id]
+  const result = roster(query, owned, [])
+  expect(result.ids).toEqual([first.id])
+  expect(result.groups[0].items.map((i) => i.id)).toEqual([first.id])
+  expect(result.count).toBe(2)
+  expect(roster({ ...query, q: other.name }, owned, []).ids).toEqual([])
+  expect(roster({ ...query, filter: 2 }, owned, []).ids).not.toContain(first.id)
 })

@@ -63,7 +63,7 @@ describe('generated asset dependency output', () => {
   })
 
   it('為全部貿易品輸出素材映射', () => {
-    expect(Object.keys(dependencies.tradeIcons)).toHaveLength(656)
+    expect(Object.keys(dependencies.tradeIcons)).toHaveLength(658)
     expect(
       Object.values(dependencies.tradeIcons).every((reference) =>
         reference.path.startsWith('/subpkg-assets-'),

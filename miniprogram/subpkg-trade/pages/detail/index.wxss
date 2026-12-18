@@ -399,3 +399,36 @@
     font-size: 18rpx;
   }
 }
+
+.trade-exchange {
+  margin: var(--uwo-space-6);
+  border: 2rpx solid var(--uwo-color-border-subtle);
+  border-radius: var(--uwo-radius-card);
+  padding: var(--uwo-space-4) var(--uwo-space-6);
+  color: var(--uwo-color-text-primary);
+  background: var(--uwo-color-surface);
+  font-size: var(--uwo-font-size-body);
+  line-height: 1.6;
+}
+.trade-exchange__heading {
+  color: var(--uwo-color-accent-text);
+  font-size: var(--uwo-font-size-supporting);
+  font-weight: 600;
+}
+.trade-exchange__row {
+  padding: var(--uwo-space-2) 0;
+}
+.trade-exchange__row + .trade-exchange__row {
+  border-top: 2rpx solid var(--uwo-color-border-subtle);
+  margin-top: var(--uwo-space-3);
+  padding-top: var(--uwo-space-4);
+}
+.trade-exchange__village {
+  font-size: var(--uwo-font-size-emphasis);
+  font-weight: 600;
+}
+.trade-exchange__note {
+  color: var(--uwo-color-text-secondary);
+  font-size: var(--uwo-font-size-supporting);
+  margin-top: var(--uwo-space-2);
+}

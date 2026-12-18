@@ -35,6 +35,7 @@ describe('Voyage 原始海圖切片', () => {
         'tools/ui-assets/build-voyage-map-texture.ts',
         input,
         destination,
+        '--nile-2026',
       ],
       { cwd: process.cwd(), encoding: 'utf8' },
     )
@@ -111,6 +112,34 @@ describe('Voyage 原始海圖切片', () => {
     const verticalX = Math.round((4900 * width * tileColumns) / MAP_WIDTH) - 2 * width
     expectColorNear(await pixel(tile(1, 2), verticalX, height - 1), [237, 237, 237])
     expectColorNear(await pixel(tile(2, 2), verticalX, 0), [237, 237, 237])
+  })
+
+  it('青尼羅河從分岔延伸至森納爾，總覽與細圖共用同一條河道', async () => {
+    for (const [file, columns, rows, col, row] of [
+      [overview, 1, 1, 0, 0],
+      [tile(1, 3), 6, 4, 3, 1],
+    ] as const) {
+      const { width, height } = await sharp(file).metadata()
+      const sample = (x: number, y: number) =>
+        pixel(
+          file,
+          Math.floor(width * ((x * columns) / MAP_WIDTH - col)),
+          Math.floor(height * ((y * rows) / MAP_HEIGHT - row)),
+        )
+      for (const [x, y] of [
+        [5627, 2469],
+        [5668, 2529],
+        [5719, 2561],
+        [5737, 2621],
+        [5719, 2690],
+      ]) {
+        const [red, green, blue] = await sample(x, y)
+        // 總覽河寬約兩個像素，JPEG 會與岸邊共用色度，改用亮度判定水面。
+        const luminance = red * 0.299 + green * 0.587 + blue * 0.114
+        expect(luminance, file + ' ' + x + ',' + y).toBeLessThan(99)
+      }
+      expectColorNear(await sample(5675, 2621), swatch(1, 3))
+    }
   })
 
   it('拒絕座標範圍不同的來源，保護既有輸出目錄', async () => {

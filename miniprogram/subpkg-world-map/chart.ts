@@ -97,7 +97,12 @@ export class WorldChart {
     this.markers = []
     this.labels = []
     this.labelWidths.clear()
-    this.names = new Map(places.map(({ id, name }) => [id, name]))
+    this.names = new Map(
+      places.map(({ id, name, location }) => [
+        id,
+        location?.kind === 'reference' && location.origin ? name + '（出發港）' : name,
+      ]),
+    )
     this.points = places.flatMap((place) =>
       place.positions.map((position) => ({ ...getMapDisplayPoint(place, position), id: place.id })),
     )
