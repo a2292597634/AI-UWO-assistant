@@ -23,7 +23,7 @@
       "condition": {
         "kind": "text",
         "selector": ".map-results__heading",
-        "equals": "找到 98 個點位"
+        "equals": "找到 101 個點位"
       }
     },
     {

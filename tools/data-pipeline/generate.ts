@@ -48,7 +48,7 @@ import { loadSkillIconOverrides } from '../asset-pipeline/source-skill-icons'
 import { buildMajorEventReference } from './build-major-event-runtime-data'
 import { buildGameServerOutputs } from './build-game-servers'
 import { writeReminderCloudData } from './build-major-event-reminder-cloud-data'
-import { buildWorldMapPlaces } from './build-world-map'
+import { buildWorldMapPlaces, worldMapModule } from './build-world-map'
 import {
   buildWorldMapIconLocations,
   MAP_ICON_ATLAS_COLUMNS,
@@ -110,7 +110,7 @@ export const buildGeneratedOutputs = (stageRoot: string): void => {
     tradeDataset.tradeGoods,
   )
   mkdirSync(dirname(worldMapOutput), { recursive: true })
-  writeFileSync(worldMapOutput, `module.exports = ${JSON.stringify(worldMapPlaces)}\n`)
+  writeFileSync(worldMapOutput, worldMapModule(worldMapPlaces))
   const worldMapIconImages = readJson<string[]>(
     `${CANONICAL_DIR}/ui-assets/world-map-trade-atlas.json`,
   )
@@ -193,6 +193,7 @@ export const buildGeneratedOutputs = (stageRoot: string): void => {
       name,
       ...(searchAliases ?? []),
     ]),
+    '冒險手冊',
     ...worldMapPlaces.flatMap(({ name, searchAliases, salvage }) => [
       name,
       ...(searchAliases ?? []),
@@ -288,6 +289,7 @@ export const buildGeneratedOutputs = (stageRoot: string): void => {
     TRADE_SUBPKG_DIR,
     assetDependencies,
     runtimeAssetManifest,
+    worldMapPlaces,
   )
   const majorEventReference = buildMajorEventReference(
     majorEventsDataset,

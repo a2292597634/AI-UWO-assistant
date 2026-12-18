@@ -6,7 +6,8 @@
     aria-label="{{trade.name}}{{trade.quantity ? '，數量 ' + trade.quantity : ''}}，查看交易品詳情"
   >
     <view class="map-trade__thumb" aria-hidden="true">
-      <image wx:if="{{trade.icon}}" class="map-trade__sprite" style="{{trade.icon.style}}" src="{{trade.icon.path}}" mode="scaleToFill" />
+      <image wx:if="{{trade.iconPath}}" class="map-trade__local" src="{{trade.iconPath}}" mode="aspectFit" />
+      <image wx:elif="{{trade.icon}}" class="map-trade__sprite" style="{{trade.icon.style}}" src="{{trade.icon.path}}" mode="scaleToFill" />
       <view wx:else class="map-trade__fallback"></view>
     </view>
     <view class="map-trade__copy">
@@ -98,21 +99,23 @@
 
   <view wx:if="{{detail || nearby.length}}" class="map-sheet">
       <view class="map-sheet__header">
-        <view>
+        <image wx:if="{{detail.iconPath}}" class="map-sheet__image" src="{{detail.iconPath}}" mode="aspectFit" aria-label="{{detail.title}}圖示" />
+        <view class="map-sheet__copy">
           <text class="map-sheet__title">{{detail ? detail.title : '附近點位'}}</text>
-          <text wx:if="{{detail}}" class="map-results__caption">{{detail.caption}}</text>
+          <text wx:if="{{detail}}" class="map-results__caption">{{detail.caption}}{{detail.namePending ? ' · 暫譯' : ''}}</text>
         </view>
         <button class="map-sheet__close" aria-label="關閉點位資料" bindtap="closePanels">×</button>
       </view>
       <scroll-view
         wx:if="{{detail}}"
         scroll-y
-        class="map-sheet__scroll map-sheet__scroll--detail {{detail.layer === 'port' || detail.layer === 'village' || detail.salvage || detail.resources.length ? 'map-sheet__scroll--expanded' : ''}}"
+        class="map-sheet__scroll map-sheet__scroll--detail {{detail.layer === 'port' || detail.layer === 'village' || detail.salvage || detail.resources.length || detail.findings.length || detail.origin ? 'map-sheet__scroll--expanded' : ''}}"
         scroll-into-view="map-detail-start-{{detail.id}}"
       >
         <view id="map-detail-start-{{detail.id}}" class="map-sheet__coordinates">
-          <view class="map-sheet__row"><text>{{detail.coordinateLabel}}</text><text>{{detail.coordinates}}</text></view>
-          <view class="map-sheet__row map-sheet__source"><text>{{detail.sourceCoordinateLabel}}</text><text>{{detail.sourceCoordinates}}</text></view>
+          <view wx:if="{{detail.origin}}" class="map-sheet__row"><text>出發港</text><text>{{detail.origin}}</text></view>
+          <view wx:else class="map-sheet__row"><text>{{detail.coordinateLabel}}</text><text>{{detail.coordinates}}</text></view>
+          <view wx:if="{{!detail.origin}}" class="map-sheet__row map-sheet__source"><text>{{detail.sourceCoordinateLabel}}</text><text>{{detail.sourceCoordinates}}</text></view>
         </view>
         <view wx:if="{{detail.languages || detail.belief || detail.locationNote}}" class="map-sheet__facts">
           <text wx:if="{{detail.locationNote}}">{{detail.locationNote}}</text>
@@ -120,6 +123,10 @@
           <text wx:if="{{detail.belief}}">信仰 · {{detail.belief}}</text>
         </view>
 
+        <view wx:if="{{detail.preferredGoods.length}}" class="map-sheet__section map-preferred">
+          <text class="map-sheet__section-title">出售偏好</text>
+          <template wx:for="{{detail.preferredGoods}}" wx:key="id" is="map-trade" data="{{trade: item,kind: 'preferred'}}" />
+        </view>
         <view wx:if="{{detail.layer === 'port'}}" class="map-sheet__section">
           <text class="map-sheet__section-title">交易品（{{detail.goods.length}}）</text>
           <template wx:for="{{detail.goods}}" wx:key="id" is="map-trade" data="{{ trade: item, kind: 'port' }}" />
@@ -144,6 +151,7 @@
           <text wx:else class="map-sheet__empty">目前未收錄此點位的發現物</text>
         </view>
 
+        <template is="map-findings" data="{{ title: detail.layer === 'village' ? '村莊發現物' : '陸地發現物', items: detail.findings }}" />
         <template is="map-findings" data="{{ title: '採集物', items: detail.resources }}" />
         <template is="map-findings" data="{{ title: '村莊發現物', items: detail.discoveries }}" />
 
@@ -156,7 +164,7 @@
               <text wx:if="{{exchange.conditions}}">條件 · {{exchange.conditions}}</text>
               <text wx:if="{{exchange.maxQuantity}}">單次交換上限 · {{exchange.maxQuantity}}</text>
             </view>
-            <text class="map-barter__label">所需交易品</text>
+            <text class="map-barter__label">{{exchange.requirementsPending ? '材料待確認' : '所需交易品'}}</text>
             <view class="map-barter__materials">
               <template wx:for="{{exchange.requirements}}" wx:key="id" is="map-trade" data="{{ trade: item, kind: 'material' }}" />
             </view>

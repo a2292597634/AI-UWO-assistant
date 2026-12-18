@@ -99,7 +99,12 @@ interface FleetConfigRepository {
 }
 
 function createFakeDatabase(
-  options: { createCollectionError?: unknown; documentUpdateNoop?: boolean } = {},
+  options: {
+    lockReadError?: unknown
+    transactionOnly?: boolean
+    createCollectionError?: unknown
+    documentUpdateNoop?: boolean
+  } = {},
 ): FakeDatabase {
   const collections = new Map<string, Map<string, StoredRecord>>()
   let nextId = 0
@@ -159,6 +164,13 @@ function createFakeDatabase(
       doc(id) {
         return {
           async get() {
+            if (
+              name === 'fleet_config_owner_locks' &&
+              !collectionData.has(id) &&
+              options.lockReadError &&
+              (inTransaction || !options.transactionOnly)
+            )
+              throw options.lockReadError
             return { data: collectionData.get(id) }
           },
           async set({ data: record }) {
@@ -227,6 +239,43 @@ function makeRecord(
 }
 
 describe('Fleet config repository atomic constraints', () => {
+  it.each([
+    {
+      transactionOnly: true,
+      lockReadError: {
+        errCode: -501001,
+        message: 'document.get:fail -501001 resource system error. Document not found',
+      },
+    },
+    {
+      transactionOnly: false,
+      lockReadError: {
+        errCode: -1,
+        message: 'document.get:fail document with _id owner_new-user does not exist',
+      },
+    },
+  ])('首次保存缺少配置鎖時可建立並重讀，後續仍限制重名 %j', async (options) => {
+    const repo = createRepository(createFakeDatabase(options))
+    const record = makeRecord('new-user', 'first', '六船聯算')
+    await expect(repo.insertWithConstraints(record, 10)).resolves.toMatchObject({ ok: true })
+    await expect(repo.listByOwner('new-user', 'battle')).resolves.toMatchObject([record])
+    await expect(repo.insertWithConstraints({ ...record, configId: 'next' }, 10)).resolves.toEqual({
+      ok: false,
+      code: 'duplicate-name',
+    })
+  })
+
+  it.each([
+    { errCode: -501001, message: 'document.get:fail -501001 resource system error. Access denied' },
+    { errCode: -1, message: 'document.get:fail document with _id owner_other does not exist' },
+  ])('不可略過其他配置鎖讀取錯誤 %j', async (lockReadError) => {
+    const repo = createRepository(createFakeDatabase({ lockReadError, transactionOnly: true }))
+    await expect(
+      repo.insertWithConstraints(makeRecord('new-user', 'first', '六船聯算'), 10),
+    ).rejects.toBe(lockReadError)
+    await expect(repo.listByOwner('new-user')).resolves.toEqual([])
+  })
+
   it.each([
     { code: 'ResourceUnavailable.ResourceExist' },
     { errCode: 'ResourceUnavailable.ResourceExist' },

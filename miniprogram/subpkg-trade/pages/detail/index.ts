@@ -47,6 +47,8 @@ const emptyView: TradeDetailPageState = {
   currentMonthLabel: '4月',
   ports: [],
   legend: { season: [], status: [] },
+  exchanges: [],
+  preferredPorts: '',
   hasPorts: false,
   seasonDataPending: false,
   emptyMessage: '目前沒有固定銷售港口矩陣',

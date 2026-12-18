@@ -102,6 +102,19 @@ export const validateTradeDataset = (dataset: CanonicalTradeDataset): AuditFindi
   }
 
   for (const [index, trade] of dataset.tradeGoods.entries()) {
+    for (const portId of trade.preferredPortIds ?? []) {
+      if (!portIds.has(portId))
+        findings.push(
+          finding(
+            'UNKNOWN_PREFERRED_PORT',
+            'tradeGood',
+            trade.id,
+            '/tradeGoods/' + index + '/preferredPortIds',
+            portId,
+            '出售偏好必須參照已知港口。',
+          ),
+        )
+    }
     if (!typeIds.has(trade.categoryId)) {
       findings.push(
         finding(
@@ -146,7 +159,8 @@ export const validateTradeDataset = (dataset: CanonicalTradeDataset): AuditFindi
   }
 
   for (const [index, port] of dataset.ports.entries()) {
-    if (!profileIds.has(port.seasonProfileId)) {
+    if (port.seasonProfileId === null && 'officialNotice' in port.sourceRefs) continue
+    if (port.seasonProfileId === null || !profileIds.has(port.seasonProfileId)) {
       findings.push(
         finding(
           'UNKNOWN_SEASON_PROFILE_ID',

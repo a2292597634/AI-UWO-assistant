@@ -922,7 +922,7 @@
       "categoryName": "食品",
       "rank": 4,
       "salesMode": "fixed-port",
-      "salesPortIds": ["town1205", "town14102", "town14205", "town5201"],
+      "salesPortIds": ["town1205", "town14102", "town14205", "town5201", "townSennar"],
       "peakSeasonIds": ["s3", "s5"],
       "lowSeasonIds": ["s1"],
       "iconId": null,
@@ -1354,7 +1354,7 @@
       "categoryName": "調味料",
       "rank": 5,
       "salesMode": "fixed-port",
-      "salesPortIds": ["town1104", "town1105", "town12102", "town12109"],
+      "salesPortIds": ["town1104", "town1105", "town12102", "town12109", "town17301"],
       "peakSeasonIds": ["s2", "s5"],
       "lowSeasonIds": ["s4"],
       "iconId": null,
@@ -3230,7 +3230,7 @@
       "categoryName": "雜貨",
       "rank": 5,
       "salesMode": "fixed-port",
-      "salesPortIds": ["town7202", "town7301"],
+      "salesPortIds": ["town7202", "town7301", "townSennar"],
       "peakSeasonIds": ["s6"],
       "lowSeasonIds": [],
       "iconId": null,
@@ -4602,7 +4602,7 @@
       "categoryName": "工業製品",
       "rank": 4,
       "salesMode": "fixed-port",
-      "salesPortIds": ["town3102", "town3303"],
+      "salesPortIds": ["town3102", "town3303", "town6301"],
       "peakSeasonIds": [],
       "lowSeasonIds": [],
       "iconId": null,
@@ -4709,7 +4709,7 @@
       "categoryName": "工業製品",
       "rank": 4,
       "salesMode": "fixed-port",
-      "salesPortIds": ["town7202"],
+      "salesPortIds": ["town7202", "townSennar"],
       "peakSeasonIds": [],
       "lowSeasonIds": [],
       "iconId": null,
@@ -8482,7 +8482,7 @@
       "categoryName": "辛香料",
       "rank": 4,
       "salesMode": "fixed-port",
-      "salesPortIds": ["town14102", "town15301"],
+      "salesPortIds": ["town14102", "town15301", "townSennar"],
       "peakSeasonIds": ["s1", "s5"],
       "lowSeasonIds": ["s3", "s6"],
       "iconId": null,
@@ -10844,6 +10844,44 @@
       "sourceRefs": {
         "officialNotice": "https://uwo.floor.line.games/tw/bbsCmn/detail/1785720013899011234"
       }
+    },
+    {
+      "id": "tradeOfficialUltramarine",
+      "name": "群青",
+      "categoryId": "07",
+      "categoryName": "染料",
+      "rank": null,
+      "salesMode": "barter",
+      "salesPortIds": [],
+      "preferredPortIds": ["town6301", "town6102"],
+      "peakSeasonIds": [],
+      "lowSeasonIds": [],
+      "seasonDataPending": true,
+      "iconId": "tradeOfficialUltramarine",
+      "searchAliases": ["群青顏料"],
+      "sourceRefs": {
+        "officialNotice": "https://uwo.floor.line.games/tw/bbsCmn/detail/1796021559246014623"
+      },
+      "localMapIcon": true
+    },
+    {
+      "id": "tradeOfficialBalasRuby",
+      "name": "巴拉斯紅寶石",
+      "categoryId": "18",
+      "categoryName": "寶石",
+      "rank": null,
+      "salesMode": "barter",
+      "salesPortIds": [],
+      "preferredPortIds": ["townSennar", "town3203", "town2202"],
+      "peakSeasonIds": [],
+      "lowSeasonIds": [],
+      "seasonDataPending": true,
+      "iconId": "tradeOfficialBalasRuby",
+      "searchAliases": ["巴拉斯紅寶"],
+      "sourceRefs": {
+        "officialNotice": "https://uwo.floor.line.games/tw/bbsCmn/detail/1796021559246014623"
+      },
+      "localMapIcon": true
     }
   ],
   "tradeTypes": [
@@ -12989,6 +13027,15 @@
       "seasonProfileId": "0",
       "sourceRefs": {
         "voyageTw": "townU020"
+      }
+    },
+    {
+      "id": "townSennar",
+      "name": "森納爾",
+      "regionName": "清尼羅河",
+      "seasonProfileId": null,
+      "sourceRefs": {
+        "officialNotice": "https://uwo.floor.line.games/tw/bbsCmn/detail/1796638655253021952"
       }
     }
   ],

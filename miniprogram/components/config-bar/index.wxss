@@ -167,10 +167,14 @@
   transform: scaleX(2.85) scaleY(2.82);
 }
 
+.config-bar__scroll {
+  max-height: 24vh;
+}
+
 .config-bar__content {
   display: flex;
   flex-direction: column;
-  gap: var(--uwo-space-3);
+  gap: var(--uwo-space-1);
   padding: var(--uwo-space-2) 0 var(--uwo-space-2);
   border-top: 2rpx solid var(--uwo-color-border-subtle);
 }
@@ -187,16 +191,17 @@
 .config-bar__management-actions {
   display: grid;
   width: 100%;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: var(--uwo-space-1);
 }
 
 .config-bar__management-actions .config-bar__button {
   width: 100%;
-  min-height: 88rpx;
+  min-height: 64rpx;
   padding-right: var(--uwo-space-1);
   padding-left: var(--uwo-space-1);
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .config-bar__list,
@@ -280,7 +285,7 @@
   align-items: center;
   justify-content: center;
   min-width: 0;
-  min-height: 88rpx;
+  min-height: 64rpx;
   margin: 0;
   flex: 1 1 auto;
   padding: var(--uwo-space-2) var(--uwo-space-4);
@@ -303,6 +308,12 @@
 .config-bar__button--compact {
   min-height: 64rpx;
   padding: var(--uwo-space-1) var(--uwo-space-3);
+}
+
+.config-bar__button.ui-button--primary {
+  border-color: var(--uwo-color-ink);
+  background: var(--uwo-color-ink);
+  color: var(--uwo-color-surface);
 }
 
 .config-bar__button--danger {
@@ -589,20 +600,28 @@
   min-height: 88rpx;
   flex: 0 0 112rpx !important;
   flex-direction: column;
+  align-self: center;
   align-items: center;
   justify-content: center;
   gap: var(--uwo-space-1);
-  padding: var(--uwo-space-2) var(--uwo-space-3);
-  border: 1rpx solid var(--uwo-color-border-strong);
+  padding: 0;
+  border: 0;
   border-radius: var(--uwo-radius-control);
   background: var(--uwo-color-surface);
   color: var(--uwo-color-ink);
-  font-size: var(--uwo-font-size-body);
+  font-size: var(--uwo-font-size-minimum-action);
   font-weight: 600;
 }
 
 .config-bar--prominent-share .config-bar__share-label {
-  font-size: var(--uwo-font-size-body);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 64rpx;
+  border: 2rpx solid var(--uwo-color-border-strong);
+  border-radius: var(--uwo-radius-control);
+  font-size: var(--uwo-font-size-minimum-action);
 }
 
 .config-bar--prominent-share .config-bar__share-image {
@@ -642,8 +661,8 @@
 }
 
 .config-bar--prominent-share .config-bar__content {
-  margin-top: var(--uwo-space-3);
-  padding-top: var(--uwo-space-3);
+  margin-top: 0;
+  padding-top: var(--uwo-space-1);
   border-top-color: var(--uwo-color-border-subtle);
 }
 

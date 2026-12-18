@@ -117,7 +117,17 @@ export interface RuntimeTradeGoodIndexEntry {
   iconPath: string
 }
 
+export interface RuntimeTradeExchange {
+  village: string
+  materials: string[]
+  conditions: string[]
+  quantity?: number
+  maxQuantity?: number
+}
+
 export interface RuntimeTradeGoodDetail {
+  preferredPorts?: string[]
+  exchanges?: RuntimeTradeExchange[]
   id: string
   name: string
   categoryId: string
@@ -143,7 +153,7 @@ export interface RuntimeTradePortReference {
   id: string
   name: string
   regionName: string | null
-  seasonProfileId: string
+  seasonProfileId: string | null
 }
 
 export interface RuntimeTradeSeasonProfile {

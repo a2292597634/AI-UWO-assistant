@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   getTradeGoods,
@@ -11,7 +12,7 @@ describe('貿易品 runtime contract', () => {
     const reference = getTradeReference()
     const wine = goods.find((item) => item.id === 'trade0615')
 
-    expect(goods).toHaveLength(661)
+    expect(goods).toHaveLength(663)
     expect(goods.filter((item) => !item.iconPath).map((item) => item.name)).toEqual([
       '阿爾巴雷洛',
       '達卡薄紗',
@@ -24,7 +25,7 @@ describe('貿易品 runtime contract', () => {
       categoryId: '06',
       salesMode: 'fixed-port',
     })
-    expect(reference.ports).toHaveLength(224)
+    expect(reference.ports).toHaveLength(225)
     expect(reference.seasonProfiles).toHaveLength(10)
     expect(reference.glyphs.status).toEqual({ peak: '▲', low: '▼', normal: '🅞' })
   })
@@ -46,4 +47,18 @@ describe('貿易品 runtime contract', () => {
     ).toBe(true)
     expect(getTradeDetail('trade-does-not-exist')).toBeNull()
   })
+})
+
+it('十二月兩種交易品在清單及詳情使用相同的已發布 CDN 圖示', () => {
+  const manifest = JSON.parse(readFileSync('data/assets/cloudbase-manifest.json', 'utf8')) as {
+    cdnOrigin: string
+    assets: Array<{ filename: string; publicUrl: string; cloudPath: string }>
+  }
+  for (const id of ['tradeOfficialBalasRuby', 'tradeOfficialUltramarine']) {
+    const entry = getTradeGoods().find((t) => t.id === id)!
+    expect(entry.iconPath.startsWith(manifest.cdnOrigin + '/assets/')).toBe(true)
+    const image = manifest.assets.find((a) => a.filename === 'trade_' + id + '.png')!
+    expect(entry.iconPath).toBe(image.publicUrl)
+    expect(getTradeDetail(id)?.iconPath).toBe(image.publicUrl)
+  }
 })

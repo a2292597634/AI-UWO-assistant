@@ -15,7 +15,9 @@
   bottom: 0;
   left: 0;
   z-index: 221;
-  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  height: 82vh;
   padding-bottom: calc(var(--uwo-space-6) + env(safe-area-inset-bottom));
   overflow: hidden;
   border-radius: var(--uwo-radius-sheet) var(--uwo-radius-sheet) 0 0;
@@ -25,12 +27,12 @@
 .skill-picker-sheet--inline .skill-picker-sheet__tab {
   width: auto;
   min-width: 0;
-  min-height: 48rpx;
+  min-height: 64rpx;
   padding: 0 var(--uwo-space-1);
   color: var(--uwo-color-text-secondary);
   background: var(--uwo-color-surface);
   border-color: var(--uwo-color-border-subtle);
-  border-radius: var(--uwo-radius-pill);
+  border-radius: var(--uwo-radius-control);
   white-space: nowrap;
 }
 
@@ -110,12 +112,12 @@
   display: flex;
   width: auto;
   min-width: 0;
-  min-height: 88rpx;
+  min-height: 64rpx;
   margin: 0;
   align-items: center;
   justify-content: center;
   color: var(--uwo-color-text-primary);
-  background: var(--uwo-color-surface-muted);
+  background: var(--uwo-color-surface);
   border: 2rpx solid var(--uwo-color-border-strong);
   border-radius: var(--uwo-radius-control);
   font-family: var(--uwo-font-family-body);
@@ -179,11 +181,15 @@
   gap: var(--uwo-space-1);
 }
 
+.skill-picker-sheet__kind-tabs .skill-picker-sheet__tab {
+  flex: 1 1 0;
+}
+
 .skill-picker-sheet__tab {
   flex: 0 0 auto;
   min-width: 88rpx;
   padding: var(--uwo-space-2) var(--uwo-space-4);
-  border-radius: var(--uwo-radius-pill);
+  border-radius: var(--uwo-radius-control);
   white-space: nowrap;
 }
 
@@ -223,6 +229,18 @@
 
 .skill-picker-sheet__list {
   max-height: 48vh;
+}
+
+.skill-picker-sheet--sheet .skill-picker-sheet__list {
+  height: 0;
+  min-height: 0;
+  max-height: none;
+  flex: 1;
+}
+
+.skill-picker-sheet--sheet .skill-picker-sheet__kind-tabs,
+.skill-picker-sheet--sheet .skill-picker-sheet__category-tabs {
+  flex: 0 0 auto;
 }
 
 .skill-picker-sheet__skill {

@@ -290,8 +290,11 @@ describe('battle fleet page', () => {
     page.onModeTap({ currentTarget: { dataset: { mode: 'auto' } } } as never)
     const before = structuredClone(page.data.targets)
 
+    page.onConfigToggle()
+    expect(page.data.expanded).toBe(true)
     page.onAddTarget()
 
+    expect(page.data.expanded).toBe(false)
     expect(page.data.showTargetPicker).toBe(true)
     expect(page.data.targets).toEqual(before)
 
@@ -1249,7 +1252,7 @@ describe('battle fleet target controls', () => {
     )
     expect(fleetWxss).toMatch(/\.level-input\s*\{[\s\S]*min-height:\s*56rpx/)
     expect(fleetWxss).toMatch(/\.target-actions\s*\{[\s\S]*display:\s*flex/)
-    expect(fleetWxss).toMatch(/\.target-actions \.ui-button\s*\{[\s\S]*min-height:\s*88rpx/)
+    expect(fleetWxss).toMatch(/\.target-actions \.ui-button\s*\{[\s\S]*min-height:\s*64rpx/)
     expect(fleetWxss).toMatch(/\.target-row__controls\s*\{[\s\S]*gap:\s*var\(--uwo-space-1\)/)
     expect(fleetWxss).toMatch(
       /\.target-row__controls\s*\{[\s\S]*flex:\s*0\s+0\s+auto[\s\S]*margin-left:\s*0[\s\S]*margin-right:\s*0/,
@@ -1258,7 +1261,7 @@ describe('battle fleet target controls', () => {
       /\.target-row__remove\s*\{[\s\S]*width:\s*88rpx\s*!important[\s\S]*height:\s*88rpx\s*!important[\s\S]*min-width:\s*88rpx\s*!important[\s\S]*max-width:\s*88rpx\s*!important[\s\S]*min-height:\s*88rpx[\s\S]*flex:\s*0\s+0\s+88rpx\s*!important[\s\S]*margin:\s*0\s*!important[\s\S]*padding:\s*0\s*!important[\s\S]*background:\s*transparent/,
     )
     expect(skillPickerWxss).toMatch(
-      /\.skill-picker-sheet--inline \.skill-picker-sheet__tab\s*\{[\s\S]*width:\s*auto[\s\S]*min-width:\s*0[\s\S]*min-height:\s*48rpx[\s\S]*padding:\s*0 var\(--uwo-space-1\);/,
+      /\.skill-picker-sheet--inline \.skill-picker-sheet__tab\s*\{[\s\S]*width:\s*auto[\s\S]*min-width:\s*0[\s\S]*min-height:\s*64rpx[\s\S]*padding:\s*0 var\(--uwo-space-1\);/,
     )
   })
 })

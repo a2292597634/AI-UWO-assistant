@@ -21,7 +21,7 @@
     {
       "action": "assertText",
       "selector": ".trade-page__result-count",
-      "equals": "661 項"
+      "equals": "663 項"
     },
     {
       "action": "screenshot",

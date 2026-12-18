@@ -1,0 +1,115 @@
+{
+  "name": "巴拉斯紅寶石圖示、材料與賽季期限",
+  "entry": "/subpkg-trade/pages/index/index",
+  "watchPaths": [
+    "miniprogram/subpkg-trade/pages/detail/",
+    "miniprogram/subpkg-trade/pages/index/",
+    "miniprogram/subpkg-trade/presenters/trade-season-presenter.ts",
+    "miniprogram/subpkg-trade/domain/trade-season.ts"
+  ],
+  "state": "normal",
+  "devices": ["iphone-standard"],
+  "steps": [
+    {
+      "action": "waitFor",
+      "selector": ".trade-search"
+    },
+    {
+      "action": "input",
+      "selector": ".trade-search",
+      "value": "铜板"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": "[data-trade-id=\"trade0907\"]",
+        "contains": "3 個固定銷售港口"
+      }
+    },
+    {
+      "action": "screenshot",
+      "name": "trade-copper"
+    },
+    {
+      "action": "input",
+      "selector": ".trade-search",
+      "value": "糖"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": "[data-trade-id=\"trade0213\"]",
+        "contains": "5 個固定銷售港口"
+      }
+    },
+    {
+      "action": "screenshot",
+      "name": "trade-sugar"
+    },
+    {
+      "action": "input",
+      "selector": ".trade-search",
+      "value": "巴拉斯红宝石"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".trade-result",
+        "contains": "巴拉斯紅寶石"
+      }
+    },
+    {
+      "action": "assertVisible",
+      "selector": ".trade-result__icon"
+    },
+    {
+      "action": "screenshot",
+      "name": "nile-ruby-results"
+    },
+    {
+      "action": "tap",
+      "selector": ".trade-result"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "page",
+        "path": "/subpkg-trade/pages/detail/index"
+      }
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".trade-detail__title",
+        "contains": "巴拉斯紅寶石"
+      }
+    },
+    {
+      "action": "assertVisible",
+      "selector": ".trade-detail__icon"
+    },
+    {
+      "action": "assertText",
+      "selector": ".trade-exchange__materials",
+      "contains": "鑽石、銅板、糖、青花白瓷"
+    },
+    {
+      "action": "assertText",
+      "selector": ".trade-exchange__note",
+      "contains": "2027 年 3 月 10 日"
+    },
+    {
+      "action": "assertText",
+      "selector": ".trade-exchange__ports",
+      "contains": "森納爾、愛丁堡、都柏林"
+    },
+    {
+      "action": "screenshot",
+      "name": "nile-ruby"
+    }
+  ]
+}

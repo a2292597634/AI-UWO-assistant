@@ -1,3 +1,28 @@
+<template name="battle-skills">
+  <skill-picker-sheet
+    presentation="{{mode === 'auto' ? 'sheet' : 'inline'}}"
+    visible="{{mode === 'manual' || showTargetPicker}}"
+    skill-kinds="{{skillKinds}}"
+    skill-categories="{{skillCategories}}"
+    skills="{{manualSkills}}"
+    selected-kind-id="{{manualKind}}"
+    selected-category-id="{{manualCategoryId}}"
+    selected-skill-id="{{manualSkillId}}"
+    show-search="{{false}}"
+    has-more="{{manualSkillHasMore}}"
+    selection-label="{{mode === 'auto' ? '加入目標' : '選擇'}}"
+    title="{{mode === 'auto' ? '選擇新增目標技能' : '選擇戰鬥技能'}}"
+    hint="{{mode === 'auto' ? '選擇後加入目前船的優化目標，預設 Lv.1' : '點擊技能查看詳情，選擇後篩選可用航海士'}}"
+    empty-label="沒有符合的戰鬥技能"
+    bind:kind-change="onSkillKindTap"
+    bind:category-change="onSkillCategoryTap"
+    bind:skill-tap="onSkillTap"
+    bind:select="onSkillSelect"
+    bind:dismiss="onTargetPickerClose"
+    bind:reach-end="onSkillListReachEnd"
+  />
+</template>
+
 <view class="fleet-page">
   <config-bar
     style="display: block; flex: 0 0 auto;"
@@ -104,7 +129,7 @@
     </scroll-view>
     <button class="ui-button ui-button--secondary" data-action="keep" bindtap="resolveOwnership">保留現狀</button>
   </view>
-  <scroll-view class="fleet-scroll" scroll-y>
+  <scroll-view class="fleet-scroll" scroll-y bindtap="collapseConfig">
     <navigator class="ownership-link" url="/subpkg-fleet/pages/ownership/index?from=fleet">我的航海士　{{ownershipLabel}} {{ownershipIssues.length?(ownershipUnknown?' · 鎖定待確認':' · 鎖定衝突 '+ownershipIssues.length):''}}　›</navigator>
     <scroll-view class="ship-tabs" scroll-x="true" enable-flex>
       <view class="ship-tabs__content">
@@ -209,28 +234,9 @@
         </view>
       </view>
 
-      <skill-picker-sheet
-        presentation="{{mode === 'auto' ? 'sheet' : 'inline'}}"
-        visible="{{mode === 'manual' || showTargetPicker}}"
-        skill-kinds="{{skillKinds}}"
-        skill-categories="{{skillCategories}}"
-        skills="{{manualSkills}}"
-        selected-kind-id="{{manualKind}}"
-        selected-category-id="{{manualCategoryId}}"
-        selected-skill-id="{{manualSkillId}}"
-        show-search="{{false}}"
-        has-more="{{manualSkillHasMore}}"
-        selection-label="{{mode === 'auto' ? '加入目標' : '選擇'}}"
-        title="{{mode === 'auto' ? '選擇新增目標技能' : '選擇戰鬥技能'}}"
-        hint="{{mode === 'auto' ? '選擇後加入目前船的優化目標，預設 Lv.1' : '點擊技能查看詳情，選擇後篩選可用航海士'}}"
-        empty-label="沒有符合的戰鬥技能"
-        bind:kind-change="onSkillKindTap"
-        bind:category-change="onSkillCategoryTap"
-        bind:skill-tap="onSkillTap"
-        bind:select="onSkillSelect"
-        bind:dismiss="onTargetPickerClose"
-        bind:reach-end="onSkillListReachEnd"
-      />
+      <block wx:if="{{mode === 'manual'}}">
+        <template is="battle-skills" data="{{mode, showTargetPicker, skillKinds, skillCategories, manualSkills, manualKind, manualCategoryId, manualSkillId, manualSkillHasMore}}" />
+      </block>
 
       <view wx:if="{{mode === 'manual'}}" class="candidate-panel">
         <view class="panel-heading">
@@ -353,6 +359,10 @@
 
    </view>
    </scroll-view>
+
+   <block wx:if="{{mode === 'auto' && showTargetPicker}}">
+     <template is="battle-skills" data="{{mode, showTargetPicker, skillKinds, skillCategories, manualSkills, manualKind, manualCategoryId, manualSkillId, manualSkillHasMore}}" />
+   </block>
 
    <fleet-calculation-panel
      wx:if="{{calculation}}"

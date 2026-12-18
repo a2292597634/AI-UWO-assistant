@@ -59,7 +59,7 @@ describe('貿易品 runtime 輸出', () => {
       seasonDataPending: true,
       iconPath: '',
     })
-    expect(reference.ports).toHaveLength(224)
+    expect(reference.ports).toHaveLength(225)
     expect(reference.seasonProfiles).toHaveLength(10)
     expect(reference.seasonNames.s6).toBe('雨季')
     expect(details.trade0615).toMatchObject({

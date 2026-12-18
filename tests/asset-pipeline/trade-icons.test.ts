@@ -55,3 +55,16 @@ describe('貿易品圖示來源解析器', () => {
     ])
   })
 })
+
+it('人工補錄的已發布 PNG 不得拼出不存在的 Voyage 下載網址', () => {
+  const manual = {
+    ...normal,
+    id: 'tradeOfficialUltramarine',
+    iconId: 'tradeOfficialUltramarine',
+    sourceRefs: {
+      officialNotice: 'https://uwo.floor.line.games/tw/bbsCmn/detail/1796021559246014623',
+    },
+  }
+  expect(resolveTradeIconImageId(manual)).toBe('tradeOfficialUltramarine')
+  expect(buildTradeIconSources([manual] as never[])).toEqual([])
+})

@@ -14,6 +14,7 @@ export type MapLayer = (typeof MAP_LAYERS)[number]['id']
 export type MapChartPosition = Point & { precision: 'anchor' | 'estimated' | 'source' }
 
 export interface MapItem {
+  iconPath?: string
   id: string
   name: string
 }
@@ -35,7 +36,10 @@ export interface MapPlace {
   searchAliases?: string[]
   layer: MapLayer
   positions: Point[]
-  location?: { kind: 'game'; latitude: number; longitude: number } | { kind: 'reference' }
+  location?:
+    { kind: 'game'; latitude: number; longitude: number } | { kind: 'reference'; origin?: string }
+  hasImage?: true
+  namePending?: true
   region?: string
   languages?: string[]
   belief?: string
@@ -65,6 +69,8 @@ export interface MapBarterReference {
   requirements: MapTradeQuantityReference[]
   conditions?: string[]
   maxQuantity?: number
+  requirementsPending?: true
+  showInTrade?: true
 }
 
 export interface MapBarter extends MapBarterReference {
@@ -73,6 +79,7 @@ export interface MapBarter extends MapBarterReference {
 }
 
 export interface MasterMapPlace extends MapPlace {
+  findingIds?: string[]
   purchaseConditions?: Record<string, string[]>
   barters?: MapBarterReference[]
 }
@@ -83,6 +90,8 @@ export interface WorldMapData {
 }
 
 export interface RuntimeMapPlace extends MapPlace {
+  findings?: MapItem[]
   goods?: MapPortGood[]
+  preferredGoods?: MapItem[]
   barters?: MapBarter[]
 }

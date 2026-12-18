@@ -1,0 +1,337 @@
+{
+  "name": "尼羅河陸地探險、金字塔與星座觀測點",
+  "entry": "/subpkg-world-map/pages/index/index",
+  "watchPaths": ["miniprogram/subpkg-world-map/"],
+  "state": "normal",
+  "devices": ["iphone-standard"],
+  "steps": [
+    {
+      "action": "waitFor",
+      "selector": "#map-reset"
+    },
+    {
+      "action": "input",
+      "selector": ".map-search__input",
+      "value": "吉薩，太陽王的陵墓區"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-results__row",
+        "contains": "吉薩，太陽王的陵墓區"
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".map-results__row"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-sheet__title",
+        "contains": "吉薩，太陽王的陵墓區"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-sheet__findings",
+      "contains": "卡夫拉王坐像"
+    },
+    {
+      "action": "screenshot",
+      "name": "nile-giza"
+    },
+    {
+      "action": "tap",
+      "selector": ".map-sheet__close"
+    },
+    {
+      "action": "input",
+      "selector": ".map-search__input",
+      "value": "古夫金字塔"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-results__row",
+        "contains": "古夫金字塔"
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".map-results__row"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-sheet__title",
+        "contains": "古夫金字塔"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-sheet__coordinates",
+      "contains": "北緯 27.36° · 東經 30.46°"
+    },
+    {
+      "action": "assertVisible",
+      "selector": ".map-sheet__image"
+    },
+    {
+      "action": "screenshot",
+      "name": "nile-pyramid-route"
+    },
+    {
+      "action": "tap",
+      "selector": ".map-sheet__close"
+    },
+    {
+      "action": "input",
+      "selector": ".map-search__input",
+      "value": "胡夫象牙像"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-results__row",
+        "contains": "古夫王的象牙雕像"
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".map-results__row"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-sheet__title",
+        "contains": "古夫王的象牙雕像"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-sheet__facts",
+      "contains": "470"
+    },
+    {
+      "action": "assertVisible",
+      "selector": ".map-sheet__image"
+    },
+    {
+      "action": "screenshot",
+      "name": "nile-ivory"
+    },
+    {
+      "action": "tap",
+      "selector": ".map-sheet__close"
+    },
+    {
+      "action": "input",
+      "selector": ".map-search__input",
+      "value": "阿布辛贝根据地"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-results__row",
+        "contains": "阿布辛貝根據地"
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".map-results__row"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-sheet__title",
+        "contains": "阿布辛貝根據地"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-sheet__findings",
+      "contains": "梅爾內普塔碑文"
+    },
+    {
+      "action": "screenshot",
+      "name": "nile-abu-simbel"
+    },
+    {
+      "action": "tap",
+      "selector": ".map-sheet__close"
+    },
+    {
+      "action": "input",
+      "selector": ".map-search__input",
+      "value": "青尼罗河河口"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-results__row",
+        "contains": "青尼羅河河口"
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".map-results__row"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-sheet__title",
+        "contains": "青尼羅河河口"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-sheet__findings",
+      "contains": "荷魯斯像"
+    },
+    {
+      "action": "screenshot",
+      "name": "nile-estuary"
+    },
+    {
+      "action": "tap",
+      "selector": ".map-sheet__close"
+    },
+    {
+      "action": "input",
+      "selector": ".map-search__input",
+      "value": "波江座"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-results__row",
+        "contains": "波江座"
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".map-results__row"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-sheet__title",
+        "contains": "波江座"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-sheet__coordinates",
+      "contains": "觀測參考"
+    },
+    {
+      "action": "assertVisible",
+      "selector": ".map-sheet__image"
+    },
+    {
+      "action": "screenshot",
+      "name": "nile-eridanus"
+    },
+    {
+      "action": "tap",
+      "selector": ".map-sheet__close"
+    },
+    {
+      "action": "input",
+      "selector": ".map-search__input",
+      "value": "巨爵座"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-results__row",
+        "contains": "巨爵座"
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".map-results__row"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-sheet__title",
+        "contains": "巨爵座"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-sheet__coordinates",
+      "contains": "觀測參考"
+    },
+    {
+      "action": "assertVisible",
+      "selector": ".map-sheet__image"
+    },
+    {
+      "action": "screenshot",
+      "name": "star-queen"
+    },
+    {
+      "action": "tap",
+      "selector": ".map-sheet__close"
+    },
+    {
+      "action": "input",
+      "selector": ".map-search__input",
+      "value": "南魚座"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-results__row",
+        "contains": "南魚座"
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".map-results__row"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".map-sheet__title",
+        "contains": "南魚座"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".map-sheet__coordinates",
+      "contains": "觀測參考"
+    },
+    {
+      "action": "assertVisible",
+      "selector": ".map-sheet__image"
+    },
+    {
+      "action": "screenshot",
+      "name": "star-osiris"
+    },
+    {
+      "action": "tap",
+      "selector": ".map-sheet__close"
+    }
+  ]
+}

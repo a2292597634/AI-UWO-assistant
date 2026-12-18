@@ -1123,6 +1123,7 @@ Page({
   },
 
   onShareFleet() {
+    this.collapseConfig()
     if (this.data.shareStatus === 'generating') return Promise.resolve()
     return checkUnsavedAndProceed(this, { type: 'share' })
   },
@@ -1319,7 +1320,7 @@ Page({
       showError(resultMessage['target-limit'])
       return
     }
-    this.setData({ showTargetPicker: true })
+    this.setData({ expanded: false, showTargetPicker: true })
   },
 
   onTargetPickerClose() {
@@ -1600,6 +1601,10 @@ Page({
   },
 
   // ── 配置：折叠模块 ──
+
+  collapseConfig() {
+    if (this.data.expanded) this.setData({ expanded: false })
+  },
 
   onConfigToggle() {
     this.setData({ expanded: !this.data.expanded })

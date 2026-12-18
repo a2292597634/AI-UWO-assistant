@@ -10,5 +10,5 @@
     data-disabled="{{item.disabled}}"
     aria-role="tab"
     aria-selected="{{value === item.value}}"
-  >{{item.label}}</button>
+  ><text class="mode-tabs__face">{{item.label}}</text></button>
 </view>

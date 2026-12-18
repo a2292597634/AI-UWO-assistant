@@ -13,7 +13,7 @@
       </view>
       <view class="roster__row">
         <input class="roster__query" placeholder="{{role === 'admiral' ? '搜尋提督姓名或職業' : role === 'regular' ? '搜尋姓名或職業' : '搜尋姓名、職業或所屬提督'}}" value="{{q}}" bindinput="search"/>
-        <picker range="{{filters}}" value="{{filter}}" bindchange="filterBy"><view class="roster__filter">{{filters[filter]}} ▾</view></picker>
+        <button class="ui-button ui-button--secondary roster__filter" bindtap="openFilters" hover-class="ui-button--pressed" aria-label="{{filtered ? '篩選（已套用）' : '篩選'}}" aria-expanded="{{filterOpen}}">篩選{{filtered ? ' ✓' : ''}}</button>
       </view>
     </view>
     <scroll-view class="roster__body" scroll-y enhanced bindscrolltolower="more" lower-threshold="250">
@@ -64,5 +64,36 @@
       <button wx:if="{{canUndo}}" class="ui-button ui-button--secondary roster__action" hover-class="ui-button--pressed" bindtap="restore">撤銷</button>
       <button class="ui-button ui-button--primary roster__action" hover-class="ui-button--pressed" bindtap="back">{{fromFleet?'返回配隊':'戰鬥配隊'}}</button>
     </view>
+    <block wx:if="{{filterOpen}}">
+      <view class="roster__mask" bindtap="cancelFilters"></view>
+      <view class="roster__sheet" aria-role="dialog" aria-label="篩選航海士">
+        <view class="roster__row roster__heading">
+          <text class="roster__grow roster__title">篩選航海士</text>
+          <text class="roster__matches" aria-live="polite">{{draftCount}} 位符合條件</text>
+        </view>
+        <scroll-view scroll-y class="roster__body">
+          <view class="roster__label">持有狀態</view>
+          <view class="roster__options">
+            <button wx:for="{{filters}}" wx:key="*this" class="roster__tag roster__owned-{{index}} {{draftOwned === index ? 'roster__active' : ''}}" aria-role="radio" aria-checked="{{draftOwned === index}}" data-field="owned" data-id="{{index}}" bindtap="chooseFilter">{{item}}</button>
+          </view>
+          <block wx:for="{{sections}}" wx:key="field" wx:for-item="section">
+            <view class="roster__label">{{section.title}}</view>
+            <view wx:if="{{section.field === 'selectedSkillCategories'}}" class="roster__options">
+              <button wx:for="{{skillKinds}}" wx:key="id" class="roster__tag {{draft.activeFilter === item.id ? 'roster__active' : ''}}" aria-role="radio" aria-checked="{{draft.activeFilter === item.id}}" data-field="kind" data-id="{{item.id}}" bindtap="chooseFilter">{{item.name}}</button>
+            </view>
+            <view class="roster__options">
+              <button wx:for="{{section.options}}" wx:key="id" class="roster__tag roster__{{section.field}} {{selected[section.field][item.id] ? 'roster__active' : ''}}" aria-role="checkbox" aria-checked="{{!!selected[section.field][item.id]}}" data-field="{{section.field}}" data-id="{{item.id}}" bindtap="chooseFilter">
+                <image wx:if="{{item.iconPath}}" class="roster__option-icon" src="{{item.iconPath}}" mode="aspectFit"/>{{item.name}}
+              </button>
+            </view>
+          </block>
+        </scroll-view>
+        <view class="roster__row roster__apply-row">
+          <button class="ui-button ui-button--secondary roster__reset" bindtap="resetFilters">清除全部</button>
+          <button class="ui-button ui-button--secondary roster__cancel" bindtap="cancelFilters">取消</button>
+          <button class="ui-button ui-button--primary roster__apply" bindtap="applyFilters">套用篩選</button>
+        </view>
+      </view>
+    </block>
   </block>
 </view>

@@ -168,6 +168,8 @@ export interface CanonicalTradeGood {
   lowSeasonIds: string[]
   iconId: string | null
   searchAliases?: string[]
+  preferredPortIds?: string[]
+  localMapIcon?: true
   seasonDataPending?: true
   sourceRefs: { voyageTw: string } | { officialNotice: string }
 }
@@ -176,8 +178,8 @@ export interface CanonicalTradePort {
   id: string
   name: string
   regionName: string | null
-  seasonProfileId: string
-  sourceRefs: { voyageTw: string }
+  seasonProfileId: string | null
+  sourceRefs: CanonicalTradeGood['sourceRefs']
 }
 
 export interface CanonicalTradeSeasonProfile {

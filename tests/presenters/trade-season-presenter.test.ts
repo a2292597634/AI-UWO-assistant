@@ -111,3 +111,43 @@ describe('trade season presenter', () => {
     expect(view.emptyMessage).toBe('目前沒有固定銷售港口矩陣')
   })
 })
+
+it('換貨詳情分開呈現出售偏好及交換材料，隱去未知數量', () => {
+  const view = presentTradeDetail(
+    {
+      ...detail,
+      salesMode: 'barter',
+      salesPortIds: [],
+      preferredPorts: ['威尼斯', '安科納'],
+      exchanges: [
+        {
+          village: '希盧克族的村莊',
+          materials: ['青金石', '乳香黃連木', '考里松', '橄欖油'],
+          conditions: ['出售戰略 Lv.24'],
+        },
+      ],
+    },
+    reference,
+    2,
+  )
+  expect(view.preferredPorts).toBe('威尼斯、安科納')
+  expect(view.exchanges[0]).toEqual({
+    village: '希盧克族的村莊',
+    materials: '青金石、乳香黃連木、考里松、橄欖油',
+    conditions: '出售戰略 Lv.24',
+    amount: '',
+  })
+  expect(view.hasPorts).toBe(false)
+  expect(
+    presentTradeDetail(
+      {
+        ...detail,
+        salesMode: 'barter',
+        salesPortIds: [],
+        exchanges: [{ village: '新村', materials: [], conditions: [] }],
+      },
+      reference,
+      2,
+    ).exchanges[0].materials,
+  ).toBe('材料待確認')
+})

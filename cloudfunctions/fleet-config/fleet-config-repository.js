@@ -5,6 +5,23 @@
  * ownerUid condition. Never accepts ownerUid or openid from the client payload.
  */
 
+// 新端 PG 在交易中可能以通用系統錯誤回報文件缺失，不能只判斷錯誤碼。
+function getOptionalDocument(doc, key) {
+  return doc.get().catch((error) => {
+    if (
+      error?.errCode === -501001 &&
+      error.message === 'document.get:fail -501001 resource system error. Document not found'
+    )
+      return { data: null }
+    if (
+      (error?.errCode === -1 || error?.errCode === '-1') &&
+      error.message === 'document.get:fail document with _id ' + key + ' does not exist'
+    )
+      return { data: null }
+    throw error
+  })
+}
+
 const COLLECTION = 'fleet_configs'
 const OWNER_LOCK_COLLECTION = 'fleet_config_owner_locks'
 
@@ -197,7 +214,7 @@ function createRepository(db) {
    */
   async function getOwnerLockSeed(ownerUid) {
     const lockId = getOwnerLockId(ownerUid)
-    const current = await ownerLockCollection.doc(lockId).get()
+    const current = await getOptionalDocument(ownerLockCollection.doc(lockId), lockId)
     if (current?.data?.ownerUid === ownerUid && current.data.configs) {
       return normalizeOwnerLockState(current.data, ownerUid, createOwnerLockState(ownerUid))
     }
@@ -223,7 +240,7 @@ function createRepository(db) {
 
     return db.runTransaction(async (transaction) => {
       const lockDoc = transaction.collection(OWNER_LOCK_COLLECTION).doc(lockId)
-      const current = await lockDoc.get()
+      const current = await getOptionalDocument(lockDoc, lockId)
       const state = normalizeOwnerLockState(current?.data, ownerUid, seed)
       const result = await operation({
         transaction,
@@ -556,4 +573,4 @@ function createRepository(db) {
   }
 }
 
-module.exports = { createRepository, getOwnerLockId, getStoredScope }
+module.exports = { getOptionalDocument, createRepository, getOwnerLockId, getStoredScope }

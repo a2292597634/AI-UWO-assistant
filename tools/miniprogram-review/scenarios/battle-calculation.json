@@ -6,6 +6,7 @@
     "miniprogram/components/fleet-calculation-panel/",
     "miniprogram/components/result-preview-sheet/",
     "miniprogram/components/skill-picker-sheet/",
+    "miniprogram/components/officer-action-sheet/",
     "miniprogram/components/skill-icon/",
     "miniprogram/presenters/battle-fleet-presenter.ts",
     "miniprogram/presenters/fleet-proposal-presenter.ts",
@@ -19,6 +20,9 @@
   "devices": ["iphone-small", "iphone-standard", "android-large"],
   "steps": [
     { "action": "waitFor", "selector": ".fleet-context" },
+    { "action": "tap", "selector": ".config-bar__config-toggle" },
+    { "action": "waitFor", "selector": ".config-bar__content" },
+    { "action": "screenshot", "name": "battle-config-expanded" },
     { "action": "scrollElement", "selector": ".fleet-scroll", "distance": 350 },
     { "action": "tap", "selector": ".target-actions .ui-button--secondary" },
     { "action": "waitFor", "selector": ".skill-picker-sheet--sheet" },
@@ -27,6 +31,7 @@
       "selector": ".skill-picker-sheet__category-scroll-hint",
       "contains": "向右滑動可查看更多分類"
     },
+    { "action": "assertExists", "selector": ".config-bar__content", "exists": false },
     { "action": "screenshot", "name": "battle-skill-picker-compact-width" },
     { "action": "tap", "selector": ".skill-picker-sheet--sheet .skill-picker-sheet__select" },
     { "action": "waitFor", "selector": ".target-row__progress" },

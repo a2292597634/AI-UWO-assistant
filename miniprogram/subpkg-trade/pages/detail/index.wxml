@@ -47,12 +47,26 @@
       </view>
     </view>
 
-    <view class="trade-detail__current">
+    <view wx:if="{{exchanges.length || preferredPorts}}" class="trade-exchange">
+      <view wx:if="{{exchanges.length}}" class="trade-exchange__heading">村莊換貨</view>
+      <view wx:for="{{exchanges}}" wx:key="village" class="trade-exchange__row">
+        <view class="trade-exchange__village">{{item.village}}</view>
+        <view class="trade-exchange__materials">{{item.materials}}</view>
+        <view wx:if="{{item.conditions}}" class="trade-exchange__note">{{item.conditions}}</view>
+        <view wx:if="{{item.amount}}" class="trade-exchange__note">{{item.amount}}</view>
+      </view>
+      <view wx:if="{{preferredPorts}}" class="trade-exchange__row">
+        <view class="trade-exchange__heading">出售偏好港口</view>
+        <text class="trade-exchange__ports">{{preferredPorts}}</text>
+      </view>
+    </view>
+
+    <view wx:if="{{!exchanges.length || hasPorts}}" class="trade-detail__current">
       <text>目前遊戲月份：{{currentMonthLabel}}</text>
       <text class="trade-detail__current-note">以 2026 年 9 月 3 日 09:00（中國大陸時間）為 12 月基準</text>
     </view>
 
-    <view wx:if="{{!seasonDataPending}}" class="trade-legend">
+    <view wx:if="{{!seasonDataPending && (!exchanges.length || hasPorts)}}" class="trade-legend">
       <view class="trade-legend__heading">
         <text class="trade-legend__title">季節／天候</text>
         <view class="trade-legend__status">
@@ -88,7 +102,8 @@
           <text>{{item.portName}}</text>
           <text wx:if="{{item.regionName}}" class="trade-port-card__region"> · {{item.regionName}}</text>
         </view>
-        <view wx:if="{{!seasonDataPending}}" class="trade-month-grid">
+        <text wx:if="{{!seasonDataPending && !item.months[0].seasonId}}" class="trade-port-card__region">此港季節資料待確認</text>
+        <view wx:elif="{{!seasonDataPending}}" class="trade-month-grid">
           <view
             wx:for="{{item.months}}"
             wx:key="month"
@@ -102,7 +117,7 @@
       </view>
     </view>
 
-    <view wx:if="{{!hasPorts}}" class="trade-detail__empty">
+    <view wx:if="{{!hasPorts && !exchanges.length && !preferredPorts}}" class="trade-detail__empty">
       <text class="trade-detail__empty-title">{{emptyMessage}}</text>
       <text class="trade-detail__empty-hint">此貿易品沒有可對應的固定銷售港口。</text>
     </view>

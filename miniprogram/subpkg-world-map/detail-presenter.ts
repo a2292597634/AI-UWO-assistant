@@ -86,6 +86,9 @@ function atPosition(records: MapCoordinateResources[] | undefined, position: Poi
   )
 }
 
+const discoveryIcon = (target: RuntimeMapPlace) =>
+  target.hasImage ? '/subpkg-world-map/assets/discoveries/' + target.id + '.png' : ''
+
 export function presentWorldMapDetail(
   place: RuntimeMapPlace,
   position: Point,
@@ -104,15 +107,24 @@ export function presentWorldMapDetail(
   return {
     id: place.id,
     title: place.name,
+    iconPath: discoveryIcon(place),
+    namePending: !!place.namePending,
+    origin: place.location?.kind === 'reference' ? (place.location.origin ?? '') : '',
+    findings: place.findings ?? [],
+    preferredGoods: (place.preferredGoods ?? []).map(withIcon),
     layer: place.layer,
     caption: describeMapPlace(place) + rank,
     coordinateLabel: salvage
       ? '打撈經緯'
       : place.location?.kind === 'reference'
         ? '參考位置'
-        : constellationClue
-          ? '線索經緯'
-          : '海圖經緯',
+        : place.category === '天文' &&
+            place.method === '海上探索' &&
+            place.location?.kind === 'game'
+          ? '觀測參考'
+          : constellationClue
+            ? '線索經緯'
+            : '海圖經緯',
     coordinates: `${lat} · ${lon}`,
     sourceCoordinateLabel: place.location ? '海圖格網' : '來源格網',
     locationNote: constellationClue

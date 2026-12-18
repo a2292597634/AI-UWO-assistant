@@ -1,5 +1,7 @@
+import type { RuntimeMapPlace } from '../../miniprogram/subpkg-world-map/map-data'
 import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import type {
+  RuntimeTradeExchange,
   RuntimeTradeGoodDetail,
   RuntimeTradeGoodIndexEntry,
   RuntimeTradePortReference,
@@ -98,7 +100,26 @@ export const buildTradeGoodDetails = (
   dataset: CanonicalTradeDataset,
   dependencies?: AssetDependencyIndex,
   manifest?: RuntimeAssetUrlManifest,
+  places: readonly RuntimeMapPlace[] = [],
 ): Record<string, RuntimeTradeGoodDetail> => {
+  const portNames = new Map(dataset.ports.map((port) => [port.id, port.name]))
+  const exchanges = new Map<string, RuntimeTradeExchange[]>()
+  for (const place of places) {
+    for (const barter of place.barters ?? []) {
+      if (!barter.showInTrade) continue
+      const entries = exchanges.get(barter.product.id) ?? []
+      entries.push({
+        village: place.name,
+        materials: barter.requirements.map((g) =>
+          g.quantity ? g.name + ' ×' + g.quantity : g.name,
+        ),
+        conditions: barter.conditions ?? [],
+        ...(barter.product.quantity && { quantity: barter.product.quantity }),
+        ...(barter.maxQuantity && { maxQuantity: barter.maxQuantity }),
+      })
+      exchanges.set(barter.product.id, entries)
+    }
+  }
   const details: Record<string, RuntimeTradeGoodDetail> = {}
   for (const trade of sortedGoods(dataset)) {
     details[trade.id] = {
@@ -109,6 +130,14 @@ export const buildTradeGoodDetails = (
       rank: trade.rank,
       salesMode: trade.salesMode,
       salesPortIds: [...trade.salesPortIds],
+      ...(trade.preferredPortIds && {
+        preferredPorts: trade.preferredPortIds.map((id) => {
+          const name = portNames.get(id)
+          if (!name) throw new Error('找不到出售偏好港口：' + id)
+          return name
+        }),
+      }),
+      ...(exchanges.has(trade.id) && { exchanges: exchanges.get(trade.id) }),
       peakSeasonIds: [...trade.peakSeasonIds],
       lowSeasonIds: [...trade.lowSeasonIds],
       ...(trade.seasonDataPending && { seasonDataPending: true }),
@@ -137,6 +166,7 @@ export const writeTradeRuntimeData = (
   subpackageDir: string,
   dependencies?: AssetDependencyIndex,
   manifest?: RuntimeAssetUrlManifest,
+  places: readonly RuntimeMapPlace[] = [],
 ): void => {
   mkdirSync(legacyOutputDir, { recursive: true })
   mkdirSync(subpackageDir, { recursive: true })
@@ -150,7 +180,7 @@ export const writeTradeRuntimeData = (
 
   const index = buildTradeGoodsIndex(dataset, dependencies, manifest)
   const reference = buildTradeReference(dataset)
-  const details = buildTradeGoodDetails(dataset, dependencies, manifest)
+  const details = buildTradeGoodDetails(dataset, dependencies, manifest, places)
   writeModule(subpackageDir + '/trade-goods.js', index)
   writeModule(subpackageDir + '/trade-reference.js', reference)
 

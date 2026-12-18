@@ -20,7 +20,10 @@ export const tradeIconUrl = (imageId: string): string =>
 const compareUtf8 = (left: string, right: string): number =>
   Buffer.from(left, 'utf8').compare(Buffer.from(right, 'utf8'))
 
-export const buildTradeIconSources = (trades: readonly CanonicalTradeGood[]): TradeIconSource[] => {
+/** 已發布的手工補圖也參與依賴索引，但不從 Voyage 下載。 */
+export const buildTradeIconIndex = (
+  trades: readonly CanonicalTradeGood[],
+): Omit<TradeIconSource, 'url'>[] => {
   const sources = new Map<string, string[]>()
 
   for (const trade of trades) {
@@ -36,7 +39,12 @@ export const buildTradeIconSources = (trades: readonly CanonicalTradeGood[]): Tr
     .map(([imageId, tradeIds]) => ({
       imageId,
       filename: tradeIconFilename(imageId),
-      url: tradeIconUrl(imageId),
       tradeIds: tradeIds.sort(compareUtf8),
     }))
 }
+
+export const buildTradeIconSources = (trades: readonly CanonicalTradeGood[]): TradeIconSource[] =>
+  buildTradeIconIndex(trades.filter((trade) => 'voyageTw' in trade.sourceRefs)).map((entry) => ({
+    ...entry,
+    url: tradeIconUrl(entry.imageId),
+  }))
