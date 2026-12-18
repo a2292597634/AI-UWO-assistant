@@ -22,6 +22,8 @@ interface HomePageData {
 interface HomePageConfig {
   data: HomePageData
   onLoad(): void
+  onShareAppMessage(): { title: string; path: string; imageUrl: string }
+  onShareTimeline(): { title: string; query: string; imageUrl: string }
   onBannerError(): void
   onModuleIconError(event: WechatMiniprogram.BaseEvent): void
   onModuleTap(event: WechatMiniprogram.BaseEvent): void
@@ -36,6 +38,7 @@ let homePage: HomePageConfig
 
 const wxStub = {
   navigateTo: vi.fn(),
+  showShareMenu: vi.fn(),
 }
 
 const createPageInstance = (): HomePageInstance => {
@@ -80,6 +83,27 @@ const homeWxss = fs.readFileSync(
 )
 
 describe('首頁功能入口', () => {
+  it('僅由原生選單分享首頁，聊天和朋友圈使用不同尺寸封面', async () => {
+    const page = createPageInstance()
+    page.onLoad()
+    expect(wxStub.showShareMenu).toHaveBeenCalledWith({
+      menus: ['shareAppMessage', 'shareTimeline'],
+    })
+    const chat = page.onShareAppMessage()
+    const timeline = page.onShareTimeline()
+    expect(chat.path).toBe('/pages/home/index')
+    expect(chat.title).toContain('航海助手')
+    expect(timeline).toMatchObject({ title: chat.title, query: '' })
+    expect(homeWxml).not.toContain('open-type="share"')
+    const sharp = (await import('sharp')).default
+    for (const [imageUrl, ratio] of [
+      [chat.imageUrl, 1.25],
+      [timeline.imageUrl, 1],
+    ] as const) {
+      const meta = await sharp(path.join(__dirname, '../../miniprogram', imageUrl)).metadata()
+      expect(meta.width / meta.height).toBe(ratio)
+    }
+  })
   it('首頁次級入口只顯示資料錯誤回報，且可開啟回報頁', () => {
     const page = createPageInstance()
     expect(page.data.supportEntries.map((entry) => entry.id)).toEqual(['error-report'])

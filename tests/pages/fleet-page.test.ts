@@ -891,7 +891,7 @@ describe('battle fleet share generation', () => {
       await generation
 
       expect(page.data.shareStatus).toBe('error')
-      expect(page.data.shareError).toBe('分享圖生成逾時，請重試')
+      expect(page.data.shareError).toBe('分享图生成超时，请重试')
     } finally {
       vi.useRealTimers()
     }
@@ -910,7 +910,7 @@ describe('battle fleet share generation', () => {
       await generation
 
       expect(page.data.shareStatus).toBe('error')
-      expect(page.data.shareError).toBe('分享圖生成逾時，請重試')
+      expect(page.data.shareError).toBe('分享图生成超时，请重试')
     } finally {
       vi.useRealTimers()
     }
@@ -928,7 +928,7 @@ describe('battle fleet share generation', () => {
       await generation
 
       expect(page.data.shareStatus).toBe('error')
-      expect(page.data.shareError).toBe('分享圖生成逾時，請重試')
+      expect(page.data.shareError).toBe('分享图生成超时，请重试')
     } finally {
       vi.useRealTimers()
     }
@@ -955,7 +955,7 @@ describe('battle fleet share generation', () => {
     expect(wxStub.showShareImageMenu).toHaveBeenCalledWith(
       expect.objectContaining({
         path: 'wxfile://fleet-share.png',
-        entrancePath: 'pages/home/index',
+        entrancePath: 'subpkg-fleet/pages/index/index',
       }),
     )
   })

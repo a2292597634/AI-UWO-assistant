@@ -5,7 +5,8 @@ Component({
 
   properties: {
     visible: { type: Boolean, value: false },
-    title: { type: String, value: '分享圖預覽' },
+    title: { type: String, value: '分享图预览' },
+    hasCode: { type: Boolean, value: true },
     imagePath: { type: String, value: '' },
     status: { type: String, value: 'ready' },
     errorMessage: { type: String, value: '' },

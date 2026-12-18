@@ -112,3 +112,17 @@
   overflow-wrap: anywhere;
   white-space: normal;
 }
+
+.fleet-share-preview__hint,
+.fleet-share-preview__loading {
+  flex: none;
+  display: block;
+  line-height: 1.5;
+  font-size: var(--uwo-font-size-supporting);
+  color: var(--uwo-color-text-secondary);
+  padding: var(--uwo-space-3) 0;
+}
+.fleet-share-preview__loading {
+  padding: var(--uwo-space-8) 0 calc(var(--uwo-space-8) + env(safe-area-inset-bottom));
+  text-align: center;
+}

@@ -41,13 +41,13 @@
         <rich-text wx:else nodes="{{item.nodes}}" />
       </block>
     </view>
-    <view class="announcement-article__actions">
+    <view wx:if="{{!singlePage}}" class="announcement-article__actions">
       <template is="notice-reminder" data="{{reminder, reminderBusy, reminderRewarded}}" />
       <button
         class="ui-button announcement-article__share"
-        open-type="share"
+        bindtap="openShare"
         hover-class="ui-button--pressed"
-        aria-label="分享這則公告"
+        aria-label="分享这则公告"
       >
         <image
           class="announcement-article__share-icon"
@@ -58,6 +58,25 @@
         <text>分享</text>
       </button>
     </view>
+    <canvas wx:if="{{shareStatus !== 'idle'}}" type="2d" id="announcement-poster" class="announcement-poster" aria-hidden="true" />
+    <share-preview
+      visible="{{shareStatus !== 'idle'}}"
+      status="{{shareStatus}}"
+      title="{{shareStatus === 'options' ? '分享公告' : '公告海报'}}"
+      image-path="{{shareImagePath}}"
+      has-code="{{shareHasCode}}"
+      error-message="海报生成失败，请重试"
+      bind:share="onShareImage"
+      bind:save="onSaveImage"
+      bind:retry="createPoster"
+      bind:close="closeShare"
+    >
+      <view class="announcement-options">
+        <button class="ui-button ui-button--primary announcement-options__send" open-type="share" hover-class="ui-button--pressed">发送给好友或群聊</button>
+        <button class="ui-button ui-button--secondary announcement-options__poster" bindtap="createPoster" hover-class="ui-button--pressed">生成海报</button>
+        <text class="announcement-options__hint">分享到朋友圈，请点右上角「···」</text>
+      </view>
+    </share-preview>
     <template is="notice-reminder-feedback" data="{{reminder, reminderBusy, reminderMessage}}" />
   </view>
 </view>

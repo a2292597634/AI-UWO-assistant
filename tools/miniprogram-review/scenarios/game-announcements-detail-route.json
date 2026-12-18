@@ -57,6 +57,48 @@
     {
       "action": "screenshot",
       "name": "announcement-share-after-scroll"
+    },
+    {
+      "action": "tap",
+      "selector": ".announcement-article__share"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".announcement-options__send",
+      "timeoutMs": 4000
+    },
+    {
+      "action": "screenshot",
+      "name": "announcement-share-options"
+    },
+    {
+      "action": "tap",
+      "selector": ".announcement-options__poster"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".fleet-share-preview__image",
+      "timeoutMs": 18000
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 750
+    },
+    {
+      "action": "screenshot",
+      "name": "announcement-poster"
+    },
+    {
+      "action": "tap",
+      "selector": ".fleet-share-preview__close"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".fleet-share-preview__image",
+        "exists": false
+      }
     }
   ],
   "watchPaths": [
@@ -65,6 +107,10 @@
     "miniprogram/subpkg-game-announcements/styles/announcements.wxss",
     "miniprogram/runtime/game-announcement-subscription-service.ts",
     "miniprogram/runtime/subscription-ad-units.ts",
-    "miniprogram/runtime/major-event-reminder-platform.ts"
+    "miniprogram/runtime/major-event-reminder-platform.ts",
+    "miniprogram/runtime/share-image.ts",
+    "miniprogram/components/fleet-share-preview/",
+    "miniprogram/assets/ui/home-share-chat.jpg",
+    "data/master/ui-assets/home-share-source.png"
   ]
 }

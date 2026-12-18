@@ -1,6 +1,9 @@
 import { ownership } from '../../../runtime/ownership-service'
 import { lockedConflicts } from '../../../domain/ownership'
 import { paidFrames } from '../../../runtime/paid-store'
+import { getShareCode } from '../../../runtime/game-announcements-service'
+import { shareImage, saveImage } from '../../../runtime/share-image'
+import { fleetShareRoutes } from '../../../contracts/fleet-share'
 import { createFleetExitGuard } from '../../../runtime/fleet-exit-guard'
 import {
   FleetCalculationRunner,
@@ -66,7 +69,6 @@ import type { BattleFleetPageData } from '../../../presenters/battle-fleet-prese
 import type { SkillSheetView } from '../../../presenters/skill-sheet'
 import { buildBattleFleetShareViewModel } from '../../../presenters/fleet-share-presenter'
 import {
-  QR_PATH,
   drawFleetShareImage,
   getShareCanvasDimensions,
 } from '../../../runtime/fleet-share-renderer'
@@ -125,6 +127,7 @@ interface FleetPageData extends BattleFleetPageData {
   canCopyTargets: boolean
   canUndoProposal: boolean
   shareStatus: FleetShareStatus
+  shareHasCode: boolean
   shareImagePath: string
   shareError: string | null
   shareDegradedAssetCount: number
@@ -363,6 +366,7 @@ const emptyPageData: FleetPageData = {
   proposalPreview: null,
   canUndoProposal: false,
   shareStatus: 'idle',
+  shareHasCode: false,
   shareImagePath: '',
   shareError: null,
   shareDegradedAssetCount: 0,
@@ -651,10 +655,10 @@ const exportShareCanvas = (
 
 const resolveShareError = (error: unknown): string => {
   const message = error instanceof Error ? error.message : String(error)
-  if (message.includes('首頁碼素材缺失')) return '首頁碼素材缺失，暫時無法生成分享圖'
-  if (message.includes('逾時')) return '分享圖生成逾時，請重試'
-  if (message.includes('畫布')) return '分享圖畫布初始化失敗，請重試'
-  return '分享圖生成失敗，請重試'
+  if (message.includes('小程序码加载失败')) return '小程序码加载失败，请重试'
+  if (message.includes('逾時')) return '分享图生成超时，请重试'
+  if (message.includes('畫布')) return '分享画布初始化失败，请重试'
+  return '分享图生成失败，请重试'
 }
 
 const generateShareImage = async (page: FleetPageLike): Promise<void> => {
@@ -671,20 +675,23 @@ const generateShareImage = async (page: FleetPageLike): Promise<void> => {
       state.officers,
       state.skills,
       state.configName,
-      QR_PATH,
+      '',
     )
+    const code = getShareCode({ target: 'battle' })
     const layout = measureBattleFleetShare(view)
     await setDataAndWait(page, {
       shareCanvasWidth: layout.width,
       shareCanvasHeight: layout.height,
     })
     const canvas = await selectShareCanvas()
+    view.qrPath = await code
     const report = await drawFleetShareImage(canvas, view, layout)
-    if (report.fatalAssetMissing) throw new Error('首頁碼素材缺失')
+    if (report.fatalAssetMissing) throw new Error('小程序码加载失败')
     await waitForCanvasPaint(canvas)
     const imagePath = await exportShareCanvas(page, canvas, layout)
     page.setData({
       shareStatus: 'ready',
+      shareHasCode: Boolean(view.qrPath),
       shareImagePath: imagePath,
       shareDegradedAssetCount: report.degradedAssetCount,
       shareError: null,
@@ -1171,29 +1178,12 @@ Page({
     })
   },
 
-  async onShareImage() {
-    const imagePath = this.data.shareImagePath
-    if (!imagePath) return
-    try {
-      await wx.showShareImageMenu({
-        path: imagePath,
-        needShowEntrance: true,
-        entrancePath: 'pages/home/index',
-      })
-    } catch {
-      showError('目前版本暫不支援直接分享，請先保存圖片')
-    }
+  onShareImage() {
+    return shareImage(this.data.shareImagePath, fleetShareRoutes.battle)
   },
 
-  async onSaveShareImage() {
-    const imagePath = this.data.shareImagePath
-    if (!imagePath) return
-    try {
-      await wx.saveImageToPhotosAlbum({ filePath: imagePath })
-      showError('分享圖已保存到相冊')
-    } catch {
-      showError('請在小程式設定中開啟相冊權限')
-    }
+  onSaveShareImage() {
+    return saveImage(this.data.shareImagePath)
   },
 
   onShareRetry() {

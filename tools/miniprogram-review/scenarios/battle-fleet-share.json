@@ -16,7 +16,10 @@
     "miniprogram/assets/ui/share-action-icon.png",
     "data/master/ui-assets/share-action-icon-source.png",
     "tools/ui-assets/config.ts",
-    "tools/ui-assets/build-ui-assets.ts"
+    "tools/ui-assets/build-ui-assets.ts",
+    "miniprogram/runtime/share-image.ts",
+    "miniprogram/contracts/fleet-share.ts",
+    "miniprogram/presenters/fleet-share-presenter.ts"
   ],
   "fixture": "ownership",
   "state": "normal",
@@ -63,7 +66,7 @@
     {
       "action": "assertText",
       "selector": "xpath://text[contains(@class, \"fleet-share-preview__title\")]",
-      "equals": "分享圖預覽"
+      "equals": "分享图预览"
     },
     {
       "action": "screenshot",
