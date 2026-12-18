@@ -1,5 +1,7 @@
 import { getDatasetMeta } from '../../runtime/main-data-store'
 
+const shareTitle = '航海助手｜航海士查询与舰队搭配'
+
 const errorReportEntry = {
   id: 'error-report',
   name: '資料錯誤回報',
@@ -74,8 +76,21 @@ Page({
   },
 
   onLoad() {
+    wx.showShareMenu?.({ menus: ['shareAppMessage', 'shareTimeline'] })
     const meta = getDatasetMeta()
     this.setData({ count: meta.officerCount })
+  },
+
+  onShareAppMessage() {
+    return {
+      title: shareTitle,
+      path: '/pages/home/index',
+      imageUrl: '/assets/ui/home-share-chat.jpg',
+    }
+  },
+
+  onShareTimeline() {
+    return { title: shareTitle, query: '', imageUrl: '/assets/ui/home-share-timeline.jpg' }
   },
 
   onBannerError() {

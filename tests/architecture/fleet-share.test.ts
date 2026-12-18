@@ -15,9 +15,9 @@ describe('配隊分享圖架構契約', () => {
     expect(existsSync(resolve(root, 'miniprogram/components/fleet-share-preview/index.json'))).toBe(
       true,
     )
-    expect(wxml).toContain('分享圖片')
-    expect(wxml).toContain('保存到相冊')
-    expect(wxml).toContain('關閉')
+    expect(wxml).toContain('分享图片')
+    expect(wxml).toContain('保存到相册')
+    expect(wxml).toContain('关闭')
     expect(wxml).toContain('bindtap="onShare"')
     expect(wxml).toContain('bindtap="onSave"')
     expect(wxml).toContain('bindtap="onClose"')
@@ -31,7 +31,7 @@ describe('配隊分享圖架構契約', () => {
     expect(componentWxml).toContain('{{title}}')
     expect(componentWxml).toContain('scroll-into-view="{{automationScrollIntoView}}"')
     expect(componentWxml).toContain('id="fleet-share-preview__bottom-anchor"')
-    expect(componentScript).toContain("title: { type: String, value: '分享圖預覽' }")
+    expect(componentScript).toContain("title: { type: String, value: '分享图预览' }")
     expect(componentScript).toContain("automationScrollIntoView: { type: String, value: '' }")
     for (const relativePath of [
       'miniprogram/subpkg-fleet/pages/index/index.wxml',
@@ -104,7 +104,7 @@ describe('配隊分享圖架構契約', () => {
     }
   })
 
-  it('Runtime 分享模組維持離線素材邊界並使用首頁入口字串', () => {
+  it('Runtime 只繪製已提供的碼，禁止降級到舊端首頁碼', () => {
     const files = [
       'miniprogram/runtime/fleet-share-layout.ts',
       'miniprogram/runtime/fleet-share-renderer.ts',
@@ -117,10 +117,13 @@ describe('配隊分享圖架構契約', () => {
       expect(source).not.toContain('wx.cloud')
       expect(source).not.toMatch(/from ['"]node:/)
     }
-    expect(read('miniprogram/runtime/fleet-share-renderer.ts')).toContain(
+    expect(read('miniprogram/runtime/fleet-share-renderer.ts')).not.toContain(
       "'/assets/ui/mini-program-home-code.png'",
     )
-    expect(read('miniprogram/contracts/fleet-share.ts')).toContain("'pages/home/index'")
+    expect(read('miniprogram/contracts/fleet-share.ts')).toContain("'pages/adventure-fleet/index'")
+    expect(read('miniprogram/contracts/fleet-share.ts')).toContain(
+      "'subpkg-fleet/pages/index/index'",
+    )
   })
 
   it('Canvas 視覺層先鋪品質背景、再繪製頭像，並以分區底框區分技能', () => {
@@ -180,8 +183,8 @@ describe('配隊分享圖架構契約', () => {
     expect(source).toContain('冒險配隊記錄')
     expect(source).toContain('定航向・統全艦・赴遠洋')
     expect(source).toContain('向未知海域・寫下下一段航跡')
-    expect(source).toContain('一圖收艦・掃碼回到航海日誌')
-    expect(source).toContain('掃描進入小程式首頁')
+    expect(source).toContain('航海助手')
+    expect(source).toContain('扫码进入冒险配队')
     expect(source).not.toContain('戰鬥配隊分享')
     expect(source).not.toContain('冒險配隊分享')
     expect(source).not.toMatch(/[⚓🧭🌊]/u)

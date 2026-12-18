@@ -21,7 +21,6 @@ import {
 } from '../domain/adventure-fleet'
 import { buildOfficerVisuals } from './officer-visuals'
 
-const ENTRANCE_PATH = 'pages/home/index' as const
 const OFFICER_SLOT_COUNT = 11
 const RARITY_ORDER: readonly FleetShareRarity[] = ['S', 'A', 'B', 'C']
 
@@ -150,7 +149,6 @@ export const buildBattleFleetShareViewModel = (
     .map((ship) => buildBattleShip(ship, toOfficerMap(officerList), skills))
     .filter((ship) => ship.officerSlots.some(Boolean)),
   qrPath,
-  entrancePath: ENTRANCE_PATH,
 })
 
 const adventureRelations = (
@@ -239,6 +237,5 @@ export const buildAdventureFleetShareViewModel = (
     skills: shareSkills,
     presetRangeEmpty: shareSkills.length === 0,
     qrPath,
-    entrancePath: ENTRANCE_PATH,
   }
 }

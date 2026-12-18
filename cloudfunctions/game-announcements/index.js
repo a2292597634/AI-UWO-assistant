@@ -8,6 +8,10 @@ const command = db.command
 
 exports.main = createAnnouncementHandler(
   {
+    async createCode(options) {
+      const { buffer } = await cloud.openapi.wxacode.getUnlimited(options)
+      return buffer
+    },
     async detail(id) {
       const { data } = await collection.where({ _id: id }).limit(1).get()
       return data[0]

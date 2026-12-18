@@ -76,6 +76,42 @@ describe('官方公告採集', () => {
   })
 })
 
+describe('分享碼', () => {
+  it('只為兩個配隊入口和存在的公告生成正式版碼，禁止自訂路徑和場景', async () => {
+    const calls: unknown[] = []
+    const handler = api().createService({
+      detail: async (id: string) => (id === recentId ? { _id: id } : null),
+      createCode: async (options: unknown) => {
+        calls.push(options)
+        return Buffer.from([255, 216, 255, 224, 0, 1, 255, 217])
+      },
+    })
+    const code = (params: object) =>
+      handler({ action: 'shareCode', userInfo: { appId: 'untrusted' }, ...params })
+    for (const bad of [
+      { target: 'other' },
+      { target: 'constructor' },
+      { target: 'battle', page: 'a' },
+      { target: 'adventure', scene: 'x' },
+      { target: 'announcement', id: olderId },
+      { target: 'announcement', id: 1 },
+    ]) {
+      expect((await code(bad)).ok).toBe(false)
+    }
+    expect(calls).toEqual([])
+    for (const target of ['adventure', 'battle', 'announcement']) {
+      const result = await code(target === 'announcement' ? { target, id: recentId } : { target })
+      expect(result).toEqual({ ok: true, data: { base64: '/9j/4AAB/9k=' } })
+    }
+    const config = { width: 430, envVersion: 'release', checkPath: true }
+    expect(calls).toEqual([
+      { ...config, page: 'pages/adventure-fleet/index', scene: 'adventure' },
+      { ...config, page: 'subpkg-fleet/pages/index/index', scene: 'battle' },
+      { ...config, page: 'subpkg-game-announcements/pages/detail/index', scene: recentId },
+    ])
+  })
+})
+
 describe('公告查詢', () => {
   it('以合法游標分頁，將搜尋關鍵字轉成規範化的常值', async () => {
     let request

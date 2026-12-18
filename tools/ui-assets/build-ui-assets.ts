@@ -140,16 +140,13 @@ const png = async (
 const optimizedPng = (input: string): Promise<Buffer> =>
   sharp(input).png({ palette: true, compressionLevel: 9, quality: 100, effort: 10 }).toBuffer()
 
-const jpeg = async (
-  input: string,
-  width: number,
-  height: number,
-  maxBytes: number,
-): Promise<Buffer> => {
-  for (const quality of [78, 74, 70, 66]) {
+const jpeg = async (input: string, recipe: UiAssetRecipe): Promise<Buffer> => {
+  const { width = 750, height = 320, maxBytes, compactJpeg = false } = recipe
+  const levels = compactJpeg ? [74, 70, 66, 63, 60, 56, 52, 48, 45] : [78, 74, 70, 66]
+  for (const quality of levels) {
     const output = await sharp(input)
       .resize(width, height, { fit: 'cover' })
-      .jpeg({ quality, chromaSubsampling: '4:2:0' })
+      .jpeg({ quality, mozjpeg: compactJpeg, chromaSubsampling: '4:2:0' })
       .toBuffer()
     if (output.byteLength <= maxBytes) return output
   }
@@ -163,7 +160,7 @@ const buildOne = async (recipe: UiAssetRecipe, sourceRoot: string): Promise<Buil
     recipe.mode === 'copy-png'
       ? await optimizedPng(sourcePath)
       : recipe.mode === 'banner-jpeg'
-        ? await jpeg(sourcePath, recipe.width ?? 750, recipe.height ?? 320, recipe.maxBytes)
+        ? await jpeg(sourcePath, recipe)
         : recipe.mode === 'resize-png'
           ? await png(sourcePath, recipe.width ?? 0, recipe.height ?? 0, recipe.paletteColors)
           : await sharp(sourcePath)

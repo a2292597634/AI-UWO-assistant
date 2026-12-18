@@ -103,6 +103,7 @@ const createFixtureSources = async (sourceRoot: string) => {
     ...[1, 2, 3].map((kind) => writePng(join(original, `uwo_icon_class_${kind}.png`))),
     writePng(join(original, 'gender_f.png')),
     writePng(join(original, 'gender_m.png')),
+    writePng(join(sourceRoot, 'home-share-source.png'), 600, 600),
     writePng(join(original, 'mini-program-home-code.png'), 320, 320),
     ...['down', 'up'].map((direction) =>
       writePng(join(original, `uwo_disclosure_chevron_${direction}.png`), 60, 60, {
@@ -198,6 +199,16 @@ describe('buildUiAssets', () => {
         .every((file) => file.outputTransparentBounds !== undefined),
     ).toBe(true)
     expect(banner?.outputTransparentBounds).toBeUndefined()
+    expect(files.find((f) => f.id === 'home-share-chat')).toMatchObject({
+      width: 500,
+      height: 400,
+      output: 'home-share-chat.jpg',
+    })
+    expect(files.find((f) => f.id === 'home-share-timeline')).toMatchObject({
+      width: 240,
+      height: 240,
+      output: 'home-share-timeline.jpg',
+    })
     expect(fleetShareMap).toMatchObject({
       output: 'fleet-share-map.jpg',
       mimeType: 'image/jpeg',

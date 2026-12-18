@@ -150,3 +150,30 @@ button.announcement-article__share {
   background: var(--uwo-color-surface-muted);
   text-align: center;
 }
+
+.announcement-poster {
+  position: fixed;
+  top: 0;
+  left: -800px;
+  width: 750px;
+  height: 990px;
+  pointer-events: none;
+}
+
+.announcement-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uwo-space-4);
+  padding: var(--uwo-space-6) 0 calc(var(--uwo-space-6) + env(safe-area-inset-bottom));
+}
+
+.announcement-options button {
+  width: 100% !important;
+  margin: 0;
+}
+
+.announcement-options__hint {
+  color: var(--uwo-color-text-secondary);
+  font-size: var(--uwo-font-size-supporting);
+  text-align: center;
+}

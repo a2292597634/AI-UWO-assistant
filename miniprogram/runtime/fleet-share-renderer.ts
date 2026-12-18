@@ -1,3 +1,4 @@
+import { getCatalog, getSkills } from './main-data-store'
 import type {
   AdventureFleetShareGroup,
   BattleFleetShareShipView,
@@ -22,7 +23,6 @@ type ShareCanvas = WechatMiniprogram.Canvas
 type ShareContext = WechatMiniprogram.CanvasRenderingContext.CanvasRenderingContext2D
 type ShareImage = WechatMiniprogram.Image
 
-const QR_PATH = '/assets/ui/mini-program-home-code.png'
 export const FLEET_SHARE_BACKGROUND_PATH = '/assets/ui/fleet-share-map.jpg'
 export const FLEET_SHARE_MOTIFS_PATH = '/assets/ui/fleet-share-nautical-motifs.png'
 const FLEET_SHARE_BACKGROUND_EDGE_OPACITY = 0.42
@@ -88,11 +88,18 @@ const COLORS = {
   passiveBorder: '#315451',
 }
 
+let registeredImages: Set<string> | undefined
 const localAssetPath = (path: string): string => {
-  if (path.startsWith('/')) return path
-  // 頭像與技能素材沿用既有 CDN 資料；不接受其他遠程來源。
-  if (path.startsWith('https:') && path.includes('.tcb.qcloud.la/')) return path
-  return ''
+  if (path.startsWith('/') && !path.startsWith('//')) return path
+  if (path.startsWith('data:image/jpeg;base64,') || path.startsWith('data:image/png;base64,'))
+    return path
+  // 生成時已按發布清單核對來源。只接受這批完整地址，不接受同域其他路徑。
+  if (!path.startsWith('https:')) return ''
+  registeredImages ??= new Set([
+    ...getCatalog().map((officer) => officer.portraitPath),
+    ...Object.values(getSkills()).map((skill) => skill.ip),
+  ])
+  return registeredImages.has(path) ? path : ''
 }
 
 export interface OfficerVisualRects {
@@ -849,7 +856,7 @@ const drawFooter = (
   drawModeEmblem(context, layout.padding + 4, layout.footer.y + 30, mode, motifs, COLORS.brass)
   drawText(
     context,
-    '一圖收艦・掃碼回到航海日誌',
+    '航海助手',
     textX,
     layout.footer.y + 58,
     textWidth,
@@ -858,7 +865,11 @@ const drawFooter = (
   )
   drawText(
     context,
-    '掃描進入小程式首頁',
+    qr
+      ? mode === 'adventure'
+        ? '扫码进入冒险配队'
+        : '扫码进入战斗配队'
+      : '小程序内搜索「航海助手」',
     textX,
     layout.footer.y + 90,
     textWidth,
@@ -866,7 +877,7 @@ const drawFooter = (
     COLORS.brassLight,
   )
   if (qr) drawImageFit(context, qr, qrRect, true)
-  else drawPlaceholder(context, qrRect, '首頁碼', COLORS.surface)
+  else drawModeEmblem(context, qrRect.x + 24, qrRect.y + 24, mode, motifs, COLORS.brass)
   context.shadowColor = 'transparent'
   context.shadowBlur = 0
   context.restore()
@@ -1040,7 +1051,7 @@ const preloadAssets = async (
     if (path) paths.set(path, kind)
     else if (kind !== 'qr') missingAssetKinds.add(kind)
   }
-  add(view.qrPath || QR_PATH, 'qr')
+  add(view.qrPath, 'qr')
   add(FLEET_SHARE_BACKGROUND_PATH, 'ui')
   add(FLEET_SHARE_MOTIFS_PATH, 'ui')
   if (view.mode === 'battle') {
@@ -1244,7 +1255,7 @@ export const drawFleetShareImage = async (
   }
 
   drawSectionAccent(context, layout, view.mode)
-  const qr = report.images.get(view.qrPath || QR_PATH)
+  const qr = report.images.get(view.qrPath)
   const background = report.images.get(FLEET_SHARE_BACKGROUND_PATH)
   drawFooter(context, layout, view.mode, qr, motifs, background)
 
@@ -1255,4 +1266,4 @@ export const drawFleetShareImage = async (
   }
 }
 
-export { QR_PATH, localAssetPath }
+export { localAssetPath }

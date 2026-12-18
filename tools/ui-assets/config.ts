@@ -6,6 +6,7 @@ export interface UiAssetRecipe {
   width?: number
   height?: number
   paletteColors?: number
+  compactJpeg?: boolean
   maxBytes: number
   group: 'banner' | 'feature' | 'original-ui'
 }
@@ -152,13 +153,36 @@ export const UI_ASSET_RECIPES: readonly UiAssetRecipe[] = [
     group: 'banner',
   },
   {
+    id: 'home-share-chat',
+    source: 'home-share-source.png',
+    output: 'home-share-chat.jpg',
+    mode: 'banner-jpeg',
+    width: 500,
+    height: 400,
+    compactJpeg: true,
+    maxBytes: 22 * 1024,
+    group: 'banner',
+  },
+  {
+    id: 'home-share-timeline',
+    source: 'home-share-source.png',
+    output: 'home-share-timeline.jpg',
+    mode: 'banner-jpeg',
+    width: 240,
+    height: 240,
+    compactJpeg: true,
+    maxBytes: 8 * 1024,
+    group: 'banner',
+  },
+  {
     id: 'fleet-share-map',
+    compactJpeg: true,
     source: 'fleet-share-map-source.png',
     output: 'fleet-share-map.jpg',
     mode: 'banner-jpeg',
     width: 750,
     height: 1125,
-    maxBytes: 80 * 1024,
+    maxBytes: 42 * 1024,
     group: 'banner',
   },
   {

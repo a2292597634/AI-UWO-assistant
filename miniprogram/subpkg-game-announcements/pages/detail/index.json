@@ -1,3 +1,4 @@
 {
+  "usingComponents": { "share-preview": "/components/fleet-share-preview/index" },
   "navigationBarTitleText": "公告詳情"
 }
