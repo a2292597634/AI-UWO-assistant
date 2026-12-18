@@ -1,3 +1,4 @@
+import { paidFrames } from '../../runtime/paid-store'
 import { getCatalog, getSkills, getDictionaries } from '../../runtime/main-data-store'
 import { queryCatalog } from '../../domain/catalog-query'
 import {
@@ -303,6 +304,7 @@ const initializeCatalogPage = (
 
 Page({
   data: {
+    paidFrames,
     activeMode: 'officer' as CatalogMode,
     assetLoading: true,
     assetLoadError: null,

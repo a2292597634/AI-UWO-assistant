@@ -100171,5 +100171,450 @@
       "workOrderId": "wo_offline_missing_three:alvaro_de_bazan"
     },
     "maintenanceNote": "姓名按遊戲截圖記為阿爾瓦羅·迪·巴贊，官網譯為阿爾瓦羅·德·巴贊。普通被動第二排第四項觀察學習由使用者補圖確認，解鎖等級70。"
+  },
+  {
+    "id": "officer_wo_offline_cyriacus_ancona",
+    "name": "奇里亞科·德·皮奇科利",
+    "rarityId": "rarity_5",
+    "visualGradeId": "grade_5",
+    "typeId": "type_class_1",
+    "genderId": "gender_m",
+    "jobId": "job_wo_offline_ancient_relic_researcher",
+    "nationalityId": "nationality_ctn_pps",
+    "languages": [
+      {
+        "languageId": "language_lang80",
+        "level": 5
+      },
+      {
+        "languageId": "language_lang140",
+        "level": 3
+      }
+    ],
+    "skills": [
+      {
+        "skillId": "skill_skill400471",
+        "kind": "active",
+        "sourceGroup": "sk2",
+        "slot": 0,
+        "unlockLevel": 1,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skill400821",
+        "kind": "active",
+        "sourceGroup": "sk2",
+        "slot": 1,
+        "unlockLevel": 50,
+        "level": 2
+      },
+      {
+        "skillId": "skill_skill300004",
+        "kind": "active",
+        "sourceGroup": "sk3",
+        "slot": 0,
+        "unlockLevel": 1,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skill501046",
+        "kind": "passive",
+        "sourceGroup": "sk0",
+        "slot": 0,
+        "unlockLevel": 10,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skill201981",
+        "kind": "passive",
+        "sourceGroup": "sk0",
+        "slot": 1,
+        "unlockLevel": 10,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skill200781",
+        "kind": "passive",
+        "sourceGroup": "sk0",
+        "slot": 2,
+        "unlockLevel": 50,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skill202121",
+        "kind": "passive",
+        "sourceGroup": "sk0",
+        "slot": 3,
+        "unlockLevel": 50,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skill200881",
+        "kind": "passive",
+        "sourceGroup": "sk0",
+        "slot": 4,
+        "unlockLevel": 30,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skill500088",
+        "kind": "passive",
+        "sourceGroup": "sk0",
+        "slot": 5,
+        "unlockLevel": 30,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skill200921",
+        "kind": "passive",
+        "sourceGroup": "sk0",
+        "slot": 6,
+        "unlockLevel": 70,
+        "level": 2
+      },
+      {
+        "skillId": "skill_skillT0005",
+        "kind": "passive",
+        "sourceGroup": "sk0",
+        "slot": 7,
+        "unlockLevel": 70,
+        "level": 1
+      },
+      {
+        "skillId": "skill_wo_offline_cyriacus_careful_steps",
+        "kind": "passive",
+        "sourceGroup": "sk1",
+        "slot": 0,
+        "unlockLevel": 1,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skillT0091",
+        "kind": "passive",
+        "sourceGroup": "sk5",
+        "slot": 0,
+        "unlockLevel": 1,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skillT0173",
+        "kind": "passive",
+        "sourceGroup": "sk5",
+        "slot": 1,
+        "unlockLevel": 1,
+        "level": 1
+      }
+    ],
+    "recruitment": {
+      "cityIds": [],
+      "requirementId": null,
+      "requiredOfficerIds": [],
+      "note": "投資賽季商店兌換 賽季8"
+    },
+    "portraitId": null,
+    "displayOrder": 648,
+    "sourceRefs": {
+      "workOrderId": "wo_offline_20261218:cyriacus_ancona"
+    },
+    "maintenanceNote": "姓名依遊戲截圖，官網作「奇里亞科·德皮奇科利」。技能按圖鑑原順序及已確認槽位錄入。"
+  },
+  {
+    "id": "officer_wo_offline_marietta",
+    "name": "瑪麗埃塔",
+    "rarityId": "rarity_5",
+    "visualGradeId": "grade_5",
+    "typeId": "type_class_2",
+    "genderId": "gender_f",
+    "jobId": "job_job21401011",
+    "nationalityId": "nationality_town5303",
+    "languages": [
+      {
+        "languageId": "language_lang80",
+        "level": 5
+      },
+      {
+        "languageId": "language_lang30",
+        "level": 3
+      }
+    ],
+    "skills": [
+      {
+        "skillId": "skill_skill400861",
+        "kind": "active",
+        "sourceGroup": "sk2",
+        "slot": 0,
+        "unlockLevel": 1,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skill400821",
+        "kind": "active",
+        "sourceGroup": "sk2",
+        "slot": 1,
+        "unlockLevel": 50,
+        "level": 2
+      },
+      {
+        "skillId": "skill_skill300004",
+        "kind": "active",
+        "sourceGroup": "sk3",
+        "slot": 0,
+        "unlockLevel": 1,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skill500886",
+        "kind": "passive",
+        "sourceGroup": "sk0",
+        "slot": 0,
+        "unlockLevel": 10,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skill203926",
+        "kind": "passive",
+        "sourceGroup": "sk0",
+        "slot": 1,
+        "unlockLevel": 10,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skill200781",
+        "kind": "passive",
+        "sourceGroup": "sk0",
+        "slot": 2,
+        "unlockLevel": 50,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skill203886",
+        "kind": "passive",
+        "sourceGroup": "sk0",
+        "slot": 3,
+        "unlockLevel": 50,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skill100048",
+        "kind": "passive",
+        "sourceGroup": "sk0",
+        "slot": 4,
+        "unlockLevel": 30,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skill210486",
+        "kind": "passive",
+        "sourceGroup": "sk0",
+        "slot": 5,
+        "unlockLevel": 30,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skill203526",
+        "kind": "passive",
+        "sourceGroup": "sk0",
+        "slot": 6,
+        "unlockLevel": 70,
+        "level": 2
+      },
+      {
+        "skillId": "skill_skill500088",
+        "kind": "passive",
+        "sourceGroup": "sk0",
+        "slot": 7,
+        "unlockLevel": 70,
+        "level": 1
+      },
+      {
+        "skillId": "skill_wo_offline_marietta_sparkling_eyes",
+        "kind": "passive",
+        "sourceGroup": "sk1",
+        "slot": 0,
+        "unlockLevel": 1,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skillT0078",
+        "kind": "passive",
+        "sourceGroup": "sk5",
+        "slot": 0,
+        "unlockLevel": 1,
+        "level": 1
+      },
+      {
+        "skillId": "skill_wo_offline_marietta_trade_spoils",
+        "kind": "passive",
+        "sourceGroup": "sk5",
+        "slot": 1,
+        "unlockLevel": 1,
+        "level": 1
+      }
+    ],
+    "recruitment": {
+      "cityIds": [],
+      "requirementId": null,
+      "requiredOfficerIds": [],
+      "note": "商店購買（STEP UP）"
+    },
+    "portraitId": null,
+    "displayOrder": 649,
+    "sourceRefs": {
+      "workOrderId": "wo_offline_20261218:marietta"
+    },
+    "maintenanceNote": "遊戲截圖及 12 月 9 日更新公告。寶石出售溢價為普通被動 Lv.2，寶石出售達人為超越效果 Lv.1。"
+  },
+  {
+    "id": "officer_wo_offline_vivian",
+    "name": "維維安",
+    "rarityId": "rarity_5",
+    "visualGradeId": "grade_5",
+    "typeId": "type_class_2",
+    "genderId": "gender_f",
+    "jobId": "job_job21401006",
+    "nationalityId": "nationality_ctn_eng",
+    "languages": [
+      {
+        "languageId": "language_lang30",
+        "level": 5
+      },
+      {
+        "languageId": "language_lang80",
+        "level": 3
+      }
+    ],
+    "skills": [
+      {
+        "skillId": "skill_skill400861",
+        "kind": "active",
+        "sourceGroup": "sk2",
+        "slot": 0,
+        "unlockLevel": 1,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skill400591",
+        "kind": "active",
+        "sourceGroup": "sk2",
+        "slot": 1,
+        "unlockLevel": 50,
+        "level": 2
+      },
+      {
+        "skillId": "skill_skill300004",
+        "kind": "active",
+        "sourceGroup": "sk3",
+        "slot": 0,
+        "unlockLevel": 1,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skill501056",
+        "kind": "passive",
+        "sourceGroup": "sk0",
+        "slot": 0,
+        "unlockLevel": 10,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skill203666",
+        "kind": "passive",
+        "sourceGroup": "sk0",
+        "slot": 1,
+        "unlockLevel": 10,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skill200521",
+        "kind": "passive",
+        "sourceGroup": "sk0",
+        "slot": 2,
+        "unlockLevel": 50,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skill200981",
+        "kind": "passive",
+        "sourceGroup": "sk0",
+        "slot": 3,
+        "unlockLevel": 50,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skill201981",
+        "kind": "passive",
+        "sourceGroup": "sk0",
+        "slot": 4,
+        "unlockLevel": 30,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skill500088",
+        "kind": "passive",
+        "sourceGroup": "sk0",
+        "slot": 5,
+        "unlockLevel": 30,
+        "level": 1
+      },
+      {
+        "skillId": "skill_wo_offline_vivian_melee_resistance",
+        "kind": "passive",
+        "sourceGroup": "sk0",
+        "slot": 6,
+        "unlockLevel": 70,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skill203266",
+        "kind": "passive",
+        "sourceGroup": "sk0",
+        "slot": 7,
+        "unlockLevel": 70,
+        "level": 2
+      },
+      {
+        "skillId": "skill_wo_offline_vivian_rough_bargain",
+        "kind": "passive",
+        "sourceGroup": "sk1",
+        "slot": 0,
+        "unlockLevel": 1,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skillT0027",
+        "kind": "passive",
+        "sourceGroup": "sk5",
+        "slot": 0,
+        "unlockLevel": 1,
+        "level": 1
+      },
+      {
+        "skillId": "skill_skillT0067",
+        "kind": "passive",
+        "sourceGroup": "sk5",
+        "slot": 1,
+        "unlockLevel": 1,
+        "level": 1
+      }
+    ],
+    "recruitment": {
+      "cityIds": [
+        "city_town1303",
+        "city_town3203",
+        "city_town4203",
+        "city_town4202",
+        "city_town4301",
+        "city_town5302"
+      ],
+      "requirementId": null,
+      "requiredOfficerIds": [],
+      "note": "可於出現港口的旅館僱用，亦可於商店 STEP UP 購買。"
+    },
+    "portraitId": null,
+    "displayOrder": 650,
+    "sourceRefs": {
+      "workOrderId": "wo_offline_20261218:vivian"
+    },
+    "maintenanceNote": "遊戲截圖及 12 月 9 日更新公告。「肉搏道及傷害抵抗」依技能卡原文，消除汙染沿用同效果的「消除污染」。"
   }
 ]

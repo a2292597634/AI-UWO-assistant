@@ -1,4 +1,4 @@
-import { getDatasetMeta } from '../../runtime/main-data-store'
+import { getCatalog, getDatasetMeta } from '../../runtime/main-data-store'
 
 const shareTitle = '航海助手｜航海士查询与舰队搭配'
 
@@ -11,6 +11,8 @@ const errorReportEntry = {
 Page({
   data: {
     title: '航海助手',
+    ownershipPortrait: getCatalog().find((o) => o.id === 'officer_chast089')?.portraitPath ?? '',
+    ownershipPortraitFailed: false,
     count: 0,
     bannerFailed: false,
     modules: [
@@ -79,6 +81,10 @@ Page({
     wx.showShareMenu?.({ menus: ['shareAppMessage', 'shareTimeline'] })
     const meta = getDatasetMeta()
     this.setData({ count: meta.officerCount })
+  },
+
+  onOwnershipPortraitError() {
+    this.setData({ ownershipPortraitFailed: true })
   },
 
   onShareAppMessage() {

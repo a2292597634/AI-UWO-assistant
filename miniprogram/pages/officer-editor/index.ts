@@ -1,3 +1,4 @@
+import { paidFrames } from '../../runtime/paid-store'
 import type {
   OfficerErrorReportDraft,
   OfficerErrorType,
@@ -69,6 +70,7 @@ Page({
     screenshotFileIds?: readonly string[]
   } | null,
   data: {
+    paidFrames,
     officerOptions: [] as OfficerReportOfficerOption[],
     officerQuery: '',
     officerCandidates: [] as OfficerReportOfficerOption[],

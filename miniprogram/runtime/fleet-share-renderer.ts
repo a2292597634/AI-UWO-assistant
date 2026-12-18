@@ -1,4 +1,5 @@
 import { getCatalog, getSkills } from './main-data-store'
+import { paidIds } from './paid-store'
 import type {
   AdventureFleetShareGroup,
   BattleFleetShareShipView,
@@ -959,6 +960,17 @@ const drawOfficer = (
 
   const typeIcon = images.get(officer.visuals.typeIconPath)
   drawImageOptional(context, typeIcon, visualRects.type, true)
+  if (paidIds.has(officer.id)) {
+    const { x, y, width, height } = visualRects.frame
+    context.save()
+    const hue = context.createLinearGradient(x, y, x + width, y + height)
+    const colors = ['#ff3686', '#8c57ff', '#15f4fa', '#42ffa7', '#ffb641']
+    colors.forEach((color, i) => hue.addColorStop(i / (colors.length - 1), color))
+    context.strokeStyle = hue
+    context.lineWidth = 5
+    context.strokeRect(x, y, width, height)
+    context.restore()
+  }
   drawCenteredText(
     context,
     officer.name,

@@ -1,3 +1,6 @@
+import { ownership } from '../../runtime/ownership-service'
+import { lockedConflicts } from '../../domain/ownership'
+import { paidFrames } from '../../runtime/paid-store'
 import { getShareCode } from '../../runtime/game-announcements-service'
 import { shareImage, saveImage } from '../../runtime/share-image'
 import { fleetShareRoutes } from '../../contracts/fleet-share'
@@ -77,6 +80,10 @@ import { measureAdventureFleetShare, type FleetShareLayout } from '../../runtime
 // ── 页面数据 ──
 
 interface FleetPageData extends AdventureFleetPageData {
+  ownershipIssues: ReturnType<typeof lockedConflicts>
+  ownershipUnknown: boolean
+  ownershipLabel: string
+  showOwnershipIssues: boolean
   // 素材加载
   assetLoading: boolean
   assetLoadError: string | null
@@ -152,6 +159,8 @@ interface FleetPageState {
   calculationRunner: FleetCalculationRunner<FleetProposal>
   calculationTaskId: number
   calculationIsCurrent: (() => boolean) | null
+  unownedOfficerIds: readonly string[]
+  ownershipRefreshing?: boolean
   hidden: boolean
   unloaded: boolean
   proposal: FleetProposal | null
@@ -377,6 +386,10 @@ const generateShareImage = async (page: FleetPageLike): Promise<void> => {
 }
 
 const emptyPageData: FleetPageData = {
+  ownershipIssues: [],
+  ownershipUnknown: false,
+  ownershipLabel: '讀取中',
+  showOwnershipIssues: false,
   occupiedCount: 0,
   fleetCapacity: 77,
   needsReview: false,
@@ -508,6 +521,7 @@ const render = (page: FleetPageLike): void => {
   )
   page.setData({
     ...view,
+    ownershipIssues: lockedConflicts(state.fleet.ships, state.unownedOfficerIds),
     manualSkills: view.manualSkills.slice(0, state.manualSkillLimit),
     manualSkillHasMore: view.manualSkills.length > state.manualSkillLimit,
     skillSearchText: state.manualSearchText,
@@ -1042,6 +1056,7 @@ const initializeDefaultAdventureFleet = (state: FleetPageState): void => {
 
 Page({
   data: {
+    paidFrames,
     ...emptyPageData,
     skillSearchText: '',
   } as FleetPageData,
@@ -1078,6 +1093,7 @@ Page({
       calculationRunner: new FleetCalculationRunner<FleetProposal>(),
       calculationTaskId: 0,
       calculationIsCurrent: null,
+      unownedOfficerIds: [],
       hidden: false,
       unloaded: false,
       proposal: null,
@@ -1326,10 +1342,15 @@ Page({
 
   async onRecalculate(): Promise<void> {
     const state = getState(this)
+    if (state.ownershipRefreshing) {
+      showError('正在同步持有名單，請稍候')
+      return
+    }
     if (state.hidden || state.unloaded || this.data.isCalculating) return
     const ship = state.fleet.ships[0]!
     const allLockedIds = collectAllLockedIds(state.fleet)
     const excludedIds = new Set([
+      ...state.unownedOfficerIds,
       ...state.fleet.bannedOfficerIds,
       ...state.fleet.ships.flatMap((s) => s.removedOfficerIds),
     ])
@@ -1340,6 +1361,14 @@ Page({
       return
     }
 
+    if (this.data.ownershipUnknown) {
+      showError('請點「我的航海士」重試，確認持有名單後再自動配隊')
+      return
+    }
+    if (this.data.ownershipIssues.length) {
+      this.setData({ showOwnershipIssues: true })
+      return
+    }
     const input = {
       officers: state.adventureOfficers,
       targets: activeTargets,
@@ -1430,6 +1459,10 @@ Page({
 
   onProposalApply() {
     const state = getState(this)
+    if (state.ownershipRefreshing) {
+      showError('正在同步持有名單，請稍候')
+      return
+    }
     const proposal = state.proposal
     if (!proposal) return
 
@@ -1850,11 +1883,61 @@ Page({
     handleConflictForceOverwrite(this).catch(() => {})
   },
 
+  updateOwnership() {
+    const state = pageStateByInstance.get(this)
+    if (!state || state.hidden || state.unloaded) return
+    const { excluded, owned, ready, fresh, status } = ownership.snapshot()
+    state.ownershipRefreshing = false
+    this.setData({
+      ownershipUnknown: !ready,
+      ownershipLabel: ready
+        ? owned.length +
+          ' / ' +
+          (excluded.length + owned.length) +
+          (fresh.length ? ' · NEW' : '') +
+          (status.includes('重試') ? ' · 本機' : '')
+        : '名單讀取失敗，點此重試',
+    })
+    if (state.unownedOfficerIds.join() === excluded.join()) return
+    state.unownedOfficerIds = excluded
+    cancelCalculation(this, state, '持有名單已變更，請重新計算')
+    state.proposal = null
+    void render(this)
+  },
+  resolveOwnership(event: WechatMiniprogram.BaseEvent) {
+    const state = getState(this)
+    if (state.ownershipRefreshing) return
+    const { id, action } = event.currentTarget.dataset
+    const item = this.data.ownershipIssues.find((i) => i.id === id)
+    if (!item || action === 'keep') {
+      this.setData({ showOwnershipIssues: false })
+      return
+    }
+    if (action === 'unlock') {
+      applyResult(this, unlockOfficer(state.fleet, item.shipId, id))
+      void render(this)
+    } else if (!item.blocked) {
+      if (!ownership.snapshot().ready) {
+        showError('名單讀取失敗，請先重試')
+        return
+      }
+      state.ownershipRefreshing = true
+      void ownership.edit([item.id], true).then(() => {
+        this.updateOwnership()
+        if (!state.unloaded && !this.data.ownershipIssues.length)
+          this.setData({ showOwnershipIssues: false })
+      })
+    }
+    if (!this.data.ownershipIssues.length) this.setData({ showOwnershipIssues: false })
+  },
   onShow() {
     const state = pageStateByInstance.get(this)
     if (state) {
       state.hidden = false
       state.exitGuard.setVisible(true)
+      state.ownershipRefreshing = true
+      this.setData({ ownershipLabel: '同步中', showOwnershipIssues: false })
+      void ownership.refresh().then(() => this.updateOwnership())
     }
   },
 

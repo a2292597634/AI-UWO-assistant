@@ -1,3 +1,4 @@
+import { buildPaidOfficers } from '../data-pipeline/build-paid-officers'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadCanonicalOfficers } from '../data-pipeline/load-officers'
@@ -31,6 +32,7 @@ export function checkMasterDataset(masterDir = 'data/master'): AuditFinding[] {
       dictionaries: read('dictionaries'),
       assets: read('assets'),
     }
+    buildPaidOfficers(read('paid-officers'), input.officers)
     const validator = createSchemaValidator()
     const gameServers = read('game-servers')
     const serverFindings = validator.validate('game-servers', gameServers)

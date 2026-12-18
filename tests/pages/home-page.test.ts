@@ -232,3 +232,16 @@ describe('首頁功能入口', () => {
     expect(homeWxml).toContain('資料回報')
   })
 })
+
+it('港景內的持有入口排在名鑑總數下方，獨立於八個主要模組', () => {
+  const page = createPageInstance()
+  expect(homeWxml).toContain('id="home-ownership"')
+  expect(homeWxml).toContain('data-route="/subpkg-fleet/pages/ownership/index"')
+  expect(homeWxml.indexOf('id="home-ownership"')).toBeGreaterThan(
+    homeWxml.indexOf('收錄 {{count}}'),
+  )
+  expect(homeWxml.indexOf('id="home-ownership"')).toBeLessThan(
+    homeWxml.indexOf('class="feature-hub"'),
+  )
+  expect(page.data.modules).toHaveLength(8)
+})

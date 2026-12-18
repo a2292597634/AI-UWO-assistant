@@ -20,3 +20,5 @@ node_modules/
 package-lock.json
 游戏内被动技能查询截图.png
 游戏内菜单图.png
+cloudfunctions/fleet-config/paid-officers.json
+cloudfunctions/fleet-config/regular-officers.json

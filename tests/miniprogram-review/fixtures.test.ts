@@ -3,6 +3,7 @@ import { runInNewContext } from 'node:vm'
 import { describe, expect, it, vi } from 'vitest'
 import {
   fixtureInstallSource,
+  fixtureRestoreSource,
   parseReviewFixtureName,
 } from '../../tools/miniprogram-review/fixtures'
 import { createAutomatorAdapter } from '../../tools/miniprogram-review/adapter'
@@ -37,6 +38,36 @@ describe('固定 UI fixture 安全邊界', () => {
     await expect(state.evaluate(fixtureInstallSource('coupon-success'))).rejects.toThrow('共享連線')
     expect(state.realCloud).not.toHaveBeenCalled()
     expect(state.wx.cloud.callFunction).toBe(state.realCloud)
+  })
+  it('名單驗收隔離雲端及本機持有資料', async () => {
+    const state = runtime()
+    const api = state.wx.cloud
+    Object.defineProperty(state.wx, 'cloud', { configurable: true, get: () => api })
+    await state.evaluate(fixtureInstallSource('ownership'))
+    const call = state.wx.cloud.callFunction as unknown as (
+      i: object,
+    ) => Promise<{ result: { data: { owned: string[] } } }>
+    const { result } = await call({ name: 'fleet-config', data: { action: 'ownership' } })
+    expect(result.data.owned).toHaveLength(228)
+    await call({
+      name: 'fleet-config',
+      data: {
+        action: 'ownership',
+        version: 1,
+        owned: result.data.owned,
+        regularExcluded: ['officer_chacbb028'],
+      },
+    })
+    expect(
+      (await call({ name: 'fleet-config', data: { action: 'ownership' } })).result.data,
+    ).toMatchObject({ regularExcluded: ['officer_chacbb028'] })
+    state.wx.setStorageSync('fleet-ownership-v1', 123)
+    expect(state.wx.getStorageSync('fleet-exit-draft-v1-battle-1')).toBeUndefined()
+    state.wx.setStorageSync('fleet-exit-draft-v1-adventure-1', 123)
+    await state.evaluate(fixtureRestoreSource)
+    expect(state.wx.cloud).toBe(api)
+    expect(state.realWrite).not.toHaveBeenCalled()
+    expect(state.realCloud).not.toHaveBeenCalled()
   })
   it('名稱僅接受工具固定白名單', () => {
     expect(() => parseReviewFixtureName('evil.js')).toThrow('不支持')

@@ -1,5 +1,5 @@
 import * as fleetData from '../../miniprogram/subpkg-fleet/runtime/fleet-data-store'
-import * as calculationSolver from '../../miniprogram/domain/battle-fleet-solver'
+import * as calculationSolver from '../../miniprogram/subpkg-fleet/domain/battle-joint'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
@@ -62,6 +62,11 @@ interface FleetPageConfig {
   onTargetPickerClose(): void
   onTargetLevelBlur(event: WechatMiniprogram.Input): void
   onRemoveTarget(event: WechatMiniprogram.BaseEvent): void
+  onToggleBattleShip(event: WechatMiniprogram.BaseEvent): void
+  onCopyTargetsOpen(): void
+  onCopyTargetsCancel(): void
+  onCopyTargetToggle(event: WechatMiniprogram.BaseEvent): void
+  onCopyTargetsConfirm(): void
   onRecalculate(): Promise<void>
   onCancelCalculation(): void
   onHide(): void
@@ -543,7 +548,8 @@ describe('battle fleet page', () => {
 
     expect(page.data.proposalPreview).toBeNull()
     expect(page.data.canUndoProposal).toBe(true)
-    expect(page.data.currentShip).not.toEqual(before.currentShip)
+    // 原班成員已達標時，無須換人。
+    expect(page.data.currentShip).toEqual(before.currentShip)
 
     page.onUndoProposal()
 
@@ -1206,9 +1212,12 @@ describe('battle fleet proposal preview layout', () => {
     expect(resultPreviewWxss).toMatch(
       /\.result-preview-sheet\s*\{[\s\S]*overflow:\s*hidden[\s\S]*\}/,
     )
+    // 只有 max-height 時 iOS 可能按全文撐開內層，外框截斷但無法捲動。
+    expect(resultPreviewWxss).toMatch(/\.result-preview-sheet\s*\{[^}]*\sheight:\s*82vh/)
     expect(resultPreviewWxss).toMatch(
-      /\.result-preview-sheet__content\s*\{[\s\S]*flex:\s*1[\s\S]*\}/,
+      /\.result-preview-sheet__content\s*\{[^}]*\sheight:\s*0;[^}]*flex:\s*1/,
     )
+
     expect(resultPreviewWxss).toContain('env(safe-area-inset-bottom)')
   })
 })
@@ -1216,7 +1225,9 @@ describe('battle fleet proposal preview layout', () => {
 describe('battle fleet target controls', () => {
   it('shows current progress, skill icons and side-by-side target actions', () => {
     expect(fleetWxml).toContain('disabled="{{!canRecalculate || isCalculating}}"')
-    expect(fleetWxml).toContain('<text class="panel-heading__hint">僅計算目前船</text>')
+    expect(fleetWxml).toContain('各船獨立計算')
+    expect(fleetWxml).toContain('bindtap="onToggleBattleShip"')
+    expect(fleetWxml).toContain('bindtap="onCopyTargetsConfirm"')
     expect(fleetWxml).toContain('尚無可重算目標')
     expect(fleetWxml).toContain('{{recalculateDisabledReason}}')
     expect(fleetWxml).toContain('bindtap="onAddTarget"')
@@ -2907,6 +2918,76 @@ describe('合法舊戰鬥配置的 Lv.0 目標', () => {
   })
 })
 
+describe('戰鬥範圍、複製與整批預覽', () => {
+  const tap = (id: string) => ({ currentTarget: { dataset: { id } } }) as never
+  const setup = () => {
+    const page = createPageInstance()
+    page.onLoad()
+    page.onAddTarget()
+    page.onSkillSelect(tap('skill_skill400591'))
+    return page
+  }
+  it('持有刷新期間不可套用舊預覽', async () => {
+    const page = setup()
+    await page.onRecalculate()
+    expect(page.data.proposalPreview).toBeTruthy()
+    const { ownership } = await import('../../miniprogram/runtime/ownership-service')
+    const spy = vi
+      .spyOn(ownership, 'snapshot')
+      .mockReturnValue({ ...ownership.snapshot(), ready: true, missing: [], status: '保存中' })
+    page.onShow()
+    page.onProposalApply()
+    spy.mockRestore()
+    expect(page.data.canUndoProposal).toBe(false)
+  })
+  it('取消複製不改配置，確認後預選所有目標船，逐船顯示差異並一次撤銷', async () => {
+    const page = setup()
+    page.onCopyTargetsOpen()
+    page.onCopyTargetToggle(tap('ship-2'))
+    page.onCopyTargetsCancel()
+    expect(page.data.battleShipCount).toBe(1)
+    page.onCopyTargetsOpen()
+    page.onCopyTargetToggle(tap('ship-2'))
+    page.onCopyTargetToggle(tap('ship-4'))
+    page.onCopyTargetsConfirm()
+    expect(page.data.battleShipCount).toBe(3)
+    const snapshot = structuredClone(page.data.fleetOverview)
+    await page.onRecalculate()
+    expect(page.data.proposalPreview).toMatchObject({
+      targetCount: 3,
+      ships: [{ scopeLabel: '1號船' }, { scopeLabel: '2號船' }, { scopeLabel: '4號船' }],
+    })
+    expect(page.data.fleetOverview).toEqual(snapshot)
+    page.onProposalApply()
+    expect(page.data.canUndoProposal).toBe(true)
+    expect(page.data.occupiedCount).toBeGreaterThan(1)
+    page.onUndoProposal()
+    expect(page.data.fleetOverview).toEqual(snapshot)
+    expect(page.data.occupiedCount).toBe(0)
+    expect(page.data.battleShipCount).toBe(3)
+  })
+  it('可單選其他船；更改範圍時取消計算、作廢預覽，無目標船不參算', async () => {
+    const page = setup()
+    page.onCopyTargetsOpen()
+    page.onCopyTargetToggle(tap('ship-2'))
+    page.onCopyTargetsConfirm()
+    const pending = page.onRecalculate()
+    page.onToggleBattleShip(tap('ship-1'))
+    await pending
+    expect(page.data.proposalPreview).toBeNull()
+    expect(page.data.battleShipCount).toBe(1)
+    page.onShipTabTap(tap('ship-7'))
+    expect(page.data.canRecalculate).toBe(true)
+    await page.onRecalculate()
+    expect(page.data.proposalPreview).toMatchObject({ scopeLabel: '2號船', targetCount: 1 })
+    page.onToggleBattleShip(tap('ship-2'))
+    expect(page.data.proposalPreview).toBeNull()
+    expect(page.data.canRecalculate).toBe(false)
+    page.onProposalApply()
+    expect(page.data.occupiedCount).toBe(0)
+  })
+})
+
 describe('配隊計算生命週期', () => {
   const prepare = () => {
     const page = createPageInstance()
@@ -2958,7 +3039,7 @@ describe('配隊計算生命週期', () => {
     const page = prepare()
     const before = structuredClone(page.data.currentShip)
     const dirty = page.data.configStatus
-    const factory = vi.spyOn(calculationSolver, 'createBattleTargetCalculation')
+    const factory = vi.spyOn(calculationSolver, 'createBattleBatchCalculation')
     if (source === 'factory')
       factory.mockImplementationOnce(() => {
         throw Error('建立失敗')
@@ -2990,7 +3071,7 @@ describe('配隊計算生命週期', () => {
 
   it('同輸入直接復用方案，目標或成員基線變更後重算', async () => {
     const page = prepare()
-    const factory = vi.spyOn(calculationSolver, 'createBattleTargetCalculation')
+    const factory = vi.spyOn(calculationSolver, 'createBattleBatchCalculation')
     try {
       await page.onRecalculate()
       expect(factory).toHaveBeenCalledTimes(1)
@@ -3019,7 +3100,7 @@ describe('配隊計算生命週期', () => {
       .spyOn(fleetData, 'getFleetOfficers')
       .mockReturnValue(structuredClone(fleetData.getFleetOfficers()))
     const page = prepare()
-    const factory = vi.spyOn(calculationSolver, 'createBattleTargetCalculation')
+    const factory = vi.spyOn(calculationSolver, 'createBattleBatchCalculation')
     let changed: { level: number } | undefined
     let originalLevel = 0
     try {

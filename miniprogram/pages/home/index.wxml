@@ -12,6 +12,14 @@
     <view class="harbor-hero__copy">
       <text class="harbor-hero__title ui-display-title">{{title}}</text>
       <text class="harbor-hero__meta">收錄 {{count}} 位航海士</text>
+      <view id="home-ownership" class="harbor-crew" aria-role="link" aria-label="我的航海士" hover-class="harbor-crew--pressed" data-route="/subpkg-fleet/pages/ownership/index" bindtap="onModuleTap">
+        <view class="harbor-crew__seal" aria-hidden="true">
+          <image class="harbor-crew__face" src="{{ownershipPortraitFailed || !ownershipPortrait ? '/assets/ui/feature-officer-catalog.png' : ownershipPortrait}}" mode="aspectFill" binderror="onOwnershipPortraitError" />
+          <view wx:if="{{!ownershipPortraitFailed && ownershipPortrait}}" class="prism"></view>
+        </view>
+        <text class="harbor-crew__title">我的航海士</text>
+        <view class="harbor-crew__arrow" aria-hidden="true"></view>
+      </view>
     </view>
   </view>
 

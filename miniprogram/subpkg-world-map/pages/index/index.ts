@@ -37,6 +37,9 @@ interface Gesture {
 }
 
 interface ChartState {
+  observer?: WechatMiniprogram.IntersectionObserver
+  hidden?: boolean
+  measureId: number
   chart?: WorldChart
   origin: Point
   gesture?: Gesture
@@ -64,6 +67,7 @@ Page({
     layers: MAP_LAYERS,
     layer: 'port' as MapLayer,
     zoom: 1,
+    canvasHeight: 0,
     maxZoom: MAX_ZOOM,
     scaleBar: null as MapScaleBar | null,
     status: 'loading',
@@ -81,48 +85,93 @@ Page({
     this.initializeChart()
   },
 
+  onShow() {
+    const state = this.state
+    if (!state) return
+    state.hidden = false
+    this.observeViewport()
+    this.measureViewport()
+  },
+
+  onHide() {
+    const state = this.state
+    if (!state) return
+    state.hidden = true
+    state.gesture = undefined
+    state.observer?.disconnect()
+    state.observer = undefined
+  },
+
+  // 自動廣告可改變彈性區的高度而不觸發視窗 resize。用等高於螢幕的細條
+  // 觀察實際可見比例，只有佈局變動才重測，不在繪圖或拖動時輪詢。
+  observeViewport() {
+    const state = this.state
+    if (
+      !state ||
+      state.hidden ||
+      state.observer ||
+      typeof wx.createIntersectionObserver !== 'function'
+    )
+      return
+    const observer = wx.createIntersectionObserver(this, {
+      thresholds: Array.from({ length: 501 }, (_, i) => i / 500),
+    })
+    state.observer = observer
+    observer.relativeTo('.map__viewport').observe('.map__size-probe', () => {
+      if (this.state === state && state.observer === observer) this.measureViewport()
+    })
+  },
+
   onResize() {
     this.measureViewport()
   },
 
   onUnload() {
+    this.onHide()
     this.state?.chart?.destroy()
     this.state = undefined
   },
 
   initializeChart() {
+    this.state?.observer?.disconnect()
     this.state?.chart?.destroy()
-    const state: ChartState = { origin: { x: 0, y: 0 } }
+    const state: ChartState = { measureId: 0, origin: { x: 0, y: 0 } }
     this.state = state
+    this.observeViewport()
     if (this.data.status === 'loading') this.measureViewport()
     else this.setData({ status: 'loading', zoom: 1, scaleBar: null }, () => this.measureViewport())
   },
 
   measureViewport() {
     const state = this.state
-    if (!state) return
+    if (!state || state.hidden) return
+    const request = ++state.measureId
     wx.createSelectorQuery()
+      .select('.map__viewport')
+      .fields({ size: true, rect: true })
       .select(MAP_PATH)
-      .fields({ node: true, size: true, rect: true })
+      .fields({ node: true })
       .exec((results) => {
+        if (this.state !== state || state.hidden || state.measureId !== request) return
         const target = results?.[0] as
-          | (WechatMiniprogram.BoundingClientRectCallbackResult & {
-              node?: WechatMiniprogram.Canvas
-            })
-          | null
-        if (this.state !== state) return
-        if (!target?.node || !target.width || !target.height) {
+          WechatMiniprogram.BoundingClientRectCallbackResult | undefined
+        const node = results?.[1]?.node as WechatMiniprogram.Canvas | undefined
+        if (!node || !target?.width || !target.height) {
           if (!state.chart) this.setData({ status: 'error' })
           return
         }
         try {
+          if (this.data.canvasHeight !== target.height) {
+            state.gesture = undefined
+            this.setData({ canvasHeight: target.height })
+          }
           state.origin = { x: target.left, y: target.top }
           const size = { width: target.width, height: target.height }
           if (state.chart) {
             state.chart.resize(size)
             return
           }
-          const chart = new WorldChart(target.node, size, (scaleBar) => {
+          const chart = new WorldChart(node, size, (scaleBar) => {
             const previous = this.data.scaleBar
             if (
               previous?.nauticalMiles !== scaleBar.nauticalMiles ||

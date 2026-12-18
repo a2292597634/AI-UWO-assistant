@@ -7,6 +7,7 @@
     "miniprogram/components/skill-picker-sheet/",
     "miniprogram/components/skill-sheet/"
   ],
+  "fixture": "ownership",
   "state": "normal",
   "devices": ["iphone-small", "iphone-standard", "android-large"],
   "steps": [

@@ -113,6 +113,8 @@ export interface BattleFleetPageData {
   skillKinds: Array<{ id: BattleSkillFilter['kind']; name: string }>
   skillCategories: BattleFleetCategoryView[]
   targets: BattleFleetTargetView[]
+  battleShipOptions: { id: string; label: string; targetCount: number; selected: boolean }[]
+  battleShipCount: number
   canRecalculate: boolean
   recalculateDisabledReason: string
   bannedOfficers: BattleFleetOfficerView[]
@@ -265,6 +267,7 @@ export const buildBattleFleetPageData = (
   currentShipId: string,
   manualFilters: BattleSkillFilter,
   manualSkillId: string | null = null,
+  omittedShipIds: readonly string[] = [],
 ): BattleFleetPageData => {
   void dictionaries
   const officers = toOfficerMap(officerList)
@@ -334,7 +337,21 @@ export const buildBattleFleetPageData = (
       : []
   })
   const targetViews = buildTargetViews(currentShip, skills, currentSummary)
-  const canRecalculate = getBattleOptimizationTargets(currentShip.targets).length > 0
+  const battleShipOptions = state.ships.flatMap((ship) => {
+    const targetCount = getBattleOptimizationTargets(ship.targets).length
+    return targetCount
+      ? [
+          {
+            id: ship.id,
+            label: ship.label,
+            targetCount,
+            selected: !omittedShipIds.includes(ship.id),
+          },
+        ]
+      : []
+  })
+  const battleShipCount = battleShipOptions.filter((s) => s.selected).length
+  const canRecalculate = battleShipCount > 0
   const lockedIds = new Set(currentShip.lockedOfficerIds)
   const displayOfficerIds = [
     ...currentShip.officerIds.filter((officerId) => lockedIds.has(officerId)),
@@ -377,8 +394,14 @@ export const buildBattleFleetPageData = (
       .map(([id, name]) => ({ id, name }))
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
     targets: targetViews,
+    battleShipOptions,
+    battleShipCount,
     canRecalculate,
-    recalculateDisabledReason: canRecalculate ? '' : '請先設定至少一個 Lv.1 以上的戰鬥技能目標',
+    recalculateDisabledReason: canRecalculate
+      ? ''
+      : battleShipOptions.length
+        ? '請選取至少一艘有目標的船'
+        : '請先設定至少一個 Lv.1 以上的戰鬥技能目標',
     bannedOfficers,
     currentShipExcludedOfficers,
     skillSummary: buildSummaryViews(currentSummary, officers),

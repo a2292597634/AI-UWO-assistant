@@ -75,7 +75,7 @@
       "condition": {
         "kind": "text",
         "selector": ".catalog-page__result-count",
-        "equals": "52 位航海士"
+        "equals": "53 位航海士"
       },
       "timeoutMs": 15000
     },
@@ -145,7 +145,7 @@
       "condition": {
         "kind": "text",
         "selector": ".catalog-page__result-count",
-        "equals": "52 位航海士"
+        "equals": "53 位航海士"
       },
       "timeoutMs": 15000
     },

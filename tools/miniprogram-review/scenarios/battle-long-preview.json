@@ -1,0 +1,142 @@
+{
+  "name": "五艘船的預覽捲動、套用與撤銷",
+  "entry": "/subpkg-fleet/pages/index/index",
+  "watchPaths": [
+    "miniprogram/components/result-preview-sheet/",
+    "miniprogram/subpkg-fleet/pages/index/"
+  ],
+  "state": "normal",
+  "fixture": "ownership",
+  "devices": ["iphone-small", "iphone-standard", "android-large"],
+  "steps": [
+    {
+      "action": "waitFor",
+      "selector": ".fleet-context"
+    },
+    {
+      "action": "scrollElement",
+      "selector": ".fleet-scroll",
+      "distance": 350
+    },
+    {
+      "action": "tap",
+      "selector": ".target-actions .ui-button--secondary"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".skill-picker-sheet--sheet"
+    },
+    {
+      "action": "assertText",
+      "selector": ".skill-picker-sheet__category-scroll-hint",
+      "contains": "向右滑動可查看更多分類"
+    },
+    {
+      "action": "tap",
+      "selector": ".skill-picker-sheet--sheet .skill-picker-sheet__select"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".target-row__progress"
+    },
+    {
+      "action": "assertText",
+      "selector": ".target-row__progress",
+      "contains": "目前 Lv."
+    },
+    {
+      "action": "assertText",
+      "selector": ".panel-heading__hint",
+      "equals": "各船獨立計算"
+    },
+    {
+      "action": "tap",
+      "selector": ".battle-copy__open"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".battle-copy__ship-0"
+    },
+    {
+      "action": "tap",
+      "selector": ".battle-copy__ship-0"
+    },
+    {
+      "action": "tap",
+      "selector": ".battle-copy__ship-1"
+    },
+    {
+      "action": "tap",
+      "selector": ".battle-copy__ship-2"
+    },
+    {
+      "action": "tap",
+      "selector": ".battle-copy__ship-3"
+    },
+    {
+      "action": "assertText",
+      "selector": ".battle-copy__actions .ui-button--primary",
+      "contains": "4 艘"
+    },
+    {
+      "action": "tap",
+      "selector": ".battle-copy__actions .ui-button--primary"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 1600
+    },
+    {
+      "action": "tap",
+      "selector": ".target-actions .ui-button--primary"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".result-preview-sheet__title",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "assertText",
+      "selector": ".result-preview-sheet__scope",
+      "contains": "5 艘"
+    },
+    {
+      "action": "screenshot",
+      "name": "long-top"
+    },
+    {
+      "action": "scrollElement",
+      "selector": ".result-preview-sheet__content",
+      "distance": 5000
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 650
+    },
+    {
+      "action": "screenshot",
+      "name": "long-bottom"
+    },
+    {
+      "action": "assertVisible",
+      "selector": ".result-preview-sheet__actions .ui-button--primary"
+    },
+    {
+      "action": "tap",
+      "selector": ".result-preview-sheet__actions .ui-button--primary"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".result-preview-sheet__undo-action"
+    },
+    {
+      "action": "tap",
+      "selector": ".result-preview-sheet__undo-action"
+    },
+    {
+      "action": "assertText",
+      "selector": ".fleet-context__count",
+      "contains": "已配置 0 / 77"
+    }
+  ]
+}

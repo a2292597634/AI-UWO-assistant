@@ -184,7 +184,20 @@ describe('共用分批配隊搜索', () => {
     let step = calculation.next()
     while (!step.done) step = calculation.next()
     expect(step.value).toEqual(result)
-    expect(result.officerIds).toHaveLength(33)
+    // 奇里亞科同時提供海盜狩獵、誠實的探險家和 Lv.2 探索基礎。
+    expect(result.officerIds).toHaveLength(31)
+    expect(result.officerIds).toContain('officer_wo_offline_cyriacus_ancona')
+    const previous = adventure.solveAdventureTargets({
+      ...data,
+      excludedOfficerIds: [
+        'officer_wo_offline_cyriacus_ancona',
+        'officer_wo_offline_marietta',
+        'officer_wo_offline_vivian',
+      ],
+    })
+    expect(previous.officerIds).toHaveLength(33)
+    expect(previous.overageTotal).toBe(0)
+    expect(previous.targetProgress.map((p) => p.currentLevel)).toEqual([10, 10, 10, 10, 10])
     expect(result.targetProgress.map((p) => p.currentLevel)).toEqual([10, 10, 10, 10, 10])
     expect(result.overageTotal).toBe(0)
     expect(result.constraints).toEqual([])

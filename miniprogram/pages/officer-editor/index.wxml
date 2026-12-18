@@ -55,6 +55,7 @@
               bindtap="onOfficerCandidateTap"
             >
               <view class="officer-candidate__portrait-wrap">
+                <view wx:if="{{paidFrames[item.id]}}" class="prism" aria-hidden="true"></view>
                 <image
                   wx:if="{{item.visuals.framePath && !failedOfficerLayers[item.id + '_frame']}}"
                   class="officer-candidate__portrait-layer officer-candidate__portrait-layer--frame"
@@ -96,6 +97,7 @@
 
         <view wx:else class="officer-identity">
           <view class="officer-identity__portrait-wrap">
+            <view wx:if="{{paidFrames[officerIdentity.id]}}" class="prism" aria-hidden="true"></view>
             <image
               wx:if="{{officerIdentity.visuals.framePath && !failedOfficerLayers[officerIdentity.id + '_frame']}}"
               class="officer-identity__portrait-layer officer-identity__portrait-layer--frame"

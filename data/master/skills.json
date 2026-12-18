@@ -13583,5 +13583,60 @@
     "sourceRefs": {
       "workOrderId": "wo_offline_missing_three:alvaro_promising_general"
     }
+  },
+  {
+    "id": "skill_wo_offline_cyriacus_careful_steps",
+    "name": "慎重的腳步",
+    "categoryId": "skill_category_innate_buff",
+    "description": "探索陸地、村莊時，船員生存機率增加0.1%。",
+    "levelInfo": "",
+    "iconId": null,
+    "sourceRefs": {
+      "workOrderId": "wo_offline_20261218:cyriacus_careful_steps"
+    }
+  },
+  {
+    "id": "skill_wo_offline_marietta_trade_spoils",
+    "name": "交易的戰利品",
+    "categoryId": "skill_category_certificate",
+    "description": "透過貿易獲得的證書數量增加2.5%。",
+    "levelInfo": "",
+    "iconId": null,
+    "sourceRefs": {
+      "workOrderId": "wo_offline_20261218:marietta_trade_spoils"
+    }
+  },
+  {
+    "id": "skill_wo_offline_marietta_sparkling_eyes",
+    "name": "閃耀的眼光",
+    "categoryId": "skill_category_innate_buff",
+    "description": "寶石出售溢價增加0.2%",
+    "levelInfo": "",
+    "iconId": null,
+    "sourceRefs": {
+      "workOrderId": "wo_offline_20261218:marietta_sparkling_eyes"
+    }
+  },
+  {
+    "id": "skill_wo_offline_vivian_melee_resistance",
+    "name": "肉搏道及傷害抵抗",
+    "categoryId": "skill_category_naval_passive_defense",
+    "description": "抵抗額外肉搏暴擊傷害增加5%。",
+    "levelInfo": "",
+    "iconId": null,
+    "sourceRefs": {
+      "workOrderId": "wo_offline_20261218:vivian_melee_resistance"
+    }
+  },
+  {
+    "id": "skill_wo_offline_vivian_rough_bargain",
+    "name": "粗暴的討價還價",
+    "categoryId": "skill_category_innate_buff",
+    "description": "染料出售溢價增加0.2%。",
+    "levelInfo": "",
+    "iconId": null,
+    "sourceRefs": {
+      "workOrderId": "wo_offline_20261218:vivian_rough_bargain"
+    }
   }
 ]

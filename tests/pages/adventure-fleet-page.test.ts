@@ -646,6 +646,24 @@ describe('adventure fleet page safety guard', () => {
     expect(page.data.configStatus).toBe(before.configStatus)
   })
 
+  it('持有刷新期間不可套用舊預覽', async () => {
+    const page = createPageInstance()
+    page.onLoad()
+    page.onAddTarget()
+    page.onSkillSelect({
+      currentTarget: { dataset: { id: page.data.targets[0]!.skillId } },
+    } as never)
+    await page.onRecalculate()
+    expect(page.data.proposalPreview).toBeTruthy()
+    const { ownership } = await import('../../miniprogram/runtime/ownership-service')
+    const spy = vi
+      .spyOn(ownership, 'snapshot')
+      .mockReturnValue({ ...ownership.snapshot(), ready: true, missing: [], status: '保存中' })
+    page.onShow()
+    page.onProposalApply()
+    spy.mockRestore()
+    expect(page.data.canUndoProposal).toBe(false)
+  })
   it('applies an adventure proposal and can undo the complete fleet snapshot', async () => {
     const page = createPageInstance()
     page.onLoad()

@@ -21,6 +21,7 @@
     "miniprogram/contracts/fleet-share.ts",
     "miniprogram/presenters/fleet-share-presenter.ts"
   ],
+  "fixture": "ownership",
   "state": "normal",
   "devices": ["iphone-small", "iphone-standard", "android-large"],
   "steps": [

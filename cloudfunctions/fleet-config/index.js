@@ -1,3 +1,4 @@
+const { ownership, collection } = require('./ownership')
 /**
  * Fleet Config Cloud Function Entry Point
  */
@@ -28,6 +29,10 @@ exports.main = async (event, context) => {
     console.log(
       `[fleet-config] action=${action} owner=${ownerUid ? ownerUid.slice(0, 8) + '...' : 'null'}`,
     )
+    if (action === 'ownership') {
+      if (ownerUid) await repo.ensureCollection(collection)
+      return await ownership(db, ownerUid, payload)
+    }
     const result = await service.dispatch(action, payload, ownerUid)
     console.log(`[fleet-config] ${action} requestId=${requestId} result: ok=${result.ok}`)
     return result

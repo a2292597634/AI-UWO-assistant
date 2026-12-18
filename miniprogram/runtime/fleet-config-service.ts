@@ -1,3 +1,4 @@
+import { validRecord, type OwnershipRecord } from '../domain/ownership'
 import { callSharedCloudFunction } from './shared-cloud-client'
 /**
  * Fleet Config Service Adapter
@@ -180,8 +181,10 @@ const isValidFleetConfigRecord = (value: unknown): value is FleetConfigRecord =>
   )
 }
 
-const isValidActionData = (action: FleetConfigAction, value: unknown): boolean => {
+const isValidActionData = (action: FleetConfigAction | 'ownership', value: unknown): boolean => {
   switch (action) {
+    case 'ownership':
+      return validRecord(value)
     case 'authenticate':
       return (
         isRecord(value) &&
@@ -220,7 +223,7 @@ const createInvalidResponseError = (): FleetConfigError =>
   new FleetConfigError('network', INVALID_RESPONSE_MESSAGE)
 
 async function callFunction<T>(
-  action: FleetConfigAction,
+  action: FleetConfigAction | 'ownership',
   payload: Record<string, unknown> = {},
 ): Promise<T> {
   let rawResponse: unknown
@@ -358,4 +361,8 @@ export function getFleetConfigService(): FleetConfigService {
     serviceInstance = createFleetConfigService()
   }
   return serviceInstance
+}
+
+export function requestOwnership(record?: OwnershipRecord) {
+  return callFunction<OwnershipRecord>('ownership', record ? { ...record } : {})
 }
