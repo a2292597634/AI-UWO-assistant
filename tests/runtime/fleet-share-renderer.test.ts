@@ -4,6 +4,7 @@ import type {
   BattleFleetShareViewModel,
 } from '../../miniprogram/contracts/fleet-share'
 import {
+  localAssetPath,
   drawFleetShareImage,
   FLEET_SHARE_BACKGROUND_PATH,
   FLEET_SHARE_MOTIFS_PATH,
@@ -22,7 +23,6 @@ const view: AdventureFleetShareViewModel = {
   skills: [],
   presetRangeEmpty: true,
   qrPath: '/assets/ui/mini-program-home-code.png',
-  entrancePath: 'pages/home/index',
 }
 
 const createCanvas = (loadImages = false) => {
@@ -125,13 +125,26 @@ afterEach(() => {
 })
 
 describe('配隊分享圖素材載入', () => {
+  it('只載入當前資料集登記的頭像與技能，拒絕同域未登記圖片、參數及舊端路徑', async () => {
+    const { getCatalog, getSkills } = await import('../../miniprogram/runtime/main-data-store')
+    const portrait = getCatalog()[0]!.portraitPath
+    const icon = Object.values(getSkills())[0]!.ip
+    for (const src of [portrait, icon]) {
+      expect(src).toMatch(/^https:/)
+      expect(localAssetPath(src)).toBe(src)
+      expect(localAssetPath(src + '?other')).toBe('')
+      expect(localAssetPath(src + '#other')).toBe('')
+      expect(localAssetPath(src.replace(/[^/]+$/, 'unknown.png'))).toBe('')
+    }
+    expect(localAssetPath('https://unknown.tcb.qcloud.la/file.png')).toBe('')
+    expect(localAssetPath('//invalid.example/a')).toBe('')
+  })
   it('全空戰鬥配隊會繪製「尚未配置航海士」空狀態', async () => {
     const emptyView: BattleFleetShareViewModel = {
       mode: 'battle',
       configName: '全空案例',
       ships: [],
       qrPath: '/qr.png',
-      entrancePath: 'pages/home/index',
     }
     const canvas = createCanvas(true)
     const layout = measureBattleFleetShare(emptyView)
@@ -177,7 +190,6 @@ describe('配隊分享圖素材載入', () => {
         },
       ],
       qrPath: '/qr.png',
-      entrancePath: 'pages/home/index',
     }
     const canvas = createCanvas(true)
 
@@ -220,7 +232,6 @@ describe('配隊分享圖素材載入', () => {
         },
       ],
       qrPath: '/qr.png',
-      entrancePath: 'pages/home/index',
     }
     const canvas = createCanvas(true)
     const context = canvas.getContext('2d')
@@ -257,7 +268,6 @@ describe('配隊分享圖素材載入', () => {
       configName: '海圖底板案例',
       ships: [],
       qrPath: '/qr.png',
-      entrancePath: 'pages/home/index',
     }
     const canvas = createCanvas(true)
     const context = canvas.getContext('2d')
@@ -309,7 +319,6 @@ describe('配隊分享圖素材載入', () => {
         passiveSkills: [],
       })),
       qrPath: '/qr.png',
-      entrancePath: 'pages/home/index',
     }
     const canvas = createCanvas(true)
     const context = canvas.getContext('2d')
@@ -334,7 +343,6 @@ describe('配隊分享圖素材載入', () => {
       configName: '原始裝飾板案例',
       ships: [],
       qrPath: '/qr.png',
-      entrancePath: 'pages/home/index',
     }
     const canvas = createCanvas(true)
     const context = canvas.getContext('2d')
@@ -375,13 +383,13 @@ describe('配隊分享圖素材載入', () => {
       expect.any(Number),
     )
     expect(context.fillText).toHaveBeenCalledWith(
-      '一圖收艦・掃碼回到航海日誌',
+      '航海助手',
       expect.any(Number),
       expect.any(Number),
       expect.any(Number),
     )
     expect(context.fillText).toHaveBeenCalledWith(
-      '掃描進入小程式首頁',
+      '扫码进入冒险配队',
       expect.any(Number),
       expect.any(Number),
       expect.any(Number),
@@ -468,7 +476,6 @@ describe('配隊分享圖素材載入', () => {
       ],
       presetRangeEmpty: false,
       qrPath: '/qr.png',
-      entrancePath: 'pages/home/index',
     }
     const canvas = createCanvas(true)
     const context = canvas.getContext('2d')
@@ -496,6 +503,21 @@ describe('配隊分享圖素材載入', () => {
     expect(descriptionCenterY + 11).toBeLessThan(firstSkillCard.y)
   })
 
+  it('制码服务不可用时保留配队内容，绝不绘制旧码或扫码提示', async () => {
+    const canvas = createCanvas(true)
+    const result = await drawFleetShareImage(
+      canvas,
+      { ...view, qrPath: '' },
+      measureAdventureFleetShare(view),
+    )
+    expect(canvas.createdImages.map((i) => i.src)).not.toContain(
+      '/assets/ui/mini-program-home-code.png',
+    )
+    expect(result.fatalAssetMissing).toBe(false)
+    expect(vi.mocked(canvas.getContext('2d').fillText).mock.calls.map((c) => c[0])).toContain(
+      '小程序内搜索「航海助手」',
+    )
+  })
   it('素材回調遺失時在超時後返回 QR 缺失結果，不讓分享流程永久卡住', async () => {
     vi.useFakeTimers()
     const canvas = createCanvas()

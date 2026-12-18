@@ -13,6 +13,8 @@ vi.mock('../../miniprogram/runtime/game-announcements-service', async (importOri
 
 interface DetailPage {
   data: {
+    singlePage: boolean
+    shareStatus: string
     title: string
     loading: boolean
     error: string
@@ -20,8 +22,12 @@ interface DetailPage {
     moreOnRight: Record<string, boolean>
   }
   onLoad(query: Record<string, string | undefined>): void
+  openShare(): void
+  closeShare(): void
+  createPoster(): Promise<void>
   onResize(): void
   onUnload(): void
+  onShareTimeline(): { title: string; query: string } | undefined
   onShareAppMessage(): { title: string; path: string } | undefined
   setData(patch: Partial<DetailPage['data']>, callback?: () => void): void
 }
@@ -101,6 +107,11 @@ describe('分享公告詳情', () => {
 
     const sender = openDetail({ id })
     await vi.waitFor(() => expect(sender.data.loading).toBe(false))
+    expect(sender.onShareTimeline()).toEqual({
+      title,
+      query: 'id=' + id + '&preview=' + encodeURIComponent(title),
+    })
+    expect(wx.showShareMenu).toHaveBeenCalledWith({ menus: ['shareAppMessage', 'shareTimeline'] })
     const share = sender.onShareAppMessage()
     expect(share).toEqual({
       title,
@@ -115,6 +126,62 @@ describe('分享公告詳情', () => {
     expect(receiver.data.blocks).toEqual([{ key: 0, kind: 'content', nodes: body }])
   })
 
+  it('朋友圈单页保留分享标题，直接打开仍使用云端原文', async () => {
+    const id = '1796885370428028800'
+    const title = '臨時維護 & 公告'
+    getArticle.mockResolvedValueOnce({ id, title, publishedAt: 20, body: [] })
+    const sender = openDetail({ id })
+    await vi.waitFor(() => expect(sender.data.loading).toBe(false))
+    const params = Object.fromEntries(new URLSearchParams(sender.onShareTimeline()?.query))
+    expect(params).toEqual({ id, preview: title })
+    Object.assign(wx, { getEnterOptionsSync: () => ({ scene: 1154 }) })
+    getArticle.mockRejectedValueOnce(new Error('未登录'))
+    const page = openDetail(params)
+    await vi.waitFor(() => expect(page.data.loading).toBe(false))
+    expect(page.data.singlePage).toBe(true)
+    expect(page.data.title).toBe(title)
+    expect(page.onShareTimeline()).toBeUndefined()
+    expect(page.onShareAppMessage()).toBeUndefined()
+    Object.assign(wx, { getEnterOptionsSync: () => ({ scene: 1001 }) })
+    getArticle.mockResolvedValueOnce({ id, title: '原文', publishedAt: 20, body: [] })
+    const full = openDetail({ ...params, preview: '伪造标题' })
+    await vi.waitFor(() => expect(full.data.loading).toBe(false))
+    expect(full.data.title).toBe('原文')
+  })
+
+  it('分享选项仅在公告可读时打开，关闭后旧海报不可弹回', async () => {
+    const id = '1796885370428028800'
+    getArticle.mockResolvedValue({ id, title: '測試', publishedAt: 20, body: [] })
+    const page = openDetail({ id })
+    page.openShare()
+    expect(page.data.shareStatus).toBe('idle')
+    await vi.waitFor(() => expect(page.data.loading).toBe(false))
+    page.openShare()
+    expect(page.data.shareStatus).toBe('options')
+    Object.assign(page, {
+      createSelectorQuery: () => ({
+        select: () => ({
+          node: () => ({
+            exec: (callback: (result: unknown[]) => void) => setTimeout(() => callback([]), 5),
+          }),
+        }),
+      }),
+    })
+    const job = page.createPoster()
+    expect(page.data.shareStatus).toBe('generating')
+    page.closeShare()
+    await job
+    expect(page.data.shareStatus).toBe('idle')
+  })
+  it('掃碼進入與分享卡片相同的公告，拒絕無效場景', async () => {
+    const id = '1796885370428028800'
+    getArticle.mockResolvedValueOnce({ id, title: '測試', publishedAt: 20, body: [] })
+    const scan = openDetail({ scene: id })
+    await vi.waitFor(() => expect(scan.data.loading).toBe(false))
+    expect(new URLSearchParams(scan.onShareTimeline()?.query).get('id')).toEqual(id)
+    expect(openDetail({ scene: id + '&other' }).data.error).toBe('公告連結無效')
+  })
+
   it('載入中或公告不可讀時不提供分享內容', async () => {
     getArticle.mockRejectedValueOnce(new Error('找不到這則公告'))
     const missing = openDetail({ id: '1796885370428028800' })
@@ -124,6 +191,8 @@ describe('分享公告詳情', () => {
     await vi.waitFor(() => expect(missing.data.error).toBe('找不到這則公告'))
     expect(missing.onShareAppMessage()).toBeUndefined()
 
+    expect(missing.onShareTimeline()).toBeUndefined()
+    expect(wx.showShareMenu).not.toHaveBeenCalled()
     const invalid = openDetail({ id: 'invalid' })
     expect(invalid.data.error).toBe('公告連結無效')
     expect(invalid.onShareAppMessage()).toBeUndefined()

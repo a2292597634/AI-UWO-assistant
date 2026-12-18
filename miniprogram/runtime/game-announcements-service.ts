@@ -139,3 +139,34 @@ export async function getAnnouncement(id: string): Promise<AnnouncementDetail> {
     body: renderNodes(response.body),
   }
 }
+
+type ShareTarget = { target: 'adventure' | 'battle' } | { target: 'announcement'; id: string }
+
+// 未部署、超時或回包損壞時仍可分享圖片，不能用舊端碼代替。
+export async function getShareCode(target: ShareTarget): Promise<string> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const result = await Promise.race([
+      request({ action: 'shareCode', ...target }),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), 4000)
+      }),
+    ])
+    if (!isRecord(result)) return ''
+    const code = result.base64
+    if (
+      typeof code !== 'string' ||
+      code.length > 350000 ||
+      code.length % 4 !== 0 ||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(code)
+    )
+      return ''
+    if (code.startsWith('/9j/')) return 'data:image/jpeg;base64,' + code
+    if (code.startsWith('iVBORw0KGgo')) return 'data:image/png;base64,' + code
+    return ''
+  } catch {
+    return ''
+  } finally {
+    clearTimeout(timer)
+  }
+}

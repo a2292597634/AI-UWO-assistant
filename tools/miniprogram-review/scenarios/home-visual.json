@@ -10,7 +10,10 @@
     "miniprogram/assets/ui/feature-major-events.png",
     "miniprogram/assets/ui/feature-coupon.png",
     "miniprogram/assets/ui/feature-world-map.png",
-    "miniprogram/assets/ui/feature-data-maintenance.png"
+    "miniprogram/assets/ui/feature-data-maintenance.png",
+    "miniprogram/assets/ui/home-share-chat.jpg",
+    "data/master/ui-assets/home-share-source.png",
+    "miniprogram/assets/ui/home-share-timeline.jpg"
   ],
   "state": "normal",
   "devices": ["iphone-small", "iphone-standard", "android-large"],

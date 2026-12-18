@@ -44,7 +44,6 @@ const battleView = (): BattleFleetShareViewModel => ({
   mode: 'battle',
   configName: '七船案例',
   qrPath: '/qr.png',
-  entrancePath: 'pages/home/index',
   ships: Array.from({ length: 7 }, (_, shipIndex) => ({
     shipId: `ship-${shipIndex + 1}`,
     shipLabel: `${shipIndex + 1}號船`,
@@ -142,7 +141,6 @@ describe('配隊分享圖布局測量', () => {
       mode: 'adventure',
       configName: '冒險案例',
       qrPath: '/qr.png',
-      entrancePath: 'pages/home/index',
       presetRangeEmpty: false,
       groups: [
         {
@@ -205,7 +203,6 @@ describe('配隊分享圖布局測量', () => {
       mode: 'adventure',
       configName: '五欄案例',
       qrPath: '/qr.png',
-      entrancePath: 'pages/home/index',
       presetRangeEmpty: false,
       groups: [],
       skills: Array.from({ length: 9 }, (_, index) => skill(`skill-${index}`, 'passive')),
@@ -219,7 +216,6 @@ describe('配隊分享圖布局測量', () => {
       mode: 'adventure',
       configName: '技能末行置中案例',
       qrPath: '/qr.png',
-      entrancePath: 'pages/home/index',
       presetRangeEmpty: false,
       groups: [],
       skills: Array.from({ length: 6 }, (_, index) => skill(`skill-${index}`, 'passive')),

@@ -272,8 +272,8 @@
       "mimeType": "image/jpeg",
       "width": 750,
       "height": 1125,
-      "byteSize": 75946,
-      "sha256": "7e8f48ca3ed435207fbdc0977f95e6d6bab86d245c43a6b8958c2247b7b29931",
+      "byteSize": 42196,
+      "sha256": "6ccdcf875568b5ac3f3b1ea451715d5156116eb4f9cde9a3710546a4933c6d79",
       "sourceTransparentBounds": {
         "left": 0,
         "top": 0,
@@ -361,6 +361,38 @@
         "top": 0,
         "width": 1920,
         "height": 819
+      }
+    },
+    {
+      "id": "home-share-chat",
+      "output": "home-share-chat.jpg",
+      "group": "banner",
+      "mimeType": "image/jpeg",
+      "width": 500,
+      "height": 400,
+      "byteSize": 22144,
+      "sha256": "90e4a66b6786031e8379598800ab9e8d862309e358ca9b0fcdb0ca6cdd3b7186",
+      "sourceTransparentBounds": {
+        "left": 0,
+        "top": 0,
+        "width": 525,
+        "height": 420
+      }
+    },
+    {
+      "id": "home-share-timeline",
+      "output": "home-share-timeline.jpg",
+      "group": "banner",
+      "mimeType": "image/jpeg",
+      "width": 240,
+      "height": 240,
+      "byteSize": 8119,
+      "sha256": "8706dbab2d62a6da014982deb5db2c4f55ce9739b338bff5f28a1764a0f7f74e",
+      "sourceTransparentBounds": {
+        "left": 0,
+        "top": 0,
+        "width": 525,
+        "height": 420
       }
     },
     {
@@ -829,9 +861,9 @@
     }
   ],
   "groupBytes": {
-    "banner": 181503,
+    "banner": 178016,
     "feature": 19736,
     "original-ui": 53836
   },
-  "totalBytes": 255075
+  "totalBytes": 251588
 }

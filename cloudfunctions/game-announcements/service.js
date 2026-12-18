@@ -8,8 +8,58 @@ const validCursor = (cursor) =>
 
 const summary = (row) => ({ id: row._id, title: row.title, publishedAt: row.publishedAt })
 
+// 只接受固定入口，配隊碼完全不含玩家資訊。快取僅在本雲函數實例內有效。
+const sharePages = new Map([
+  ['adventure', 'pages/adventure-fleet/index'],
+  ['battle', 'subpkg-fleet/pages/index/index'],
+  ['announcement', 'subpkg-game-announcements/pages/detail/index'],
+])
+
 function createService(repository) {
+  const codes = new Map()
+  async function shareCode(event) {
+    const { target, id } = event
+    const page = sharePages.get(target)
+    const article = target === 'announcement'
+    if (
+      !page ||
+      Object.keys(event).some(
+        (key) =>
+          key !== 'userInfo' && key !== 'action' && key !== 'target' && !(article && key === 'id'),
+      )
+    )
+      return invalid()
+    if (article && !validId(id)) return invalid()
+    const scene = article ? id : target
+    try {
+      if (article && !(await repository.detail(id))) return { ok: false, code: 'NOT_FOUND' }
+      if (!codes.has(scene)) {
+        const buffer = await repository.createCode({
+          page,
+          scene,
+          envVersion: 'release',
+          width: 430,
+          checkPath: true,
+        })
+        if (
+          !Buffer.isBuffer(buffer) ||
+          buffer.length > 256 * 1024 ||
+          !(
+            buffer.subarray(0, 3).toString('hex') === 'ffd8ff' ||
+            buffer.subarray(0, 8).toString('hex') === '89504e470d0a1a0a'
+          )
+        )
+          throw new Error('無效圖片')
+        if (codes.size >= 32) codes.delete(codes.keys().next().value)
+        codes.set(scene, buffer.toString('base64'))
+      }
+      return success({ base64: codes.get(scene) })
+    } catch {
+      return { ok: false, code: 'CODE_UNAVAILABLE' }
+    }
+  }
   return async function main(event) {
+    if (event?.action === 'shareCode') return shareCode(event)
     if (event?.action === 'detail') {
       if (!validId(event.id)) return invalid()
       const row = await repository.detail(event.id)

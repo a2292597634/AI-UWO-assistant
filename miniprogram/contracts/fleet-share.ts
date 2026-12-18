@@ -2,6 +2,11 @@ import type { FleetState } from './battle-fleet'
 import type { OfficerVisualPaths } from '../presenters/officer-visuals'
 import type { AdventureTypeZone } from '../domain/adventure-fleet'
 
+export const fleetShareRoutes = {
+  adventure: 'pages/adventure-fleet/index',
+  battle: 'subpkg-fleet/pages/index/index',
+} as const
+
 /** 分享圖中一名航海士的完整視圖資料。 */
 export interface FleetShareOfficerView {
   id: string
@@ -36,7 +41,6 @@ export interface BattleFleetShareViewModel {
   configName: string
   ships: BattleFleetShareShipView[]
   qrPath: string
-  entrancePath: 'pages/home/index'
 }
 
 export type FleetShareRarity = 'S' | 'A' | 'B' | 'C'
@@ -54,7 +58,6 @@ export interface AdventureFleetShareViewModel {
   skills: FleetShareSkillView[]
   presetRangeEmpty: boolean
   qrPath: string
-  entrancePath: 'pages/home/index'
 }
 
 export type FleetShareViewModel = BattleFleetShareViewModel | AdventureFleetShareViewModel
