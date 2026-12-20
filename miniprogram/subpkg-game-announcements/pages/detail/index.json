@@ -1,4 +1,5 @@
 {
   "usingComponents": { "share-preview": "/components/fleet-share-preview/index" },
+  "enablePullDownRefresh": true,
   "navigationBarTitleText": "公告詳情"
 }

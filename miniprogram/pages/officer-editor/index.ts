@@ -1,3 +1,4 @@
+import { foreground, inVisit, markLocalOperation, type Visit } from '../../runtime/foreground'
 import { paidFrames } from '../../runtime/paid-store'
 import type {
   OfficerErrorReportDraft,
@@ -64,12 +65,16 @@ const evidenceSummary = (sourceUrl: string, screenshotCount: number): string => 
 
 Page({
   identityVersion: 0,
+  disposed: false,
+  editorVisit: undefined as Visit | undefined,
+  editorMarker: undefined as ReturnType<typeof markLocalOperation>,
   pendingReport: null as {
     signature: string
     operationId: string
     screenshotFileIds?: readonly string[]
   } | null,
   data: {
+    editorLocked: false,
     paidFrames,
     officerOptions: [] as OfficerReportOfficerOption[],
     officerQuery: '',
@@ -95,6 +100,8 @@ Page({
   },
 
   async onLoad(query?: Record<string, string | undefined>) {
+    this.editorVisit = foreground()
+    this.editorMarker = markLocalOperation('report-new')
     const officerOptions = buildOfficerReportOptions(getCatalog())
     const requestedId = query?.officerId ? decodeURIComponent(query.officerId) : ''
     const hasRequestedOfficer = officerOptions.some(({ id }) => id === requestedId)
@@ -140,7 +147,20 @@ Page({
     }
   },
 
+  onShow() {
+    if (!this.editorVisit || inVisit(this.editorVisit)) return
+    const locked = !this.editorMarker?.matches()
+    // 僅原儲存區可繼續編輯，提交則必須由玩家再次確認。舊回包不能接續送件。
+    if (!locked) this.editorVisit = foreground()
+    this.setData({
+      editorLocked: locked,
+      submitting: false,
+      ...(this.data.submitting ? { submitError: '請核對回報進度，確認後再提交。' } : {}),
+    })
+  },
   onUnload() {
+    this.disposed = true
+    this.editorMarker?.release()
     this.identityVersion++
   },
 
@@ -249,6 +269,7 @@ Page({
       mediaType: ['image'],
       sourceType: ['album', 'camera'],
     })
+    if (this.disposed || this.data.editorLocked) return
     const screenshotTempPaths = this.data.screenshotTempPaths.concat(
       result.tempFiles.map(({ tempFilePath }) => tempFilePath),
     )
@@ -295,7 +316,15 @@ Page({
   },
 
   async onSubmit() {
-    if (this.data.submitting) return
+    if (
+      this.disposed ||
+      this.data.submitting ||
+      this.data.editorLocked ||
+      (this.editorVisit && !inVisit(this.editorVisit))
+    )
+      return
+    const visit = foreground()
+    const active = () => !this.disposed && inVisit(visit) && !this.data.editorLocked
     const draft = {
       ...this.data.draft,
       errorTypes: [...this.data.draft.errorTypes],
@@ -349,14 +378,19 @@ Page({
         }
       }
       const attempt = this.pendingReport
-      attempt.screenshotFileIds ??= await service.uploadScreenshots(screenshotTempPaths)
+      const uploaded =
+        attempt.screenshotFileIds ?? (await service.uploadScreenshots(screenshotTempPaths))
+      if (!active()) return
+      attempt.screenshotFileIds = uploaded
       const report = await service.createReport({
         ...draft,
         screenshotFileIds: attempt.screenshotFileIds,
         operationId: attempt.operationId,
       })
+      if (!active()) return
       this.setData({ submittedReportId: report.reportId, submitting: false })
     } catch (error) {
+      if (!active()) return
       const message = error instanceof Error ? error.message : '提交失敗，請稍後再試。'
       this.setData({ submitting: false, submitError: message })
       wx.showToast({ title: message, icon: 'none' })

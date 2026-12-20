@@ -1,3 +1,24 @@
+const { createHash } = require('crypto')
+
+// 以已清理的公開內容辨認同一篇改稿。物件屬性順序不影響版本，圖文順序仍保留。
+function articleRecord(article, checkedAt, previous) {
+  const content = JSON.stringify([article.title, article.publishedAt, article.body], (_, value) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(
+          Object.keys(value)
+            .sort()
+            .map((key) => [key, value[key]]),
+        )
+      : value,
+  )
+  return {
+    ...article,
+    contentRevision: createHash('sha256').update(content).digest('hex'),
+    checkedAt,
+    firstSeenAt: previous?.firstSeenAt ?? checkedAt,
+  }
+}
+
 const maxWorkers = 4
 const refreshMs = 4 * 60 * 60 * 1000
 const maxPerCycle = 24
@@ -37,4 +58,4 @@ async function syncAnnouncements({
   return { saved, failed: failed.sort(), skipped }
 }
 
-module.exports = { syncAnnouncements }
+module.exports = { syncAnnouncements, articleRecord }

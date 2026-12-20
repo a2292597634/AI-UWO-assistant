@@ -1,6 +1,12 @@
 <template name="notice-reminder">
   <button
-    wx:if="{{reminder.templateId || reminder.state === 'pending' || reminder.state === 'sending'}}"
+    wx:if="{{reminderFailed || reminderChecking}}"
+    class="ui-button ui-button--secondary notice-reminder"
+    disabled="{{reminderChecking}}"
+    bindtap="onReminderTap"
+  >{{reminderChecking ? '確認訂閱狀態…' : '訂閱狀態未確認，點此重試'}}</button>
+  <button
+    wx:elif="{{reminder.templateId || reminder.state === 'pending' || reminder.state === 'sending'}}"
     id="notice-reminder-action"
     class="ui-button ui-button--secondary notice-reminder {{reminder.state === 'pending' || reminder.state === 'sending' ? 'notice-reminder--checked' : ''}}"
     disabled="{{reminderBusy || reminder.state === 'sending'}}"
@@ -22,7 +28,7 @@
 
 <template name="notice-reminder-feedback">
   <block wx:if="{{reminder.templateId || reminder.state === 'pending' || reminder.state === 'sending'}}">
-    <view wx:if="{{!reminderBusy && (reminderMessage || reminder.state === 'failed' || reminder.state === 'unknown')}}" class="notice-reminder__feedback">
+    <view wx:if="{{!reminderChecking && !reminderFailed && !reminderBusy && (reminderMessage || reminder.state === 'failed' || reminder.state === 'unknown')}}" class="notice-reminder__feedback">
       <view class="notice-reminder__message" aria-live="polite">
         {{reminderMessage || (reminder.state === 'failed' ? '上次提醒未能送出' : '無法確認上次提醒結果')}}
       </view>

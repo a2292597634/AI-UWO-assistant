@@ -260,3 +260,91 @@ describe('我的錯誤回報', () => {
     })
   })
 })
+
+it('切回前台先隔離工單和補充，A 的遲到查詢不得覆蓋 B 或重新顯示管理入口', async () => {
+  const page = (await loadPage()) as TestPage & { onShow(): void; onUnload(): void }
+  let hide = () => {},
+    show = () => {}
+  Object.assign(wx, {
+    onAppHide: (cb: () => void) => {
+      hide = cb
+    },
+    onAppShow: (cb: () => void) => {
+      show = cb
+    },
+  })
+  listMine.mockResolvedValueOnce([report('needsInfo')])
+  listAdmin.mockResolvedValueOnce([report('pending')])
+  page.onShow()
+  await vi.waitFor(() => expect(page.data.adminReviewVisible).toBe(true))
+  page.onOpenSupplement({ currentTarget: { dataset: { id: 'report_needsInfo' } } } as never)
+  page.setData({ supplementText: '未提交文字' })
+  let finish!: (x: unknown) => void, authorize!: (x: unknown) => void
+  listMine
+    .mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          finish = r
+        }),
+    )
+    .mockResolvedValueOnce([report('fixed')])
+  listAdmin
+    .mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          authorize = r
+        }),
+    )
+    .mockRejectedValueOnce(Error('不允許'))
+  page.onShow()
+  hide()
+  show()
+  page.onShow()
+  expect(page.data.rows).toEqual([])
+  expect(page.data.adminReviewVisible).toBe(false)
+  expect(page.data).toMatchObject({ supplementHidden: true })
+  await vi.waitFor(() => expect(page.data.rows[0]?.status).toBe('fixed'))
+  finish([report('needsInfo')])
+  authorize([report('pending')])
+  await Promise.resolve()
+  expect(page.data.adminReviewVisible).toBe(false)
+  expect(page.data.rows[0]?.status).toBe('fixed')
+  expect(page.data).toMatchObject({ supplementHidden: true })
+  hide()
+  show()
+  listMine.mockResolvedValueOnce([report('needsInfo')])
+  page.onShow()
+  await vi.waitFor(() =>
+    expect(page.data).toMatchObject({ supplementHidden: false, supplementText: '未提交文字' }),
+  )
+  page.onUnload()
+})
+it('離開目前前台時上傳尚未返回，不得再接續發出補充寫入', async () => {
+  const page = (await loadPage()) as TestPage & { onShow(): void }
+  let hide = () => {}
+  Object.assign(wx, {
+    onAppHide: (cb: () => void) => {
+      hide = cb
+    },
+    onAppShow: vi.fn(),
+  })
+  listMine.mockResolvedValueOnce([report('needsInfo')])
+  listAdmin.mockResolvedValueOnce([])
+  page.onShow()
+  await vi.waitFor(() => expect(page.data.rows.length).toBe(1))
+  page.onOpenSupplement({ currentTarget: { dataset: { id: 'report_needsInfo' } } } as never)
+  page.setData({ supplementText: '資料' })
+  let finish!: (x: unknown) => void
+  uploadScreenshots.mockImplementationOnce(
+    () =>
+      new Promise((r) => {
+        finish = r
+      }),
+  )
+  const pending = page.onSubmitSupplement()
+  hide()
+  finish([])
+  await pending
+  expect(appendSupplement).not.toHaveBeenCalled()
+  expect(page.data.supplementText).toBe('資料')
+})

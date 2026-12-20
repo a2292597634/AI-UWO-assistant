@@ -1,3 +1,4 @@
+import { localReadOptions, foreground, inVisit, isRecent } from './foreground'
 import { callSharedCloudFunction } from './shared-cloud-client'
 import { MAJOR_EVENT_REMINDER_FUNCTION_NAME } from './cloudbase-config'
 import type {
@@ -7,6 +8,7 @@ import type {
 } from '../contracts/major-event-reminder'
 
 export interface MajorEventReminderService {
+  readDisplay?(force?: boolean): Promise<DisplaySnapshot>
   invoke<A extends ReminderAction>(action: A, input: ReminderInputs[A]): Promise<ReminderOutputs[A]>
 }
 export class ReminderServiceError extends Error {
@@ -125,8 +127,90 @@ const unconfirmed = () =>
     'unconfirmed',
     '提醒服務暫時無法確認，請稍後回來確認；已完成的操作會保留。',
   )
+// 同一前台只暫存已確認啟用的模板。個人清單僅在查詢進行中共用。
+type DisplaySnapshot = {
+  config: ReminderOutputs['getBatchConfig']
+  list: ReminderOutputs['list']
+  reused: boolean
+  configUnavailable: boolean
+  checkedAt: number
+}
+interface ReminderReads {
+  config?: Pick<DisplaySnapshot, 'checkedAt' | 'config'>
+  pending?: Promise<DisplaySnapshot>
+  force?: boolean
+}
+const reads = new WeakMap<object, ReminderReads>()
+function currentReads() {
+  const visit = foreground()
+  let state = reads.get(visit.id)
+  if (!state) {
+    state = {}
+    reads.set(visit.id, state)
+  }
+  return { state, visit }
+}
+
+function readDisplay(service: MajorEventReminderService, force = false) {
+  const { state, visit } = currentReads()
+  if (state.pending && (!force || state.force)) return state.pending
+  const now = Date.now()
+  const reuse =
+    localReadOptions.reminderTemplates &&
+    !force &&
+    state.config &&
+    isRecent(state.config.checkedAt, 300_000)
+      ? state.config
+      : undefined
+  let configUnavailable = false
+  state.force = force
+  const pending = Promise.all([
+    reuse
+      ? Promise.resolve(reuse.config)
+      : service.invoke('getBatchConfig', {}).catch((error) => {
+          if (
+            error instanceof ReminderServiceError &&
+            ['unauthorized', 'forbidden'].includes(error.code)
+          )
+            throw error
+          configUnavailable = true
+          // 個人列表仍會獨立驗權。模板不可用不得新開通，但不可擋住玩家取消已核實的訂閱。
+          return {
+            enabled: false,
+            reason: '無法確認提醒設定，請下拉重試。',
+            templates: [],
+            adUnitId: '',
+          }
+        }),
+    service.invoke('list', {}),
+  ])
+    .then(([config, list]) => {
+      if (!inVisit(visit) || state.pending !== pending) throw unconfirmed()
+      const checkedAt = reuse?.checkedAt ?? now
+      state.config = config.enabled ? { config, checkedAt } : undefined
+      return { config, list, reused: !!reuse, configUnavailable, checkedAt }
+    })
+    .catch((error) => {
+      if (state.pending === pending) state.config = undefined
+      throw error
+    })
+    .finally(() => {
+      if (state.pending === pending) state.pending = undefined
+    })
+  state.pending = pending
+  return pending
+}
+
 export const createMajorEventReminderService = (timeoutMs = 12_000): MajorEventReminderService => ({
+  readDisplay(force) {
+    return readDisplay(this, force)
+  },
   async invoke(action, input) {
+    const { state } = currentReads()
+    if (action !== 'list' && action !== 'getConfig') {
+      state.pending = undefined
+      state.config = undefined
+    }
     let timer: ReturnType<typeof setTimeout> | undefined
     let response: unknown
     try {

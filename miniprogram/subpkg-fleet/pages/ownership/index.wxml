@@ -54,7 +54,7 @@
       <view class="roster__note">{{role === 'admiral' ? '勾選或取消提督會同步選取或取消整組編年史航海士。' : role === 'regular' ? '包含非付費提督與航海士。預設全選，未勾選者不參與自動配隊。' : '首次全部勾選。批量操作只影響目前結果與其關聯人物。手動配隊不受限制。'}}</view>
     </scroll-view>
     <view class="roster__row roster__foot">
-      <view class="roster__save" bindtap="onStatusTap" aria-role="{{syncState === 'retry' ? 'button' : 'status'}}">
+      <view class="roster__save" bindtap="onStatusTap" aria-role="button" aria-label="{{status}}，點按更新或核對">
         <text class="roster__count">已取得 {{count}} / {{total}} 位</text>
         <view class="roster__sync roster__sync--{{syncState}}" aria-role="status" aria-live="polite">
           <text wx:if="{{syncState === 'saved' || syncState === 'synced'}}" class="roster__check" aria-hidden="true">✓</text>

@@ -3,6 +3,7 @@
   "entry": "/pages/home/index",
   "watchPaths": [
     "miniprogram/subpkg-game-announcements/",
+    "miniprogram/runtime/foreground.ts",
     "miniprogram/runtime/game-announcements-service.ts",
     "miniprogram/pages/home/",
     "miniprogram/assets/ui/feature-game-announcements.png"

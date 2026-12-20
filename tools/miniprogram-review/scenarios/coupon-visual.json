@@ -38,6 +38,7 @@
         "contains": "/ 20 位玩家"
       }
     },
+    { "action": "assertVisible", "selector": ".coupon-settings__intro" },
     {
       "action": "screenshot",
       "name": "coupon-settings-capacity"

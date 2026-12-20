@@ -59,6 +59,11 @@
       "exists": false
     },
     {
+      "action": "assertExists",
+      "selector": ".reminder-toggle--next.reminder-toggle--ready",
+      "exists": true
+    },
+    {
       "action": "screenshot",
       "name": "reminder-unconfigured-type-entry"
     },
@@ -121,6 +126,11 @@
       "action": "assertExists",
       "selector": ".reminder-overlay",
       "exists": false
+    },
+    {
+      "action": "assertExists",
+      "selector": ".reminder-toggle--detail.reminder-toggle--ready",
+      "exists": true
     },
     {
       "action": "screenshot",

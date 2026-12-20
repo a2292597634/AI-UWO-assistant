@@ -98,6 +98,11 @@
       "selector": ".skill-picker-sheet--sheet .skill-picker-sheet__select[data-id='skill_skillT0172']"
     },
     {
+      "action": "waitFor",
+      "selector": ".target-row[data-skill-id=\"skill_skillT0172\"]",
+      "timeoutMs": 5000
+    },
+    {
       "action": "screenshot",
       "name": "adventure-picked-positive-target"
     }

@@ -14,7 +14,7 @@ const showAd = vi.fn()
 const wxStub = {
   setNavigationBarTitle: vi.fn(),
   stopPullDownRefresh: vi.fn(),
-  getStorageSync: vi.fn(() => null),
+  getStorageSync: vi.fn((_key: string): unknown => null),
   setStorageSync: vi.fn(),
   requestSubscribeMessage: vi.fn(),
   createRewardedVideoAd: vi.fn(),
@@ -76,8 +76,12 @@ beforeEach(() => {
     show: showAd.mockImplementation(async () => close({ isEnded: true })),
   }))
   wxStub.cloud.callFunction.mockImplementation(defaultCloud)
-  wxStub.getStorageSync.mockReturnValue(null)
-  wxStub.setStorageSync.mockReset()
+  // 讀寫須共用同一份資料，否則無法核對未決操作是否被另一個頁面改寫。
+  const slots = new Map<string, unknown>()
+  wxStub.getStorageSync.mockImplementation((key) => structuredClone(slots.get(key)))
+  wxStub.setStorageSync.mockReset().mockImplementation((key, value) => {
+    slots.set(key, structuredClone(value))
+  })
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-10-29T12:00:00+08:00'))
 })

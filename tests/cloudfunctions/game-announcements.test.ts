@@ -186,3 +186,69 @@ describe('遊戲公告雲函數邊界', () => {
     }
   })
 })
+
+describe('採集與查詢共用的公告內容版本', () => {
+  const record = {
+    title: '更新',
+    publishedAt: 200,
+    body: [{ name: 'p', children: [{ type: 'text', text: '正文' }] }],
+    searchText: '更新 正文',
+  }
+  it('不重設 firstSeenAt，檢查時間移動或物件欄位順序改變時版本不變，改稿才變', () => {
+    const { articleRecord } = sync()
+    const first = articleRecord(record, 1000, null)
+    expect(first).toMatchObject({
+      ...record,
+      checkedAt: 1000,
+      firstSeenAt: 1000,
+      contentRevision: expect.stringMatching(/^[a-f0-9]{64}$/),
+    })
+    const updated = articleRecord(
+      { ...record, body: [{ children: [{ text: '正文', type: 'text' }], name: 'p' }] },
+      2000,
+      first,
+    )
+    expect(updated).toMatchObject({
+      contentRevision: first.contentRevision,
+      checkedAt: 2000,
+      firstSeenAt: 1000,
+    })
+    for (const diff of [
+      { title: '改標題' },
+      { publishedAt: 188 },
+      { body: [{ type: 'text', text: '已改稿' }] },
+    ]) {
+      const next = articleRecord({ ...record, ...diff }, 3000, updated)
+      expect(next.contentRevision).not.toBe(first.contentRevision)
+      expect(next.firstSeenAt).toBe(1000)
+    }
+    expect(articleRecord(record, 3500, { firstSeenAt: 980, checkedAt: 2100 })).toMatchObject({
+      firstSeenAt: 980,
+      contentRevision: first.contentRevision,
+    })
+  })
+  it('頁面清單與正文同一版，舊記錄不虛構版號，游標和既有欄位不受影響', async () => {
+    const { articleRecord } = sync()
+    const first = { ...articleRecord(record, 1000, null), _id: recentId }
+    const list = [
+      first,
+      { ...record, _id: olderId },
+      { ...record, _id: '1796021559246014623', contentRevision: '?' },
+    ]
+    const run = api().createService({ list: async () => list, detail: async () => first })
+    const results = (await run({ action: 'list' })).data
+    expect(results.items[0]).toEqual({
+      id: recentId,
+      title: record.title,
+      publishedAt: 200,
+      contentRevision: first.contentRevision,
+    })
+    expect(results.items[1]).toEqual({ id: olderId, title: record.title, publishedAt: 200 })
+    expect(results.items[2]).not.toHaveProperty('contentRevision')
+    expect((await run({ action: 'detail', id: recentId })).data).toEqual({
+      ...results.items[0],
+      body: record.body,
+    })
+    expect(results.nextCursor).toBeNull()
+  })
+})

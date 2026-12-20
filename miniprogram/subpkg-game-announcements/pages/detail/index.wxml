@@ -1,5 +1,6 @@
 <import src="../../reminder/index.wxml" />
 <view class="announcements">
+  <view wx:if="{{noticeHint}}" class="notice-update" aria-live="polite">{{noticeHint}}</view>
   <view wx:if="{{loading}}" class="notice-state">正在載入公告…</view>
   <view wx:elif="{{error}}" class="notice-state">
     <text>{{error}}</text>
@@ -42,8 +43,9 @@
       </block>
     </view>
     <view wx:if="{{!singlePage}}" class="announcement-article__actions">
-      <template is="notice-reminder" data="{{reminder, reminderBusy, reminderRewarded}}" />
+      <template is="notice-reminder" data="{{reminder, reminderBusy, reminderRewarded, reminderFailed, reminderChecking}}" />
       <button
+        wx:if="{{!noticeHint}}"
         class="ui-button announcement-article__share"
         bindtap="openShare"
         hover-class="ui-button--pressed"
@@ -77,6 +79,6 @@
         <text class="announcement-options__hint">分享到朋友圈，请点右上角「···」</text>
       </view>
     </share-preview>
-    <template is="notice-reminder-feedback" data="{{reminder, reminderBusy, reminderMessage}}" />
+    <template is="notice-reminder-feedback" data="{{reminder, reminderBusy, reminderMessage, reminderFailed, reminderChecking}}" />
   </view>
 </view>

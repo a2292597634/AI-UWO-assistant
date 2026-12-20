@@ -434,3 +434,58 @@ describe('航海士資料錯誤回報 Controller', () => {
     expect(page.data.submitting).toBe(false)
   })
 })
+
+it.each([true, false])(
+  '上傳最後一張圖片時離開前台，切換儲存區=%s，不會自動在新前台提交',
+  async (changed) => {
+    const p = (await loadPage()) as TestPage & { onShow(): void; onUnload(): void }
+    let hide = () => {},
+      show = () => {},
+      space = new Map<string, unknown>()
+    Object.assign(wx, {
+      onAppHide: (cb: () => void) => {
+        hide = cb
+      },
+      onAppShow: (cb: () => void) => {
+        show = cb
+      },
+      getStorageSync: (k: string) => space.get(k),
+      setStorageSync: (k: string, v: unknown) => space.set(k, v),
+      removeStorageSync: (k: string) => space.delete(k),
+    })
+    await p.onLoad({ officerId: 'officer_1' })
+    p.onShow?.()
+    p.onErrorTypeTap(tap('basic'))
+    p.onDescriptionInput(input('原描述'))
+    p.onCorrectionInput(input('原正確內容'))
+    p.data.screenshotTempPaths = ['proof.png']
+    let finish!: (v: string[]) => void
+    uploadScreenshots.mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          finish = r
+        }),
+    )
+    const started = p.onSubmit()
+    hide()
+    if (changed) space = new Map()
+    show()
+    p.onShow?.()
+    finish(['cloud://old'])
+    await started
+    expect(createReport).not.toHaveBeenCalled()
+    expect(p.data.submitting).toBe(false)
+    if (changed) {
+      expect(p.data).toMatchObject({ editorLocked: true })
+      await p.onSubmit()
+      expect(createReport).not.toHaveBeenCalled()
+    } else {
+      expect(p.data.draft.description).toBe('原描述')
+      expect(p.data.submitError).toContain('確認')
+      await p.onSubmit()
+      expect(createReport).toHaveBeenCalledOnce()
+      expect(uploadScreenshots).toHaveBeenCalledTimes(2)
+    }
+    p.onUnload()
+  },
+)

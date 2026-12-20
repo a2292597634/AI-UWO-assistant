@@ -405,3 +405,75 @@ describe('管理員錯誤回報審核', () => {
     expect(page.data.actionLoading).toBe(false)
   })
 })
+
+it('審核頁重新進前台，先遮蔽資料再核查管理權，不能沿用上次清單', async () => {
+  const page = (await loadPage()) as TestPage & { onLoad(): void; onShow(): void }
+  let hide = () => {},
+    show = () => {}
+  Object.assign(wx, {
+    onAppHide: (cb: () => void) => {
+      hide = cb
+    },
+    onAppShow: (cb: () => void) => {
+      show = cb
+    },
+  })
+  service.listAdmin.mockResolvedValueOnce([report()]).mockRejectedValueOnce(new Error('沒有管理權'))
+  page.onLoad()
+  page.onShow()
+  await vi.waitFor(() => expect(page.data.reports).toHaveLength(1))
+  expect(service.listAdmin).toHaveBeenCalledTimes(1)
+  hide()
+  show()
+  page.onShow()
+  expect(page.data.reports).toHaveLength(0)
+  await vi.waitFor(() => expect(page.data.loadError).toBeTruthy())
+  expect(service.listAdmin).toHaveBeenCalledTimes(2)
+  page.onUnload()
+})
+
+it.each(['原使用者', '資料已更新', '切換儲存區'])(
+  '管理員重新驗權，%s 時只恢復同一份同版本的未提交編輯',
+  async (mode) => {
+    const page = (await loadPage()) as TestPage & { onLoad(): void; onShow(): void }
+    let hide = () => {},
+      show = () => {},
+      space = new Map<string, unknown>()
+    Object.assign(wx, {
+      onAppHide: (cb: () => void) => {
+        hide = cb
+      },
+      onAppShow: (cb: () => void) => {
+        show = cb
+      },
+      getStorageSync: (k: string) => space.get(k),
+      setStorageSync: (k: string, v: unknown) => space.set(k, v),
+      removeStorageSync: (k: string) => space.delete(k),
+    })
+    service.listAdmin
+      .mockResolvedValueOnce([report()])
+      .mockResolvedValueOnce([{ ...report(), revision: mode === '資料已更新' ? 2 : 1 }])
+    page.onLoad()
+    page.onShow()
+    await vi.waitFor(() => expect(page.data.reports).toHaveLength(1))
+    page.onSelectReport({ currentTarget: { dataset: { id: 'report_1' } } } as never)
+    page.onReviewReplyInput({ detail: { value: '尚未送出' } } as never)
+    page.onDatasetVersionInput({ detail: { value: 'v3' } } as never)
+    hide()
+    if (mode === '切換儲存區') space = new Map()
+    show()
+    page.onShow()
+    expect(page.data.reviewReply).toBe('')
+    await vi.waitFor(() => expect(page.data.reports).toHaveLength(1))
+    if (mode === '原使用者')
+      expect(page.data).toMatchObject({
+        reviewReply: '尚未送出',
+        datasetVersion: 'v3',
+        selectedReportId: 'report_1',
+      })
+    else
+      expect(page.data).toMatchObject({ reviewReply: '', datasetVersion: '', selectedReportId: '' })
+    expect([...space.values()].join('')).not.toContain('尚未送出')
+    page.onUnload()
+  },
+)

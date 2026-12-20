@@ -30,7 +30,7 @@ exports.main = createAnnouncementHandler(
       const where = filters.length > 1 ? command.and(filters) : filters[0] || {}
       const { data } = await collection
         .where(where)
-        .field({ _id: true, title: true, publishedAt: true })
+        .field({ _id: true, title: true, publishedAt: true, contentRevision: true })
         .orderBy('publishedAt', 'desc')
         .orderBy('_id', 'desc')
         .limit(limit)

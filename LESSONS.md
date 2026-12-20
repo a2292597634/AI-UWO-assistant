@@ -162,6 +162,12 @@
 
 [舊實作與主線可能不同](docs/superpowers/handoffs/2026-12-03-freeze-followup.md)。人工逐檔比對相容變更與觸發器，保留回退方案。前端上傳回執不能證明函數已更新，歷史部署授權也不能沿用到新操作。[維護手冊](docs/development/dual-app-maintenance.md)
 
+### L-33 高風險｜共用名單先比對本機歸屬與待辦，雲端寫入回包不明先讀回
+
+`本機快取` `本地缓存` `持有名單` `持有名单` `ownership-service.ts` `切號` `切号` `待同步`
+
+同一前台的記憶體可能比本機儲存舊，也可能在儲存被替換後繼續存在。以[清理、替換及回包遺失用例](tests/runtime/ownership-local.test.ts)驗證未過期仍隔離錯誤歸屬，待辦依順序核對，分不清兩台裝置的相反修改時交給玩家選擇。先單測再連跑名單與兩種配隊場景，避免新模擬儲存繼承上個場景的成功狀態。
+
 ## 驗收、交付與接手
 
 ### L-26 重複｜改首頁或共用模組，從入口點進去並確認受影響的檔案與路由都有場景
@@ -180,7 +186,7 @@
 
 `fixture` `離線` `离线` `共享雲` `共享云` `模擬器` `模拟器` `miniprogram-review` `fixtures.ts`
 
-[兌換](docs/superpowers/handoffs/2026-12-08-world-map-salvage.md)和[提醒](docs/superpowers/handoffs/2026-12-17-timezone-announcement.md)都遇過此限制。保留[安全拒絕測試](tests/miniprogram-review/fixtures.test.ts)，同候選的只讀補測另列，不抹去整批結果。
+[兌換](docs/superpowers/handoffs/2026-12-08-world-map-salvage.md)和[提醒](docs/superpowers/handoffs/2026-12-17-timezone-announcement.md)都遇過此限制。保留[安全拒絕測試](tests/miniprogram-review/fixtures.test.ts)，同候選的只讀補測另列，不抹去整批結果。新端已切回原生入口的場景須先驗證雲端和儲存均已隔離，完成後比對還原結果，並執行[連續切換的回歸](tests/miniprogram-review/fixtures.test.ts)。
 
 ### L-29 重複｜跨工作樹或重跑驗收，先比候選內容，再分列原失敗、補測與未測項
 

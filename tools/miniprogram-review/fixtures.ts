@@ -41,23 +41,48 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
   parseReviewFixtureName(name)
   return `function () {
     var name = '${name}';
-    if (name !== 'ownership' && typeof wx.getAccountInfoSync === 'function' && wx.getAccountInfoSync().miniProgram.appId === 'wxd0bc7afdc9cd334a') throw new Error('共享連線尚未支援安全 fixture，禁止開啟目標頁');
+    var nativeApp = typeof wx.getAccountInfoSync === 'function' && wx.getAccountInfoSync().miniProgram.appId === 'wxd0bc7afdc9cd334a';
+    if (nativeApp && name !== 'ownership' && (!wx.cloud || typeof wx.cloud.init !== 'function')) throw new Error('共享連線尚未支援安全 fixture，禁止開啟目標頁');
     if (!wx.cloud || typeof wx.cloud.callFunction !== 'function') throw new Error('缺少可替代的 cloud API');
     if (wx.__uwoReviewFixture) throw new Error('前次 fixture 尚未恢復');
     var saved = [], wrappers = [];
     var marker = { name: name, saved: saved, wrappers: wrappers };
     wx.__uwoReviewFixture = marker;
     if (wx.__uwoReviewFixture !== marker) throw new Error('fixture marker 安裝失敗');
-    function replace(target, key, fn) { saved.push([target, key, target[key]]); target[key] = fn; wrappers.push([target, key, fn]); if (target[key] !== fn) throw new Error('fixture API 安裝失敗'); }
+    function replace(target, key, fn) { if(nativeApp&&target===wx){isolate(key,fn);return;} saved.push([target, key, target[key]]); target[key] = fn; wrappers.push([target, key, fn]); if (target[key] !== fn) throw new Error('fixture API 安裝失敗'); }
     function clone(value) { return JSON.parse(JSON.stringify(value)); }
+    function isolate(key, value){
+      var desc=Object.getOwnPropertyDescriptor(wx,key);
+      if (!desc || !desc.configurable) throw new Error('共享連線不能隔離 '+key);
+      marker.descriptors.push([key,desc]);
+      var served=false;
+      Object.defineProperty(wx,key,{configurable:true,get:function(){served=true;return value;}});
+      var exposed=wx[key];
+      if(!served || (key==='cloud'?exposed!==value:typeof exposed!=='function'))throw new Error('共享連線隔離失敗 '+key);
+    }
+    marker.descriptors=[];
+    if(nativeApp && name!=='ownership'){
+      var ram=Object.create(null);
+      isolate('cloud',{init:function(){},callFunction:failure,uploadFile:failure,getTempFileURL:failure});
+      isolate('getStorageSync',function(key){return ram[key];});
+      isolate('setStorageSync',function(key,value){ram[key]=clone(value);});
+      ram.__uwo_probe__='fixture-isolated';
+      if(wx.getStorageSync('__uwo_probe__')!=='fixture-isolated')throw new Error('未隔離快取');
+      delete ram.__uwo_probe__;
+      if(typeof wx.removeStorageSync==='function')isolate('removeStorageSync',function(key){delete ram[key];});
+      if(typeof wx.getStorageInfoSync==='function')isolate('getStorageInfoSync',function(){return {keys:Object.keys(ram),currentSize:0,limitSize:0};});
+      if(typeof wx.chooseMedia==='function')isolate('chooseMedia',function(){throw new Error('禁止真實選圖');});
+      if(typeof wx.requestSubscribeMessage==='function')isolate('requestSubscribeMessage',function(){throw new Error('禁止真實授權');});
+      if(typeof wx.createRewardedVideoAd==='function')isolate('createRewardedVideoAd',function(){throw new Error('禁止真實廣告');});
+    }
     if(name==='ownership'){
       var ids=${name === 'ownership' ? JSON.stringify(Object.keys(rules)) : '[]'}, value={key:'review',version:1,known:ids,owned:ids,regularExcluded:[]}, memo=null;
       var get=wx.getStorageSync, set=wx.setStorageSync;
       marker.read=Object.getOwnPropertyDescriptor(wx,'getStorageSync');
       marker.write=Object.getOwnPropertyDescriptor(wx,'setStorageSync');
       var probe='__ownership_review_probe__';
-      Object.defineProperty(wx,'getStorageSync',{configurable:true,value:function(k){return String(k).indexOf('fleet-exit-draft-v1-')===0?undefined:k===probe?probe:k==='fleet-ownership-v1'?clone(memo):get.call(wx,k);}});
-      Object.defineProperty(wx,'setStorageSync',{configurable:true,value:function(k,v){if(String(k).indexOf('fleet-exit-draft-v1-')===0)return;if(k==='fleet-ownership-v1')memo=clone(v);else set.call(wx,k,v);}});
+      Object.defineProperty(wx,'getStorageSync',{configurable:true,value:function(k){return String(k).indexOf('fleet-exit-draft-v1-')===0?undefined:k===probe?probe:k==='fleet-ownership-v1'?clone(memo):String(k).indexOf('fleet-ownership-v1:')===0?undefined:get.call(wx,k);}});
+      Object.defineProperty(wx,'setStorageSync',{configurable:true,value:function(k,v){if(String(k).indexOf('fleet-exit-draft-v1-')===0)return;if(k==='fleet-ownership-v1')memo=clone(v);else if(String(k).indexOf('fleet-ownership-v1:')===0)throw new Error('禁止觸碰其他名單');else set.call(wx,k,v);}});
       if(wx.getStorageSync(probe)!==probe)throw new Error('未隔離快取');
       marker.cloud=Object.getOwnPropertyDescriptor(wx,'cloud');
       var fake={init:function(){},callFunction:function(input){
@@ -70,7 +95,7 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
       return 'uwo-review-fixture:'+name;
     }
     var at = '2026-10-01T00:00:00.000Z';
-    var report = { reportId: 'fixture-report-1', officerId: 'officer_chast089', errorTypes: ['text'], description: '原始描述：航海士資料需核對', suggestedCorrection: '請核對文字', sourceUrl: 'https://example.invalid/original', screenshotFileIds: ['/assets/ui/share-action-icon.png'], supplement: '原始補充', status: name === 'error-report-mine' ? 'needsInfo' : 'pending', reviewReply: '請補充來源', fixedDatasetVersion: null, supplements: [{ text: '第一次補充', sourceUrl: 'https://example.invalid/first', screenshotFileIds: ['/assets/ui/config-paper-texture.png'], createdAt: at }, { text: '', sourceUrl: 'https://example.invalid/second', screenshotFileIds: [], createdAt: at }, { text: '', sourceUrl: '', screenshotFileIds: ['/assets/ui/share-action-icon.png'], createdAt: at }, { text: '', sourceUrl: '', screenshotFileIds: [], createdAt: at }], history: [{ action: 'createReport', reason: null, actorRole: 'owner', at: at, revision: 1 }, { action: 'requestReportInfo', reason: '請補充來源', actorRole: 'admin', at: at, revision: 2 }], revision: 2, createdAt: at, updatedAt: at };
+    var report = { reportId: 'fixture-report-1', officerId: 'officer_chast089', errorTypes: ['text'], description: '原始描述：航海士資料需核對', suggestedCorrection: '請核對文字', sourceUrl: 'https://example.invalid/original', screenshotFileIds: ['/assets/ui/share-action-icon.png'], supplement: '原始補充', status: name === 'error-report-mine' ? 'needsInfo' : 'pending', reviewReply: name==='error-report-mine'?'請補充來源':null, fixedDatasetVersion: null, supplements: [{ text: '第一次補充', sourceUrl: 'https://example.invalid/first', screenshotFileIds: ['/assets/ui/config-paper-texture.png'], createdAt: at }, { text: '', sourceUrl: 'https://example.invalid/second', screenshotFileIds: [], createdAt: at }, { text: '', sourceUrl: '', screenshotFileIds: ['/assets/ui/share-action-icon.png'], createdAt: at }, { text: '', sourceUrl: '', screenshotFileIds: [], createdAt: at }], history: [{ action: 'createReport', reason: null, actorRole: 'owner', at: at, revision: 1 }, { action: 'requestReportInfo', reason: '請補充來源', actorRole: 'admin', at: at, revision: 2 }], revision: 2, createdAt: at, updatedAt: at };
     function failure(code) { return { result: { ok: false, code: code || 'unknown-action', message: '離線驗收不支持此操作' } }; }
     function success(value) { return { result: { ok: true, data: clone(value) } }; }
     replace(wx.cloud, 'callFunction', function(input) {
@@ -123,6 +148,11 @@ export const fixtureRestoreSource = `function () {
   if(marker.cloud)Object.defineProperty(wx,'cloud',marker.cloud);
   marker.saved.slice().reverse().forEach(function(item) { item[0][item[1]] = item[2]; });
   if (!marker.saved.every(function(item) { return item[0][item[1]] === item[2]; })) throw new Error('fixture API 恢復失敗');
+  (marker.descriptors||[]).slice().reverse().forEach(function(item){
+    Object.defineProperty(wx,item[0],item[1]);
+    var restored=Object.getOwnPropertyDescriptor(wx,item[0]);
+    if(!restored||restored.get!==item[1].get||restored.value!==item[1].value)throw new Error('原生 API 恢復失敗');
+  });
   delete wx.__uwoReviewFixture;
   if (wx.__uwoReviewFixture) throw new Error('fixture marker 恢復失敗');
   return 'uwo-review-fixture:restored';

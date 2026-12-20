@@ -1,4 +1,8 @@
-<view class="fleet-page">
+<view wx:if="{{accountCheck}}" class="fleet-account-check" aria-live="polite">
+  <text>{{accountCheck}}</text>
+  <button wx:if="{{accountCheck !== '正在確認身分…'}}" class="ui-button ui-button--secondary" bindtap="retryAccount">重新確認身分</button>
+</view>
+<view wx:else class="fleet-page">
   <config-bar
     style="display: block; flex: 0 0 auto;"
     config-name="{{configName}}"

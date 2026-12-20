@@ -1,4 +1,8 @@
-<scroll-view class="report-page" scroll-y enhanced show-scrollbar="{{false}}" scroll-into-view="{{errorAnchor}}">
+<view wx:if="{{editorLocked}}" class="report-complete" aria-live="polite">
+  <text class="report-complete__title">暫時無法核對原回報</text>
+  <text class="report-complete__copy">請回到原帳號繼續編輯，或返回後重新進入。</text>
+</view>
+<scroll-view wx:else class="report-page" scroll-y enhanced show-scrollbar="{{false}}" scroll-into-view="{{errorAnchor}}">
   <view wx:if="{{submittedReportId}}" class="report-complete">
     <view class="report-complete__mark ui-status ui-status--achieved">
       <text class="ui-status__label">回報已提交</text>

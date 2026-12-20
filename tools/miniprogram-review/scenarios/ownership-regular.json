@@ -88,6 +88,7 @@
       "selector": ".roster__cell .prism",
       "exists": false
     },
+    { "action": "assertText", "selector": ".roster__tab--regular", "contains": "423 / 423" },
     {
       "action": "screenshot",
       "name": "regular"

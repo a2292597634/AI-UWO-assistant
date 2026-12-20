@@ -1,3 +1,4 @@
+import { foreground, inVisit, localReadOptions, type Visit } from './foreground'
 import { callSharedCloudFunction, uploadSharedCloudFile } from './shared-cloud-client'
 import type {
   OfficerErrorReport,
@@ -120,6 +121,65 @@ const call = async <Result>(action: string, payload: Record<string, unknown>): P
   return result.data as Result
 }
 
+// 只合併同一前台正在進行的「我的回報」。完成後立即移除，管理清單每次都驗權。
+interface ReportReads {
+  generation: number
+  pending?: Promise<readonly OfficerErrorReport[]>
+}
+const mineReads = new WeakMap<object, ReportReads>()
+function invalidate(visit: Visit) {
+  const state = mineReads.get(visit.id)
+  if (state) {
+    state.generation++
+    state.pending = undefined
+  }
+}
+const invalid = () => new OfficerErrorReportError('network', SAFE_NETWORK_MESSAGE)
+async function mine() {
+  const visit = foreground()
+  if (!visit.visible) throw invalid()
+  const state: ReportReads = mineReads.get(visit.id) ?? { generation: 0 }
+  mineReads.set(visit.id, state)
+  const generation = state.generation
+  const old = localReadOptions.shareReportRead ? state.pending : undefined
+  const task = old ?? call<readonly OfficerErrorReport[]>('listMyReports', {})
+  if (!old) state.pending = task
+  try {
+    const results = await task
+    if (
+      !inVisit(visit) ||
+      state.generation !== generation ||
+      !Array.isArray(results) ||
+      !results.every(
+        (row) =>
+          isRecord(row) &&
+          typeof row.reportId === 'string' &&
+          row.reportId &&
+          typeof row.officerId === 'string' &&
+          Array.isArray(row.errorTypes) &&
+          row.errorTypes.every((t) => typeof t === 'string') &&
+          Number.isSafeInteger(row.revision) &&
+          typeof row.updatedAt === 'string' &&
+          ['needsInfo', 'pending', 'accepted', 'fixed', 'rejected'].includes(String(row.status)),
+      )
+    )
+      throw invalid()
+    return JSON.parse(JSON.stringify(results)) as OfficerErrorReport[]
+  } finally {
+    if (state.pending === task) state.pending = undefined
+  }
+}
+async function write(action: string, payload: Record<string, unknown>) {
+  const visit = foreground()
+  if (!visit.visible) throw invalid()
+  invalidate(visit)
+  try {
+    return await call<OfficerErrorReport>(action, payload)
+  } finally {
+    invalidate(visit)
+  }
+}
+
 async function createScreenshotBatchId(): Promise<string> {
   const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
     wx.getUserCryptoManager().getRandomValues({
@@ -140,14 +200,17 @@ export const createOfficerErrorReportService = (): OfficerErrorReportService => 
     }
     if (!tempFilePaths.length) return []
     try {
+      const visit = foreground()
       const batchId = await createScreenshotBatchId()
       const fileIds: string[] = []
       for (const [index, filePath] of tempFilePaths.entries()) {
+        if (!inVisit(visit)) throw invalid()
         const suffix = filePath.toLowerCase().endsWith('.png') ? 'png' : 'jpg'
         const result = await uploadSharedCloudFile({
           cloudPath: `officer-error-reports/${batchId}-${index}.${suffix}`,
           filePath,
         })
+        if (!inVisit(visit)) throw invalid()
         fileIds.push(result.fileID)
       }
       return fileIds
@@ -155,14 +218,14 @@ export const createOfficerErrorReportService = (): OfficerErrorReportService => 
       throw new OfficerErrorReportError('network', '證據截圖上傳失敗，請稍後再試')
     }
   },
-  createReport: (draft) => call('createReport', { ...draft }),
-  listMine: () => call('listMyReports', {}),
-  appendSupplement: (input) => call('appendReportSupplement', { ...input }),
+  createReport: (draft) => write('createReport', { ...draft }),
+  listMine: mine,
+  appendSupplement: (input) => write('appendReportSupplement', { ...input }),
   listAdmin: (status) => call('listReportsForAdmin', { status }),
-  requestInfo: (input) => call('requestReportInfo', { ...input }),
-  accept: (input) => call('acceptReport', { ...input }),
-  reject: (input) => call('rejectReport', { ...input }),
-  markFixed: (input) => call('markReportFixed', { ...input }),
+  requestInfo: (input) => write('requestReportInfo', { ...input }),
+  accept: (input) => write('acceptReport', { ...input }),
+  reject: (input) => write('rejectReport', { ...input }),
+  markFixed: (input) => write('markReportFixed', { ...input }),
 })
 
 let instance: OfficerErrorReportService | null = null

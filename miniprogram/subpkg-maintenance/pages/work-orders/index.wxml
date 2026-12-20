@@ -41,7 +41,7 @@
     <button wx:if="{{item.canSupplement}}" class="ui-button ui-button--secondary supplement-button" data-id="{{item.reportId}}" bindtap="onOpenSupplement">補充資料</button>
   </view>
 
-  <view wx:if="{{supplementReportId}}" class="supplement-mask" bindtap="onCloseSupplement">
+  <view wx:if="{{supplementReportId && !supplementHidden}}" class="supplement-mask" bindtap="onCloseSupplement">
     <view class="supplement-sheet" catchtap="noop">
       <text class="supplement-sheet__title">補充資料</text>
       <label class="supplement-hint" for="supplement-text">補充說明</label>

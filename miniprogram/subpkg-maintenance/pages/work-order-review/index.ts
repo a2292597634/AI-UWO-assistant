@@ -6,6 +6,7 @@ import {
   getOfficerErrorReportService,
   OfficerErrorReportError,
 } from '../../../runtime/officer-error-report-service'
+import { markLocalOperation, foreground, inVisit, type Visit } from '../../../runtime/foreground'
 import { getCatalog } from '../../../runtime/main-data-store'
 import { buildErrorReportEvidence } from '../../../presenters/officer-error-report-presenter'
 import type { ErrorReportEvidence } from '../../../presenters/officer-error-report-presenter'
@@ -32,6 +33,11 @@ const present = (report: OfficerErrorReport, names: ReadonlyMap<string, string>)
 })
 
 Page({
+  lastVisit: undefined as Visit | undefined,
+  disposed: false,
+  editorMarker: undefined as ReturnType<typeof markLocalOperation>,
+  heldReply: undefined as
+    { id: string; revision: number; updatedAt: string; reply: string; dataset: string } | undefined,
   listRequestVersion: 0,
   data: {
     statusTabs: [
@@ -61,25 +67,72 @@ Page({
     void this.loadReports()
   },
 
+  onShow() {
+    if (!this.lastVisit || inVisit(this.lastVisit)) return
+    const selected = this.selectedReport()
+    if (
+      selected &&
+      !this.data.actionLoading &&
+      (this.data.reviewReply !== (selected.reviewReply ?? '') ||
+        this.data.datasetVersion !== (selected.fixedDatasetVersion ?? ''))
+    ) {
+      this.heldReply = {
+        id: selected.reportId,
+        revision: selected.revision,
+        updatedAt: selected.updatedAt,
+        reply: this.data.reviewReply,
+        dataset: this.data.datasetVersion,
+      }
+    }
+    this.setData({
+      reports: [],
+      selectedReportId: '',
+      reviewReply: '',
+      datasetVersion: '',
+      actionLoading: false,
+      evidenceImageErrors: {},
+    })
+    void this.loadReports()
+  },
   async loadReports() {
+    const visit = foreground()
+    this.lastVisit = visit
     const requestedStatus = this.data.activeStatus
     const requestVersion = ++this.listRequestVersion
     const isCurrent = () =>
-      requestVersion === this.listRequestVersion && requestedStatus === this.data.activeStatus
+      !this.disposed &&
+      inVisit(visit) &&
+      requestVersion === this.listRequestVersion &&
+      requestedStatus === this.data.activeStatus
     this.setData({ loading: true, loadError: '', reviewForbidden: false })
     try {
       const names = new Map(getCatalog().map(({ id, name }) => [id, name]))
       const records = await getOfficerErrorReportService().listAdmin(requestedStatus)
       if (!isCurrent()) return
       const reports = records.map((record) => present(record, names))
-      const selectedReportId = reports.some(
-        ({ reportId }) => reportId === this.data.selectedReportId,
-      )
+      let selectedReportId = reports.some(({ reportId }) => reportId === this.data.selectedReportId)
         ? this.data.selectedReportId
         : ''
+      const draft = this.heldReply
+      const canRestore =
+        draft &&
+        this.editorMarker?.matches() &&
+        reports.some(
+          (row) =>
+            row.reportId === draft.id &&
+            row.revision === draft.revision &&
+            row.updatedAt === draft.updatedAt,
+        )
+      if (draft && canRestore) {
+        selectedReportId = draft.id
+        this.heldReply = undefined
+      } else if (draft) {
+        wx.showToast?.({ title: '原回報或身分未核實，暫不恢復編輯', icon: 'none' })
+      }
       this.setData({
         reports,
         selectedReportId,
+        ...(draft && canRestore ? { reviewReply: draft.reply, datasetVersion: draft.dataset } : {}),
         ...(selectedReportId
           ? {}
           : { reviewReplyError: '', datasetVersionError: '', focusedField: '' }),
@@ -104,6 +157,9 @@ Page({
   },
 
   onUnload() {
+    this.disposed = true
+    this.editorMarker?.release()
+    this.heldReply = undefined
     this.listRequestVersion += 1
   },
 
@@ -168,6 +224,9 @@ Page({
     const reportId = String(event.currentTarget.dataset['id'] ?? '')
     const report = this.data.reports.find((item) => item.reportId === reportId)
     if (!report) return
+    this.heldReply = undefined
+    this.editorMarker?.release()
+    this.editorMarker = markLocalOperation('report-edit')
     this.setData({
       selectedReportId: reportId,
       reviewReplyError: '',
@@ -198,6 +257,8 @@ Page({
 
   async executeAction(action: 'requestInfo' | 'accept' | 'reject' | 'markFixed'): Promise<void> {
     if (this.data.actionLoading) return
+    const visit = foreground()
+    const current = () => !this.disposed && inVisit(visit)
     const report = this.selectedReport()
     if (!report) return
     const reply = this.data.reviewReply.trim()
@@ -239,6 +300,7 @@ Page({
       else updated = await service.markFixed({ ...version, datasetVersion, reply })
 
       const names = new Map(getCatalog().map(({ id, name }) => [id, name]))
+      if (!current()) return
       const reports =
         updated.status === this.data.activeStatus
           ? this.data.reports.map((item) =>
@@ -248,6 +310,7 @@ Page({
       this.setData({ reports, selectedReportId: '', reviewReply: '', datasetVersion: '' })
       wx.showToast({ title: '處理完成', icon: 'success' })
     } catch (error) {
+      if (!current()) return
       if (error instanceof OfficerErrorReportError && error.code === 'conflict') {
         wx.showToast({ title: '回報已更新，正在重新載入', icon: 'none' })
         await this.loadReports()
@@ -256,7 +319,7 @@ Page({
       }
     } finally {
       wx.hideLoading()
-      this.setData({ actionLoading: false })
+      if (current()) this.setData({ actionLoading: false })
     }
   },
 
