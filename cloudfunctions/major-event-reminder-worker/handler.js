@@ -1,4 +1,5 @@
 const { timingSafeEqual } = require('node:crypto')
+const { planTick, confirmIdle } = require('./schedule')
 const { createWorker } = require('./worker')
 const { createRepository } = require('./shared/repository')
 const { configFromEnvironment } = require('./shared/config')
@@ -83,7 +84,10 @@ function trustedTimer(event, wxContext, context, env) {
   return timingSafeEqual(Buffer.from(token), Buffer.from(event.Message))
 }
 function createHandler(cloud, env = process.env, now = () => Math.floor(Date.now() / 1000)) {
-  const worker = createWorker(createRepository(cloud.database()), {
+  let confirmedDue = null
+  let db
+  const getDatabase = () => (db ??= cloud.database())
+  const options = {
     ...generated,
     config: configFromEnvironment(env),
     now,
@@ -93,7 +97,7 @@ function createHandler(cloud, env = process.env, now = () => Math.floor(Date.now
         return cloud.openapi({ appid: appId }).subscribeMessage.send(payload)
       return Promise.reject(new Error('不允許的提醒來源AppID'))
     },
-  })
+  }
   return async (event, context) => {
     const invocationStart = now()
     const wxContext = cloud.getWXContext()
@@ -114,9 +118,17 @@ function createHandler(cloud, env = process.env, now = () => Math.floor(Date.now
         data: { runtimeHealth: health },
       }
     try {
+      const { maintain, scan, due } = planTick(invocationStart, confirmedDue)
+      // 不跳過原有的短時限診斷。最少需 1 秒發送及前後各 1 秒預留。
+      if (!scan && context.time_limit_in_ms >= 3000)
+        return { ok: true, data: { claimed: 0, deleted: 0, skipped: true, runtimeHealth: health } }
       const deadline = invocationStart + context.time_limit_in_ms / 1000
+      const worker = createWorker(createRepository(getDatabase()), options)
       const result = await worker.run(deadline, context.time_limit_in_ms / 1000)
-      const cleanup = await worker.cleanup(deadline)
+      const cleanup = maintain ? await worker.cleanup(deadline) : { deleted: 0 }
+      if (!result.budgetInsufficient && now() + 5 < deadline) {
+        confirmedDue = await confirmIdle(getDatabase(), invocationStart, due)
+      }
       const data = { ...result, ...cleanup, runtimeHealth: health }
       if (result.budgetInsufficient)
         return {

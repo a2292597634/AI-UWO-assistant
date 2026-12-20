@@ -1,5 +1,14 @@
 # 大流行微信提醒的 CloudBase 邊界與部署
 
+## 低用量排程（2026-12-20）
+
+僅套用於新端環境。微信工具已確認上傳觸發器，資源恢復後仍須驗證實際觸發。歷史恢復記錄保留當時的整日排程。
+
+- 既有海域延遲為 0 至 600 秒。提前 3 小時、1 小時、10 分鐘的到期秒只落於每小時的第 50 至 59 分及第 0 至 10 分。再保留 300 秒補送，故第 50 至 59 分與第 0 至 15 分仍每分鐘執行。日程、延遲或提前量改動前必須跑 coverage.test.ts，並同步核對線上觸發器。
+- 驗證來源與微信票據後，用伺服器時間、權威日程及提前量反查到期秒。命中任何一個時間就按原規則處理全部到期項。登記函數目前時限為 15 秒；到期後至少 30 秒，再查未來 300 秒內的 pending 和 sending。只有查無任務時才在本實例記住該到期秒。新到期秒、冷啟動、查詢失敗都照常掃描。如提高登記時限，必須重新核對複查間隔。
+- 雙數小時第 2 分鐘保留補掃和有界清理，與公告共用計費時段。宕機後的逾期狀態與過期租約可能延至下一次掃描才更新，原有發送時限及結果不明禁重送規則不變。
+- 先備份並核對線上差異及身份，獲授權後先部署 worker 再透過微信 IDE 更新同名 Timer。以實際有排程的分鐘驗收，核對 50 分與跨小時補送、閒置分鐘無讀取、微信票據及真機實收。發現漏掃時先還原整日每分鐘觸發，再回退函數，保留既有任務。
+
 ## 新端定時發送恢復（2026-12-13）
 
 新端 `wxd0bc7afdc9cd334a` 使用 `uwo-staging-d4guwh8hyd3932655`。以下時間均為北京時間。提醒登記函數 `major-event-reminder` 負責建立任務，`major-event-reminder-worker` 按分鐘領取到期任務。若開關已開啟、到期後仍長時間停在 `pending`，先查發送函數的調用紀錄，避免要求使用者重新訂閱或重看廣告。
@@ -78,7 +87,7 @@ worker 的 `config.json` 僅授予 `subscribeMessage.send` 雲調用權限；業
 worker 名稱必須為 `major-event-reminder-worker`，入口為 `index.main`，**平台最長執行時間設為60秒或以下**。程式核對平台 context 的 `time_limit_in_ms` 為正且不超過60000；缺失或配置過長均拒絕執行。這是120秒在途隔離的必要前提，不能透過放寬檢查來適配錯誤部署。
 
 1. 在 CloudBase／SCF 調用權限中禁止小程序客戶端、HTTP／公開入口與一般雲函數調用 worker；只保留受限 Timer 執行角色必要的 Invoke 權限。移除公開觸發器，業務函數單獨保留小程序權限。
-2. 設定 worker 的 `MAJOR_REMINDER_APPID=wx8f961bcd8b26996a` 與 `MAJOR_REMINDER_TRIGGER_NAME=major-reminder-minute`。包內 config.json 宣告每分鐘 `0 */1 * * * * *` 七欄 cron。
+2. 設定 worker 的 `MAJOR_REMINDER_APPID=wx8f961bcd8b26996a` 與 `MAJOR_REMINDER_TRIGGER_NAME=major-reminder-minute`。新端 config.json 使用 `0 0-15,50-59 * * * * *` 七欄 cron，舊環境不變。
 3. 在微信開發者工具確認正確小程序 AppID 與雲環境，先上傳部署 worker，再於雲開發目錄右鍵 `major-event-reminder-worker` 或其內的 `config.json` 選擇「上傳觸發器」。目錄尚未被工具識別為雲函數時，優先右鍵 `config.json`。必須使用微信 IDE 此步驟建立支援微信雲調用的定時觸發器；普通 SCF 控制台 Timer 或一般 CLI 建立 Timer 不等同此能力。依 [CloudBase 官方 FAQ](https://docs.cloudbase.net/faq/knowledge/missing-wxcloudapitoken-error)，只有微信 IDE 配置的定時調用支援微信雲調用。
 4. 微信 Timer 入口只接受 SDK `getWXContext()` 的精確 `SOURCE=wx_trigger`、與配置完全相等的 APPID，且無 OPENID／FROM_OPENID。來源不接受逗號調用鏈、前後空白或其他 wx_ 來源；event 的身分欄位與巢狀 context 均不能提供身分。官方 Timer 的 Message 不必等於 SCF 私密參數。
 5. 舊 SCF Timer 分支仍需私密 `MAJOR_REMINDER_TIMER_TOKEN`：在受控部署環境產生 32 個隨機位元組並編為 64 位小寫十六進位，透過 SCF CustomArgument 注入相同 Message，以恆時比較驗證，不得寫入 Git、前端或日誌；拒絕 wx_*／scf 調用鏈。但此驗證只證明排程來源，不會自動提供微信票據，也不代表能實際發送。
@@ -114,7 +123,7 @@ job 狀態為 pending → sending → sent／failed／unknown，或因取消／�
 
 sending 之後取消不能撤回微信請求；claim 保存本次訂閱取消代數，finish 在交易內重新核對。若發送期間取消且微信明確回覆未受理，job 與槽位轉 cancelled，不再自動退避重試；公開輸出保留 cancelled 終態。已提交的 sent 與不明結果的 unknown 不宣稱可撤回，前端應提示可能仍收到。微信 errcode／errCode 0 只代表已提交微信，不能當作手機實收證據。
 
-終態、session 與 operation 在事件開始後保留30天；每日無獨立清理觸發器，可信每分鐘 worker 在有界掃描後清理。每個集合每輪最多50筆，jobs 依終態索引、subscriptions 依 cleanupEligible 查詢，交易內再次排除 pending／sending／unknown；這些受保護任務及其含未知結果的主記錄不自動刪除。unknown 需受控營運人員另行核實，不能以改回 pending 處理。過期鎖可在其隔離期限結束後清理。owner 索引在辦理時有界修剪，暫保留索引文件；不影響20場上限。
+終態、session 與 operation 在事件開始後保留30天；每日無獨立清理觸發器，可信 worker 在維護時段有界掃描後清理。每個集合每輪最多50筆，jobs 依終態索引、subscriptions 依 cleanupEligible 查詢，交易內再次排除 pending／sending／unknown；這些受保護任務及其含未知結果的主記錄不自動刪除。unknown 需受控營運人員另行核實，不能以改回 pending 處理。過期鎖可在其隔離期限結束後清理。owner 索引在辦理時有界修剪，暫保留索引文件；不影響20場上限。
 
 ## 驗收層級與尚待外部確認
 

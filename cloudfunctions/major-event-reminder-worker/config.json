@@ -1,4 +1,6 @@
 {
   "permissions": { "openapi": ["subscribeMessage.send"] },
-  "triggers": [{ "name": "major-reminder-minute", "type": "timer", "config": "0 */1 * * * * *" }]
+  "triggers": [
+    { "name": "major-reminder-minute", "type": "timer", "config": "0 0-15,50-59 * * * * *" }
+  ]
 }

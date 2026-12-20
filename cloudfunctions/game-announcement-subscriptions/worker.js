@@ -1,4 +1,5 @@
-const maxSendsPerRun = 24
+const batchSize = 24
+const maxBatches = 10
 const sendTimeoutMs = 7000
 const writebackReserveMs = 4000
 
@@ -63,10 +64,9 @@ function createDelivery(repository, config, send, now = Date.now) {
       .sort((a, b) => a.publishedAt - b.publishedAt || a._id.localeCompare(b._id))
     if (!articles.length) return counts
     const cutoff = Math.max(...articles.map(grantCutoff))
-    const candidates = await repository.pending(config.templateId, cutoff, maxSendsPerRun)
-
-    async function takeNext() {
-      while (candidates.length && now() + sendTimeoutMs + writebackReserveMs < deadline) {
+    const hasBudget = () => now() + sendTimeoutMs + writebackReserveMs < deadline
+    async function takeNext(candidates) {
+      while (candidates.length && hasBudget()) {
         const candidate = candidates.shift()
         const article = selectAnnouncement(articles, candidate.grantedAt)
         if (!article) continue
@@ -103,7 +103,14 @@ function createDelivery(repository, config, send, now = Date.now) {
         counts[state]++
       }
     }
-    await Promise.all(Array.from({ length: Math.min(candidates.length, 4) }, takeNext))
+    // 同一計費時段內分批清空待發項，不提高微信發送併發。
+    for (let batch = 0; batch < maxBatches && hasBudget(); batch++) {
+      const candidates = await repository.pending(config.templateId, cutoff, batchSize)
+      const size = candidates.length
+      const before = counts.sent + counts.failed + counts.unknown
+      await Promise.all(Array.from({ length: Math.min(size, 4) }, () => takeNext(candidates)))
+      if (size < batchSize || counts.sent + counts.failed + counts.unknown === before) break
+    }
     return counts
   }
 }
