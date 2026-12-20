@@ -30,9 +30,14 @@ function createService(repository) {
     const article = target === 'announcement'
     if (
       !page ||
+      // 微信會附加 userInfo 和 tcbContext，只忽略這兩個欄位。身分仍由入口的 getWXContext 核對。
       Object.keys(event).some(
         (key) =>
-          key !== 'userInfo' && key !== 'action' && key !== 'target' && !(article && key === 'id'),
+          key !== 'userInfo' &&
+          key !== 'tcbContext' &&
+          key !== 'action' &&
+          key !== 'target' &&
+          !(article && key === 'id'),
       )
     )
       return invalid()
