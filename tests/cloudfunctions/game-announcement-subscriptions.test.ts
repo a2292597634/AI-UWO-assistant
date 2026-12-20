@@ -205,3 +205,43 @@ describe('公告提醒微信 Timer 入口', () => {
     })
   })
 })
+
+it('公告單輪有足夠時間時繼續消化超過 24 人的訂閱，不必等下一次同步', async () => {
+  const rows = new Map<string, Row>()
+  for (let i = 0; i < 55; i++)
+    rows.set(String(i), {
+      openid: 'user-' + i,
+      templateId,
+      state: 'pending',
+      revision: 1,
+      grantedAt: grantTime,
+    })
+  const recipients: string[] = []
+  const store = {
+    announcements: async () => [
+      { _id: id, title: '更新', firstSeenAt: grantTime + 30000, publishedAt: grantTime },
+    ],
+    pending: async (_: string, _cutoff: number, limit: number) =>
+      [...rows]
+        .filter(([, row]) => row.state === 'pending')
+        .slice(0, limit)
+        .map(([_id, row]) => ({ ...row, _id })),
+    transaction: async (key: string, update: (row: Row) => Row | undefined) => {
+      const value = update(rows.get(key)!)
+      if (value) rows.set(key, value)
+      return value
+    },
+  }
+  const deliver = worker().createDelivery(
+    store,
+    config,
+    async ({ touser }: { touser: string }) => {
+      recipients.push(touser)
+      return { errCode: 0 }
+    },
+    () => grantTime + 60000,
+  )
+  expect(await deliver(grantTime + 120000)).toEqual({ sent: 55, failed: 0, unknown: 0 })
+  expect(new Set(recipients).size).toBe(55)
+  expect(await deliver(grantTime + 120000)).toEqual({ sent: 0, failed: 0, unknown: 0 })
+})

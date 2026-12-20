@@ -6,7 +6,7 @@
     {
       "name": "game-announcement-reminders",
       "type": "timer",
-      "config": "0 */1 * * * * *"
+      "config": "0 1-4 */2 * * * *"
     }
   ]
 }
