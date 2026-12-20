@@ -22,6 +22,7 @@ export interface FleetProposalTargetDiffView {
 }
 
 export interface FleetProposalPreviewView {
+  limited?: boolean
   source: FleetProposal['source']
   scopeLabel: string
   achievedTargetCount: number
@@ -110,6 +111,7 @@ export const buildFleetProposalPreview = (
 
   return {
     source: proposal.source,
+    ...(proposal.limited && { limited: true }),
     scopeLabel: proposal.source === 'battle' ? '目前船' : '全艦隊',
     achievedTargetCount: proposal.achievedTargetCount,
     targetCount: proposal.targetProgress.length,

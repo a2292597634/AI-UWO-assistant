@@ -32,6 +32,10 @@
       "contains": "向右滑動可查看更多分類"
     },
     { "action": "assertExists", "selector": ".config-bar__content", "exists": false },
+    {
+      "action": "assertVisible",
+      "selector": ".skill-picker-sheet--sheet .skill-picker-sheet__select"
+    },
     { "action": "screenshot", "name": "battle-skill-picker-compact-width" },
     { "action": "tap", "selector": ".skill-picker-sheet--sheet .skill-picker-sheet__select" },
     { "action": "waitFor", "selector": ".target-row__progress" },
@@ -74,6 +78,11 @@
     { "action": "waitFor", "selector": ".result-preview-sheet__title", "timeoutMs": 15000 },
     { "action": "assertText", "selector": ".result-preview-sheet__title", "equals": "方案預覽" },
     { "action": "assertText", "selector": ".result-preview-sheet__scope", "contains": "2 艘" },
+    {
+      "action": "assertText",
+      "selector": ".result-preview-sheet__metrics",
+      "contains": "戰鬥被動總等級"
+    },
     { "action": "screenshot", "name": "battle-calculation-preview" },
     { "action": "tap", "selector": ".result-preview-sheet__actions .ui-button--secondary" },
     {
@@ -98,6 +107,7 @@
         "contains": "已配置 0 / 77"
       }
     },
+    { "action": "assertVisible", "selector": ".fleet-context__count" },
     { "action": "screenshot", "name": "battle-undone" },
     { "action": "tap", "selector": ".target-actions .ui-button--primary" },
     {

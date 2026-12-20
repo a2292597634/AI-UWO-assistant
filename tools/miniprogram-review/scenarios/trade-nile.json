@@ -95,7 +95,27 @@
     {
       "action": "assertText",
       "selector": ".trade-exchange__materials",
-      "contains": "鑽石、銅板、糖、青花白瓷"
+      "contains": "鑽石"
+    },
+    {
+      "action": "assertText",
+      "selector": ".trade-exchange__materials",
+      "contains": "銅板"
+    },
+    {
+      "action": "assertText",
+      "selector": ".trade-exchange__materials",
+      "contains": "糖"
+    },
+    {
+      "action": "assertText",
+      "selector": ".trade-exchange__materials",
+      "contains": "青花白瓷"
+    },
+    {
+      "action": "assertExists",
+      "selector": ".trade-detail__summary",
+      "exists": false
     },
     {
       "action": "assertText",
@@ -110,6 +130,186 @@
     {
       "action": "screenshot",
       "name": "nile-ruby"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 500
+    },
+    {
+      "action": "tap",
+      "selector": "[data-material-id=\"trade1315\"]"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 1000
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".trade-detail__title",
+        "contains": "青花白瓷"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".trade-port-card__conditions",
+      "contains": "投資 480 萬"
+    },
+    {
+      "action": "screenshot",
+      "name": "porcelain-conditions"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 500
+    },
+    {
+      "action": "navigate",
+      "path": "/subpkg-trade/pages/detail/index?id=trade19T072"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".trade-detail__title",
+        "contains": "雅庫特刀"
+      }
+    },
+    { "action": "assertVisible", "selector": ".trade-detail__title" },
+    {
+      "action": "screenshot",
+      "name": "knife"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 500
+    },
+    {
+      "action": "tap",
+      "selector": "[data-material-id=\"trade09T050\"]"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 1000
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".trade-detail__title",
+        "contains": "考里松"
+      }
+    },
+    { "action": "assertVisible", "selector": ".trade-detail__title" },
+    {
+      "action": "screenshot",
+      "name": "material-trade09T050"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 500
+    },
+    {
+      "action": "tap",
+      "selector": "[data-material-id=\"trade19T003\"]"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 1000
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".trade-detail__title",
+        "contains": "長劍"
+      }
+    },
+    { "action": "assertVisible", "selector": ".trade-detail__title" },
+    {
+      "action": "screenshot",
+      "name": "material-trade19T003"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 500
+    },
+    {
+      "action": "tap",
+      "selector": "[data-material-id=\"trade0901\"]"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 1000
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".trade-detail__title",
+        "contains": "鋼鐵"
+      }
+    },
+    { "action": "assertVisible", "selector": ".trade-detail__title" },
+    {
+      "action": "screenshot",
+      "name": "material-trade0901"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 500
+    },
+    {
+      "action": "navigate",
+      "path": "/subpkg-trade/pages/detail/index?id=trade1804"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".trade-detail__title",
+        "contains": "鑽石"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".trade-exchange",
+      "contains": "村莊換貨"
+    },
+    {
+      "action": "assertText",
+      "selector": ".trade-matrix",
+      "contains": "各港口"
+    },
+    {
+      "action": "screenshot",
+      "name": "diamond"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 500
+    },
+    {
+      "action": "navigate",
+      "path": "/subpkg-trade/pages/detail/index?id=trade09T090"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".trade-detail__title",
+        "contains": "大型鐵板"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".trade-exchange",
+      "contains": "換貨材料待確認"
+    },
+    {
+      "action": "screenshot",
+      "name": "missing-barter"
     }
   ]
 }

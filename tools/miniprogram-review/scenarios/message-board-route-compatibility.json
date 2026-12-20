@@ -15,24 +15,28 @@
       "action": "waitUntil",
       "condition": { "kind": "exists", "selector": ".report-page", "exists": true }
     },
+    { "action": "assertVisible", "selector": ".report-page" },
     { "action": "screenshot", "name": "existing-error-report" },
     { "action": "navigate", "path": "/subpkg-coupon/pages/settings/index" },
     {
       "action": "waitUntil",
       "condition": { "kind": "exists", "selector": ".coupon-settings-page", "exists": true }
     },
+    { "action": "assertVisible", "selector": ".coupon-settings-page" },
     { "action": "screenshot", "name": "existing-coupon-settings" },
     { "action": "navigate", "path": "/subpkg-detail/pages/detail/index?id=officer_chast089" },
     {
       "action": "waitUntil",
       "condition": { "kind": "exists", "selector": ".detail-page", "exists": true }
     },
+    { "action": "assertVisible", "selector": ".detail-page" },
     { "action": "screenshot", "name": "existing-officer-detail" },
     { "action": "navigate", "path": "/subpkg-trade/pages/detail/index?id=trade0101" },
     {
       "action": "waitUntil",
       "condition": { "kind": "exists", "selector": ".trade-detail__header", "exists": true }
     },
+    { "action": "assertVisible", "selector": ".trade-detail__header" },
     { "action": "screenshot", "name": "existing-trade-detail" }
   ]
 }

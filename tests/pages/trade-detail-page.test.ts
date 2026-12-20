@@ -1,8 +1,13 @@
+import * as tradeStore from '../../miniprogram/subpkg-trade/runtime/trade-data-store'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 
 interface TradeDetailPageData {
+  exchanges: Array<{
+    expired: boolean
+    materials: Array<{ id: string; iconPath?: string; name: string }>
+  }>
   title: { name: string; iconPath: string }
   currentGameMonth: number
   currentMonthLabel: string
@@ -22,6 +27,8 @@ interface TradeDetailPageConfig {
   onShow(): void
   retryLoad(): void
   onTradeIconError(): void
+  onMaterialIconError(event: unknown): void
+  onMaterialTap(event: unknown): void
 }
 
 interface TradeDetailPageInstance extends TradeDetailPageConfig {
@@ -32,6 +39,7 @@ interface TradeDetailPageInstance extends TradeDetailPageConfig {
 let detailPage: TradeDetailPageConfig
 const wxStub = {
   setNavigationBarTitle: vi.fn(),
+  navigateTo: vi.fn(),
 }
 const anchorMs = Date.UTC(2026, 8, 7, 1, 0, 0)
 const dayMs = 24 * 60 * 60 * 1000
@@ -193,5 +201,64 @@ describe('trade detail page markup', () => {
     )
     expect(detailWxss).toMatch(/\.trade-detail__hero-copy\s*{[^}]*min-width:\s*0/s)
     expect(detailWxss).toMatch(/@media\s*\(max-width:\s*360px\)/)
+  })
+})
+
+describe('換貨材料與期限', () => {
+  it('北京跨午夜從材料頁返回，雖遊戲月份未變也要更新期限', () => {
+    const page = createPageInstance()
+    vi.setSystemTime(Date.UTC(2027, 2, 10, 15, 59))
+    page.onLoad({ id: 'tradeOfficialBalasRuby' })
+    const month = page.data.currentGameMonth
+    expect(page.data.exchanges[0].expired).toBe(false)
+    vi.setSystemTime(Date.UTC(2027, 2, 10, 16, 1))
+    page.onShow()
+    expect(page.data.currentGameMonth).toBe(month)
+    expect(page.data.exchanges[0].expired).toBe(true)
+  })
+  it('個別材料圖片失敗不重試、不影響其他圖示與連結', () => {
+    const page = createPageInstance()
+    page.onLoad({ id: 'tradeOfficialBalasRuby' })
+    const event = { currentTarget: { dataset: { materialId: 'trade1315' } } }
+    page.onMaterialIconError(event)
+    vi.setSystemTime(anchorMs + dayMs)
+    page.onShow()
+    const materials = page.data.exchanges[0].materials
+    expect(materials.find((m) => m.id === 'trade1315')).toMatchObject({
+      name: '青花白瓷',
+      iconFailed: true,
+      iconPath: '',
+    })
+    expect(materials.filter((m) => !!m.iconPath)).toHaveLength(3)
+    page.onMaterialTap(event)
+    expect(wxStub.navigateTo).toHaveBeenCalledWith(
+      expect.objectContaining({ url: '/subpkg-trade/pages/detail/index?id=trade1315' }),
+    )
+  })
+  it('清單索引讀取失敗仍可查配方及點材料', () => {
+    const spy = vi.spyOn(tradeStore, 'getTradeGoods').mockImplementation(() => {
+      throw Error('索引讀取失敗')
+    })
+    try {
+      const page = createPageInstance()
+      page.onLoad({ id: 'tradeOfficialBalasRuby' })
+      expect(page.data.pageError).toBeNull()
+      expect(page.data.exchanges[0].materials.map((m) => m.name)).toEqual([
+        '鑽石',
+        '銅板',
+        '糖',
+        '青花白瓷',
+      ])
+      page.onMaterialTap({ currentTarget: { dataset: { materialId: 'trade1804' } } })
+      expect(wxStub.navigateTo).toHaveBeenCalledOnce()
+    } finally {
+      spy.mockRestore()
+    }
+  })
+  it('材料圖示錯誤提供文字占位', () => {
+    const wxml = fs.readFileSync('miniprogram/subpkg-trade/pages/detail/index.wxml', 'utf8')
+    expect(wxml).toContain('binderror="onMaterialIconError"')
+    expect(wxml).toContain('trade-exchange__fallback')
+    expect(wxml).toContain("material.iconFailed ? '圖示載入失敗' : '暫無圖示'")
   })
 })

@@ -162,9 +162,20 @@
       "selector": ".trade-detail__icon-fallback",
       "equals": "暫無圖示"
     },
+    { "action": "assertText", "selector": ".trade-exchange__fallback", "equals": "暫無圖示" },
+    { "action": "assertText", "selector": ".trade-exchange__materials", "contains": "阿爾巴雷洛" },
     {
       "action": "screenshot",
       "name": "new-trade-detail"
-    }
+    },
+    { "action": "waitFor", "durationMs": 800 },
+    { "action": "tap", "selector": "[data-material-id='tradeOfficialAlbarello']" },
+    { "action": "waitFor", "durationMs": 1000 },
+    {
+      "action": "waitUntil",
+      "condition": { "kind": "text", "selector": ".trade-detail__title", "equals": "阿爾巴雷洛" }
+    },
+    { "action": "assertVisible", "selector": ".trade-detail__title" },
+    { "action": "screenshot", "name": "trade-without-material-icon" }
   ]
 }

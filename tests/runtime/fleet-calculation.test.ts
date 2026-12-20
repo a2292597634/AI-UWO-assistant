@@ -212,3 +212,31 @@ describe('配隊計算排程', () => {
     expect(views[views.length - 1]).toMatchObject({ status: 'finalizing', progress: null })
   })
 })
+
+it('原解複核與逐席優化會顯示實際階段，均可取消', async () => {
+  vi.useFakeTimers()
+  for (const stage of ['checking', 'optimizing'] as const) {
+    const runner = await loadRunner()
+    const labels: string[] = []
+    function* task(): FleetCalculation<number> {
+      const tick = { processedCandidates: 20, totalCandidates: 20, candidateFraction: 0 }
+      yield { ...tick, phase: stage, detail: '本輪核對' }
+      yield { ...tick, phase: 'finalizing' }
+      return 42
+    }
+    const result = runner.start({
+      key: stage,
+      create: task,
+      isCurrent: () => true,
+      onProgress: (view) => {
+        expect(view.phaseLabel).toBe('本輪核對')
+        expect(view.progress).toBeNull()
+        labels.push(view.title)
+        runner.cancel()
+      },
+    })
+    await vi.runAllTimersAsync()
+    expect((await result).status).toBe('cancelled')
+    expect(labels).toEqual([stage === 'checking' ? '正在複核候選方案' : '正在優化配隊人員'])
+  }
+})

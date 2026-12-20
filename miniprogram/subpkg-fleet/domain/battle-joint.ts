@@ -15,7 +15,8 @@ import {
   createFleetProposal,
   fleetStateFingerprint,
 } from '../../domain/fleet-proposal'
-import type { FleetCalculation } from '../../domain/fleet-solver-core'
+import { reviewProgress, seatProgress, type FleetCalculation } from '../../domain/fleet-solver-core'
+import { getOfficerZone } from '../../domain/adventure-fleet'
 
 export interface BattleBatchInput {
   fleet: FleetState
@@ -28,6 +29,7 @@ export interface BattleBatchProposal {
   readonly ships: readonly FleetProposal[]
   readonly fingerprint: string
   readonly canApply: boolean
+  readonly summary: Readonly<BattleScore>
   readonly limited: boolean
 }
 
@@ -114,6 +116,8 @@ interface Placement {
   ship: number
   contributions: [number, number][]
   retained: boolean
+  combat: boolean
+  effects: { index: number; level: number; target: boolean; passive: boolean }[]
 }
 interface Candidate {
   id: string
@@ -124,31 +128,55 @@ interface Candidate {
 interface Team {
   ids: string[]
   gaps: number[]
+  levels: number[]
   key: string
 }
-interface Assignment {
-  teams: Team[]
+interface BattleScore {
+  complete: number
   achieved: number
   deficit: number
+  count: number
+  combat: number
+  targetLevels: number
+  passiveLevels: number
+  overflow: number
   changes: number
 }
+interface Assignment extends BattleScore {
+  teams: Team[]
+}
 
+// 嚴格逐級比較，船號不加權。完全同分時保留固定候選順序中先產生的方案。
 const compare = (a: Assignment, b: Assignment) =>
-  b.achieved - a.achieved || a.deficit - b.deficit || a.changes - b.changes
+  b.complete - a.complete ||
+  b.achieved - a.achieved ||
+  a.deficit - b.deficit ||
+  a.count - b.count ||
+  b.combat - a.combat ||
+  b.targetLevels - a.targetLevels ||
+  b.passiveLevels - a.passiveLevels ||
+  a.overflow - b.overflow ||
+  a.changes - b.changes
 
-// 每艘船的目標數在一輪內固定，每個欄位只需表示 0–11；鍵由各船的人數、各項剩餘缺口組成。
-const teamFor = (ids: string[], gaps: number[]): Team => ({
+// 只合併各船人數及每項有效等級完全一致的狀態。只看缺口會丟失後續封頂的差異。
+const teamFor = (ids: string[], gaps: number[], levels: number[]): Team => ({
   ids,
   gaps,
-  key: String.fromCharCode(ids.length, ...gaps),
+  levels,
+  key: String.fromCharCode(ids.length, ...levels),
 })
 const keyFor = (assignment: Assignment) => assignment.teams.map((team) => team.key).join('')
 
-const assign = (state: Assignment, id: string, option: Placement): Assignment | null => {
+const assign = (
+  state: Assignment,
+  id: string,
+  option: Placement,
+  replay = false,
+): Assignment | null => {
   const current = state.teams[option.ship]
   if (current.ids.length >= SHIP_OFFICER_CAPACITY) return null
   const gaps = current.gaps.slice()
-  let { achieved, deficit } = state
+  let { achieved, deficit, complete, targetLevels, passiveLevels, overflow } = state
   for (const [i, level] of option.contributions) {
     const gain = Math.min(gaps[i], level)
     if (gain > 0) {
@@ -157,12 +185,37 @@ const assign = (state: Assignment, id: string, option: Placement): Assignment | 
       if (gaps[i] === 0) achieved++
     }
   }
-  if (deficit === state.deficit && !option.retained) return null
+  if (!replay && deficit === state.deficit && !option.retained) return null
+  if (deficit < state.deficit && gaps.every((g) => g === 0)) complete++
+  const levels = current.levels.slice()
+  for (const effect of option.effects) {
+    const gain = Math.min(10 - levels[effect.index], effect.level)
+    levels[effect.index] += gain
+    if (effect.target) targetLevels += gain
+    if (effect.passive) passiveLevels += gain
+    overflow += effect.level - gain
+  }
   const teams = state.teams.slice()
-  teams[option.ship] = teamFor([...current.ids, id], gaps)
-  // 以全部非鎖定成員離船為共同基線，留任少一次移除，登船多一次新增。
-  return { teams, achieved, deficit, changes: state.changes + (option.retained ? -1 : 1) }
+  teams[option.ship] = teamFor([...current.ids, id], gaps, levels)
+  return {
+    teams,
+    complete,
+    achieved,
+    deficit,
+    count: state.count + 1,
+    combat: state.combat + Number(option.combat),
+    targetLevels,
+    passiveLevels,
+    overflow,
+    changes: state.changes + (option.retained ? -1 : 1),
+  }
 }
+
+// 保留舊版搜尋的截斷鍵與取捨，僅用於產生備選解，最終一律以新排序評估。
+const legacyCompare = (a: Assignment, b: Assignment) =>
+  b.achieved - a.achieved || a.deficit - b.deficit || a.changes - b.changes
+const legacyKey = (a: Assignment) =>
+  a.teams.map((t) => String.fromCharCode(t.ids.length, ...t.gaps)).join('')
 
 interface Contributor {
   id: string
@@ -172,13 +225,16 @@ interface Contributor {
 
 /** 裁剪可能讓尚缺一級的目標佔滿船位。另從鎖定名單出發，每輪跨船比較
  * 補齊一項所需的整組人選，以每個船位能達成的項數優先，同時計入其他技能。 */
-function* searchByTarget(seed: Assignment, candidates: Candidate[]): FleetCalculation<Assignment> {
-  const progress = {
-    phase: 'finalizing' as const,
-    processedCandidates: candidates.length,
-    totalCandidates: candidates.length,
-    candidateFraction: 0,
-  }
+function* searchByTarget(
+  seed: Assignment,
+  candidates: Candidate[],
+  legacy: boolean,
+): FleetCalculation<Assignment> {
+  const rank = legacy ? legacyCompare : compare
+  const progress = reviewProgress(
+    candidates.length,
+    legacy ? '複核原演算法的技能組合' : '複核可達標的技能組合',
+  )
   const groups = seed.teams.map((team) => team.gaps.map(() => [] as Contributor[]))
   for (const [index, candidate] of candidates.entries()) {
     for (const option of candidate.placements) {
@@ -212,7 +268,11 @@ function* searchByTarget(seed: Assignment, candidates: Candidate[]): FleetCalcul
           if (trial.teams[ship].gaps[target] === 0) {
             const gain = (trial.achieved - current.achieved) * bestTeam.length
             const previous = (best.achieved - current.achieved) * picked.length
-            if (gain > previous || (gain === previous && compare(trial, best) < 0)) {
+            if (
+              (!legacy && trial.complete > best.complete) ||
+              ((legacy || trial.complete === best.complete) &&
+                (gain > previous || (gain === previous && rank(trial, best) < 0)))
+            ) {
               best = trial
               bestTeam = picked
             }
@@ -234,18 +294,20 @@ function* searchByTarget(seed: Assignment, candidates: Candidate[]): FleetCalcul
     let best = current
     for (const option of candidate.placements) {
       const trial = assign(current, candidate.id, option)
-      if (trial && compare(trial, best) < 0) best = trial
+      if (trial && rank(trial, best) < 0) best = trial
     }
     current = best
   }
   return current
 }
 
-/** 每位候選只能出現在一艘船。同鍵保留變動較少者；大組合限制每層寬度並標明非窮舉。 */
+/** 每位候選只能出現在一艘船。同鍵按完整排序擇優；大組合限制每層寬度並標明非窮舉。 */
 function* search(
   seed: Assignment,
   candidates: Candidate[],
+  legacy = false,
 ): FleetCalculation<{ best: Assignment; limited: boolean }> {
+  const rank = legacy ? legacyCompare : compare
   const totalCandidates = candidates.length
   const branches = candidates.reduce((n, c) => n + c.placements.length, 0)
   const width = Math.max(40, Math.min(1024, Math.floor(160000 / Math.max(1, branches))))
@@ -253,20 +315,25 @@ function* search(
     baseline = seed
   let limited = false
   for (const [index, candidate] of candidates.entries()) {
-    const progress = {
-      phase: 'searching' as const,
-      processedCandidates: index,
-      totalCandidates,
-      candidateFraction: 0,
-    }
+    const progress = legacy
+      ? reviewProgress(
+          totalCandidates,
+          '複核原演算法 · ' + index + ' / ' + totalCandidates + ' 名候選',
+        )
+      : {
+          phase: 'searching' as const,
+          processedCandidates: index,
+          totalCandidates,
+          candidateFraction: 0,
+        }
     yield progress
     const next = new Map<string, Assignment>()
     const home = candidate.placements.find((p) => p.retained)
     if (home) baseline = assign(baseline, candidate.id, home) ?? baseline
     const keep = (state: Assignment) => {
-      const key = keyFor(state)
+      const key = legacy ? legacyKey(state) : keyFor(state)
       const other = next.get(key)
-      if (!other || state.changes < other.changes) next.set(key, state)
+      if (!other || rank(state, other) < 0) next.set(key, state)
     }
     for (let i = 0; i < frontier.length; i++) {
       const previous = frontier[i]
@@ -280,23 +347,63 @@ function* search(
     frontier = Array.from(next.values())
     if (frontier.length > width) {
       limited = true
-      frontier.sort(compare)
+      frontier.sort(rank)
       frontier.length = width
     }
   }
-  yield {
-    phase: 'finalizing',
-    processedCandidates: totalCandidates,
-    totalCandidates,
-    candidateFraction: 0,
-  }
+  yield reviewProgress(totalCandidates, '比較聯合方案及原班成員')
   // 即使裁剪，也不會選到劣於保留原船全部合資格成員的方案。
-  let best = frontier.reduce((a, b) => (compare(a, b) <= 0 ? a : b), baseline)
-  if (limited && best.deficit > 0) {
-    const alternative = yield* searchByTarget(seed, candidates)
-    if (compare(alternative, best) < 0) best = alternative
+  let best = frontier.reduce((a, b) => (rank(a, b) <= 0 ? a : b), baseline)
+  if (limited && (!legacy || best.deficit > 0)) {
+    const alternative = yield* searchByTarget(seed, candidates, legacy)
+    if (rank(alternative, best) < 0) best = alternative
   }
   return { best, limited }
+}
+
+// 只允許原候選表中的合法派位。每輪從鎖定種子重建扣除一席的實際貢獻，
+// 避免直接從 Lv.10 的截斷值扣除而誤算。其餘船上的人不能重複加入。
+function* improveBattle(
+  seed: Assignment,
+  candidates: Candidate[],
+  initial: Assignment,
+): FleetCalculation<Assignment> {
+  const placements = seed.teams.map(() => new Map<string, Placement>())
+  for (const candidate of candidates)
+    for (const p of candidate.placements) placements[p.ship].set(candidate.id, p)
+  let best = initial
+  for (let round = 1; ; round++) {
+    const before = best
+    const seats = best.teams.flatMap((team, ship) => {
+      const ids: (string | null)[] = team.ids.filter((id) => placements[ship].has(id))
+      // 空位要另試補缺，否則原班較好時仍可能有可用船位。
+      ids.push(null)
+      return ids.map((id) => ({ ship, id }))
+    })
+    for (const [index, { ship, id }] of seats.entries()) {
+      const progress = seatProgress(candidates.length, round, index, seats.length)
+      yield progress
+      if (id === null && best.teams[ship].ids.length >= SHIP_OFFICER_CAPACITY) continue
+      let base = seed
+      const occupied = new Set<string>()
+      for (const [i, team] of best.teams.entries())
+        for (const member of team.ids) {
+          if (member === id) continue
+          occupied.add(member)
+          const option = placements[i].get(member)
+          if (option) base = assign(base, member, option, true)!
+        }
+      if (compare(base, best) < 0) best = base
+      let tried = 0
+      for (const [candidate, option] of placements[ship]) {
+        if (++tried % 64 === 0) yield progress
+        if (candidate === id || occupied.has(candidate)) continue
+        const trial = assign(base, candidate, option)
+        if (trial && compare(trial, best) < 0) best = trial
+      }
+    }
+    if (best === before) return best
+  }
 }
 
 export function* createBattleBatchCalculation(
@@ -318,7 +425,9 @@ export function* createBattleBatchCalculation(
     ...fleet.ships.filter((s) => !ships.includes(s)).flatMap((s) => s.officerIds),
   ])
   const locked = new Set(ships.flatMap((s) => s.lockedOfficerIds))
-  const skills = new Set(targets.flatMap((list) => list.map((t) => t.skillId)))
+  const targetIndexes = targets.map((list) => new Map(list.map((t, i) => [t.skillId, i])))
+  const indexes = targetIndexes.map((map) => new Map(map))
+  const fixed: Candidate[] = []
   const levels = new Map<string, Map<string, number>>()
   const candidates: Candidate[] = []
   const supply = targets.map((list) => list.map(() => 0))
@@ -327,18 +436,24 @@ export function* createBattleBatchCalculation(
     const { id } = officer
     if (levels.has(id)) continue
     const values = new Map<string, number>()
+    const passives = new Set<string>()
     for (const relation of officer.skills) {
-      if (skills.has(relation.skillId) && isBattleFleetSkill(relation))
-        values.set(relation.skillId, (values.get(relation.skillId) ?? 0) + relation.level)
+      if (!isBattleFleetSkill(relation)) continue
+      if (relation.kind === 'passive' && relation.skillId !== 'skill_skill210346')
+        passives.add(relation.skillId)
+
+      values.set(relation.skillId, (values.get(relation.skillId) ?? 0) + relation.level)
     }
     levels.set(id, values)
-    if (blocked.has(id) || locked.has(id)) continue
+    if (blocked.has(id)) continue
     const placements: Placement[] = []
     let strength = 0
     for (const [ship, current] of ships.entries()) {
+      const isLocked = current.lockedOfficerIds.includes(id)
+      if (locked.has(id) && !isLocked) continue
       if (
         current.removedOfficerIds.includes(id) ||
-        current.lockedOfficerIds.length >= SHIP_OFFICER_CAPACITY
+        (!isLocked && current.lockedOfficerIds.length >= SHIP_OFFICER_CAPACITY)
       )
         continue
       const retained = current.officerIds.includes(id)
@@ -349,14 +464,32 @@ export function* createBattleBatchCalculation(
         const level = values.get(t.skillId) ?? 0
         if (level > 0) {
           contributions.push([i, level])
-          supply[ship][i] += level
+          if (!isLocked) supply[ship][i] += level
           gain += Math.min(level, t.targetLevel)
         }
       })
-      if (retained || gain > 0) placements.push({ ship, contributions, retained })
+      if (retained || gain > 0) {
+        const effects: Placement['effects'] = []
+        for (const [skill, level] of values) {
+          const target = targetIndexes[ship].has(skill)
+          const passive = passives.has(skill)
+          if (!target && !passive) continue
+          const map = indexes[ship]
+          if (!map.has(skill)) map.set(skill, map.size)
+          effects.push({ index: map.get(skill)!, level, target, passive })
+        }
+        placements.push({
+          ship,
+          contributions,
+          retained,
+          combat: getOfficerZone(officer.typeId) === 'combat',
+          effects,
+        })
+      }
       strength = Math.max(strength, gain)
     }
-    if (placements.length) candidates.push({ id, placements, strength, potential: 0 })
+    if (placements.length)
+      (locked.has(id) ? fixed : candidates).push({ id, placements, strength, potential: 0 })
   }
   const total = (ids: readonly string[], skill: string) =>
     ids.reduce((n, id) => n + (levels.get(id)?.get(skill) ?? 0), 0)
@@ -369,19 +502,32 @@ export function* createBattleBatchCalculation(
         s.removedOfficerIds.includes(id),
     ),
   )
-  const teams = ships.map((s, i) =>
+  const teams = targets.map((list, i) =>
     teamFor(
-      [...s.lockedOfficerIds],
-      targets[i].map((t) => Math.max(0, t.targetLevel - total(s.lockedOfficerIds, t.skillId))),
+      [],
+      list.map((t) => t.targetLevel),
+      Array(indexes[i].size).fill(0),
     ),
   )
-  // 剪枝前優先探索有機會達標的選擇。若只依等級排序，無法達標的高等級人員
-  // 可能先佔滿所有船位。此處只決定處理順序，方案仍按達標項、缺口、變動比較。
+  let seed: Assignment = {
+    teams,
+    complete: 0,
+    achieved: 0,
+    deficit: teams.flatMap((t) => t.gaps).reduce((n, g) => n + g, 0),
+    count: 0,
+    combat: 0,
+    targetLevels: 0,
+    passiveLevels: 0,
+    overflow: 0,
+    changes: ships.reduce((n, s) => n + s.officerIds.length, 0),
+  }
+  for (const member of fixed) seed = assign(seed, member.id, member.placements[0]) ?? seed
+  // 優先探索有機會達標的組合，只影響搜尋次序。
   for (const candidate of candidates) {
     for (const { ship, contributions } of candidate.placements) {
       let potential = 0
       for (const [i, level] of contributions) {
-        const gap = teams[ship].gaps[i]
+        const gap = seed.teams[ship].gaps[i]
         if (gap > 0 && supply[ship][i] >= gap) potential += Math.min(1, level / gap)
       }
       candidate.potential = Math.max(candidate.potential, potential)
@@ -394,21 +540,25 @@ export function* createBattleBatchCalculation(
       a.placements.length - b.placements.length ||
       (a.id < b.id ? -1 : 1),
   )
-  const gaps = teams.flatMap((t) => t.gaps)
-  const initialDeficit = gaps.reduce((a, b) => a + b, 0)
-  const { best, limited } = yield* search(
-    {
-      teams,
-      achieved: gaps.filter((g) => !g).length,
-      deficit: initialDeficit,
-      changes: 0,
-    },
-    candidates,
-  )
+  const primary = yield* search(seed, candidates)
+  const { limited } = primary
+  let best = primary.best
+  // 未裁剪時，完整狀態搜尋已涵蓋全部可勝出的組合。
+  if (limited) {
+    const previous = yield* search(seed, candidates, true)
+    if (compare(previous.best, best) < 0) best = previous.best
+    best = yield* improveBattle(seed, candidates, best)
+  }
+  yield {
+    ...preparing,
+    phase: 'finalizing',
+    processedCandidates: candidates.length,
+    totalCandidates: candidates.length,
+  }
   const canApply =
     ships.length > 0 &&
     !conflicts.some(Boolean) &&
-    (best.achieved > 0 || best.deficit < initialDeficit)
+    (best.achieved > 0 || best.deficit < seed.deficit || best.changes > 0)
   const plans = ships.map((s, i) => {
     const selected = best.teams[i].ids
     const officerIds = [
@@ -466,7 +616,29 @@ export function* createBattleBatchCalculation(
       canApply,
     })
   })
+  const {
+    complete,
+    achieved,
+    deficit,
+    count,
+    combat,
+    targetLevels,
+    passiveLevels,
+    overflow,
+    changes,
+  } = best
   return Object.freeze({
+    summary: Object.freeze({
+      complete,
+      achieved,
+      deficit,
+      count,
+      combat,
+      targetLevels,
+      passiveLevels,
+      overflow,
+      changes,
+    }),
     ships: Object.freeze(plans),
     fingerprint: fingerprint(input),
     canApply,

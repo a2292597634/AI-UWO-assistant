@@ -445,9 +445,11 @@ const buildBattlePreview = (state: FleetPageState, proposal: BattleBatchProposal
     scopeLabel: state.fleet.ships.find((ship) => ship.id === plan.shipId)!.label,
     id: plan.shipId,
   }))
-  if (ships.length === 1) return { ...ships[0], limited: proposal.limited }
+  const summary = { ...proposal.summary, shipCount: ships.length }
+  if (ships.length === 1) return { ...ships[0], summary, limited: proposal.limited }
   return {
     ships,
+    summary,
     scopeLabel: '聯合配隊 · ' + ships.length + ' 艘',
     achievedTargetCount: ships.reduce((sum, s) => sum + s.achievedTargetCount, 0),
     targetCount: ships.reduce((sum, s) => sum + s.targetCount, 0),

@@ -254,3 +254,25 @@
   font-size: var(--uwo-font-size-emphasis);
   line-height: 1;
 }
+
+.result-preview-sheet__metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--uwo-space-2) var(--uwo-space-6);
+  padding: var(--uwo-space-4) 0;
+  border-bottom: 2rpx solid var(--uwo-color-border-subtle);
+  font-size: var(--uwo-font-size-supporting);
+  color: var(--uwo-color-text-secondary);
+}
+.result-preview-sheet__metrics > view {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--uwo-space-1);
+}
+.result-preview-sheet__metrics text:last-child {
+  flex-shrink: 0;
+  color: var(--uwo-color-ink);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}

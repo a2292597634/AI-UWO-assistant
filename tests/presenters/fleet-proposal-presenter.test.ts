@@ -75,6 +75,7 @@ describe('fleet proposal presenter', () => {
       shipId: null,
       baseStateFingerprint: fleetStateFingerprint(state),
       officerIds: ['officer-locked', 'officer-new'],
+      limited: true,
       beforeTargetLevels: { 'skill-sail': 0 },
       targetProgress: [
         { skillId: 'skill-sail', targetLevel: 1, currentLevel: 1, difference: 0, reached: true },
@@ -88,6 +89,7 @@ describe('fleet proposal presenter', () => {
 
     const preview = buildFleetProposalPreview(state, proposal, officers, skills)
 
+    expect(preview.limited).toBe(true)
     expect(preview.keptOfficers.map((item) => item.id)).toEqual(['officer-locked'])
     expect(preview.addedOfficers.map((item) => item.id)).toEqual(['officer-new'])
     expect(preview.removedOfficers.map((item) => item.id)).toEqual(['officer-old'])

@@ -108,7 +108,8 @@ describe('trade season presenter', () => {
 
     expect(view.hasPorts).toBe(false)
     expect(view.ports).toEqual([])
-    expect(view.emptyMessage).toBe('目前沒有固定銷售港口矩陣')
+    expect(view.barterOnly).toBe(true)
+    expect(view.emptyMessage).toBe('換貨材料待確認')
   })
 })
 
@@ -122,7 +123,10 @@ it('換貨詳情分開呈現出售偏好及交換材料，隱去未知數量', (
       exchanges: [
         {
           village: '希盧克族的村莊',
-          materials: ['青金石', '乳香黃連木', '考里松', '橄欖油'],
+          materials: ['青金石', '乳香黃連木', '考里松', '橄欖油'].map((name, i) => ({
+            name,
+            id: String(i),
+          })),
           conditions: ['出售戰略 Lv.24'],
         },
       ],
@@ -133,7 +137,12 @@ it('換貨詳情分開呈現出售偏好及交換材料，隱去未知數量', (
   expect(view.preferredPorts).toBe('威尼斯、安科納')
   expect(view.exchanges[0]).toEqual({
     village: '希盧克族的村莊',
-    materials: '青金石、乳香黃連木、考里松、橄欖油',
+    materials: ['青金石', '乳香黃連木', '考里松', '橄欖油'].map((name, i) => ({
+      name,
+      id: String(i),
+      iconPath: '',
+    })),
+    expired: false,
     conditions: '出售戰略 Lv.24',
     amount: '',
   })
@@ -149,5 +158,30 @@ it('換貨詳情分開呈現出售偏好及交換材料，隱去未知數量', (
       reference,
       2,
     ).exchanges[0].materials,
-  ).toBe('材料待確認')
+  ).toEqual([])
+})
+
+it('按港列明購買條件，過期限時配方和矛盾數量明確提示', () => {
+  const view = presentTradeDetail(
+    {
+      ...detail,
+      purchaseConditions: { town101: ['商業 Lv.4'] },
+      exchanges: [
+        {
+          village: '村',
+          materials: [{ id: 'a', name: '糖', quantity: 2 }],
+          conditions: ['賽季 7 限定，2026/12/09 維護前'],
+          quantity: 25,
+          maxQuantity: 20,
+        },
+      ],
+    },
+    reference,
+    1,
+    Date.UTC(2026, 11, 10),
+  )
+  expect(view.barterOnly).toBe(false)
+  expect(view.ports.map((p) => p.conditions)).toEqual(['商業 Lv.4', ''])
+  expect(view.exchanges[0].expired).toBe(true)
+  expect(view.exchanges[0].amount).toContain('數量待確認')
 })

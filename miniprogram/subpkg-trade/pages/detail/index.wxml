@@ -39,7 +39,7 @@
             <text class="trade-detail__separator">·</text>
             <text>{{title.rankLabel}}</text>
           </view>
-          <view class="trade-detail__summary">
+          <view wx:if="{{!barterOnly}}" class="trade-detail__summary">
             <text class="trade-detail__summary-item trade-detail__summary-item--peak">旺季 {{title.peakLabel}}</text>
             <text class="trade-detail__summary-item trade-detail__summary-item--low">淡季 {{title.lowLabel}}</text>
           </view>
@@ -47,12 +47,22 @@
       </view>
     </view>
 
-    <view wx:if="{{exchanges.length || preferredPorts}}" class="trade-exchange">
-      <view wx:if="{{exchanges.length}}" class="trade-exchange__heading">村莊換貨</view>
+    <view wx:if="{{barterOnly || exchanges.length || preferredPorts}}" class="trade-exchange">
+      <view wx:if="{{barterOnly || exchanges.length}}" class="trade-exchange__heading">村莊換貨</view>
+      <view wx:if="{{barterOnly && !exchanges.length}}" class="trade-exchange__row">{{emptyMessage}}</view>
       <view wx:for="{{exchanges}}" wx:key="village" class="trade-exchange__row">
         <view class="trade-exchange__village">{{item.village}}</view>
-        <view class="trade-exchange__materials">{{item.materials}}</view>
-        <view wx:if="{{item.conditions}}" class="trade-exchange__note">{{item.conditions}}</view>
+        <view wx:if="{{item.conditions}}" class="trade-exchange__note"><text wx:if="{{item.expired}}" class="trade-exchange__expired">已過期 · </text>換貨條件：{{item.conditions}}</view>
+        <view class="trade-exchange__materials">
+          <view aria-role="link" wx:for="{{item.materials}}" wx:for-item="material" wx:key="id" class="trade-exchange__material" data-material-id="{{material.id}}" bindtap="onMaterialTap" hover-class="ui-button--pressed" aria-label="查看{{material.name}}詳情">
+            <image wx:if="{{material.iconPath}}" src="{{material.iconPath}}" mode="aspectFit" class="trade-exchange__icon" aria-hidden="true" data-material-id="{{material.id}}" binderror="onMaterialIconError" />
+            <text wx:else class="trade-exchange__fallback">{{material.iconFailed ? '圖示載入失敗' : '暫無圖示'}}</text>
+            <text class="trade-exchange__name">{{material.name}}</text>
+            <text wx:if="{{material.quantity}}">×{{material.quantity}}</text>
+            <text aria-hidden="true">›</text>
+          </view>
+          <text wx:if="{{!item.materials.length}}">材料待確認</text>
+        </view>
         <view wx:if="{{item.amount}}" class="trade-exchange__note">{{item.amount}}</view>
       </view>
       <view wx:if="{{preferredPorts}}" class="trade-exchange__row">
@@ -61,12 +71,12 @@
       </view>
     </view>
 
-    <view wx:if="{{!exchanges.length || hasPorts}}" class="trade-detail__current">
+    <view wx:if="{{!barterOnly}}" class="trade-detail__current">
       <text>目前遊戲月份：{{currentMonthLabel}}</text>
       <text class="trade-detail__current-note">以 2026 年 9 月 3 日 09:00（中國大陸時間）為 12 月基準</text>
     </view>
 
-    <view wx:if="{{!seasonDataPending && (!exchanges.length || hasPorts)}}" class="trade-legend">
+    <view wx:if="{{!seasonDataPending && !barterOnly}}" class="trade-legend">
       <view class="trade-legend__heading">
         <text class="trade-legend__title">季節／天候</text>
         <view class="trade-legend__status">
@@ -102,6 +112,7 @@
           <text>{{item.portName}}</text>
           <text wx:if="{{item.regionName}}" class="trade-port-card__region"> · {{item.regionName}}</text>
         </view>
+        <view wx:if="{{item.conditions}}" class="trade-port-card__conditions">購買條件：{{item.conditions}}</view>
         <text wx:if="{{!seasonDataPending && !item.months[0].seasonId}}" class="trade-port-card__region">此港季節資料待確認</text>
         <view wx:elif="{{!seasonDataPending}}" class="trade-month-grid">
           <view
@@ -117,7 +128,7 @@
       </view>
     </view>
 
-    <view wx:if="{{!hasPorts && !exchanges.length && !preferredPorts}}" class="trade-detail__empty">
+    <view wx:if="{{!barterOnly && !hasPorts && !exchanges.length && !preferredPorts}}" class="trade-detail__empty">
       <text class="trade-detail__empty-title">{{emptyMessage}}</text>
       <text class="trade-detail__empty-hint">此貿易品沒有可對應的固定銷售港口。</text>
     </view>

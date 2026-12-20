@@ -66,6 +66,7 @@
       "selector": "[data-trade-id='trade0130']",
       "exists": false
     },
+    { "action": "assertVisible", "selector": ".trade-result__name" },
     {
       "action": "screenshot",
       "name": "trade-search-beyond-first-batch"
@@ -139,6 +140,7 @@
       "selector": ".trade-month-cell--normal",
       "exists": false
     },
+    { "action": "assertVisible", "selector": ".trade-port-card__header" },
     {
       "action": "screenshot",
       "name": "trade-season-pending"

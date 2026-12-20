@@ -109,6 +109,8 @@ export interface RuntimeTradeGoodIndexEntry {
   categoryName: string
   rank: number | null
   salesMode: RuntimeTradeSalesMode
+  exchangeCount?: number
+  materialCount?: number
   salesPortCount: number
   peakSeasonIds: string[]
   lowSeasonIds: string[]
@@ -119,7 +121,7 @@ export interface RuntimeTradeGoodIndexEntry {
 
 export interface RuntimeTradeExchange {
   village: string
-  materials: string[]
+  materials: Array<{ id: string; name: string; quantity?: number }>
   conditions: string[]
   quantity?: number
   maxQuantity?: number
@@ -128,6 +130,7 @@ export interface RuntimeTradeExchange {
 export interface RuntimeTradeGoodDetail {
   preferredPorts?: string[]
   exchanges?: RuntimeTradeExchange[]
+  purchaseConditions?: Record<string, string[]>
   id: string
   name: string
   categoryId: string

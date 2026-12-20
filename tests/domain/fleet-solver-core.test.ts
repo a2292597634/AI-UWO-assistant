@@ -182,10 +182,20 @@ describe('共用分批配隊搜索', () => {
     expect(performance.now() - start).toBeLessThan(5000)
     const calculation = adventure.createAdventureTargetCalculation(data)
     let step = calculation.next()
-    while (!step.done) step = calculation.next()
+    let batches = 0
+    while (!step.done) {
+      if (step.value.phase === 'checking') batches++
+      step = calculation.next()
+    }
     expect(step.value).toEqual(result)
+    // 此組五項均有足夠人選與船位，無須在後續維度反覆搜尋已無可能的分支。
+    expect(batches).toBeLessThan(2000)
     // 奇里亞科同時提供海盜狩獵、誠實的探險家和 Lv.2 探索基礎。
     expect(result.officerIds).toHaveLength(31)
+    // 同一組五目標可由 31 位冒險航海士達成，有限搜尋也不能保留可直接替換的戰鬥人員。
+    const selected = data.officers.filter((o) => result.officerIds.includes(o.id))
+    expect(selected.filter((o) => o.zone === 'adventure')).toHaveLength(31)
+    expect(result.limited).toBe(true)
     expect(result.officerIds).toContain('officer_wo_offline_cyriacus_ancona')
     const previous = adventure.solveAdventureTargets({
       ...data,
@@ -281,10 +291,9 @@ describe('共用分批配隊搜索', () => {
             rank: [
               -achieved,
               levels.reduce((n, v, i) => n + Math.max(v - totals[i], 0), 0),
-              -levels.reduce((n, v, i) => n + Math.min(v, totals[i]) / v, 0),
-              achieved === levels.length ? ids.length : 0,
-              levels.reduce((n, v, i) => n + Math.max(totals[i] - v, 0), 0),
               ids.length,
+              -totals.reduce((sum, n) => sum + Math.min(10, n), 0),
+              totals.reduce((sum, n) => sum + Math.max(n - 10, 0), 0),
             ],
           }
         }).filter((choice) => choice.ids.length <= capacity)
@@ -300,7 +309,7 @@ describe('共用分批配隊搜索', () => {
     }
   })
 
-  it('少量獨立全子集枚舉確認達標後人數、溢出與 ID 的順序', () => {
+  it('少量獨立全子集枚舉確認達標後人數、有效等級與 ID 的順序', () => {
     const officers = [
       makeOfficer('a', [2, 0]),
       makeOfficer('b', [0, 2]),
@@ -330,7 +339,8 @@ describe('共用分批配隊搜索', () => {
       selections.sort(
         (a, b) =>
           a.ids.length - b.ids.length ||
-          a.overage - b.overage ||
+          b.totals.reduce((s, n) => s + Math.min(10, n), 0) -
+            a.totals.reduce((s, n) => s + Math.min(10, n), 0) ||
           (a.ids.join(',') < b.ids.join(',') ? -1 : 1),
       )
       const result = adventure.solveAdventureTargets(input(officers, levels, 3))
@@ -338,5 +348,48 @@ describe('共用分批配隊搜索', () => {
       expect(result.overageTotal).toBe(selections[0].overage)
       expect(result.targetProgress.map((p) => p.currentLevel)).toEqual(selections[0].totals)
     }
+  })
+})
+
+describe('冒險合法原隊保底及精簡', () => {
+  const fixture = require('./adventure-ranking-cases.json') as {
+    targets: string[]
+    full: string[]
+    compact: string[]
+  }
+  const roster = deriveAdventureOfficers(catalog, getAdventureSkillIdSet(skills))
+  const scenario = (ids: string[], n: number, lv: number) => ({
+    ...input(roster),
+    currentOfficerIds: ids,
+    targets: fixture.targets.slice(0, n).map((skillId) => ({ skillId, targetLevel: lv })),
+  })
+  it('28 項 Lv.8 原陣容的 17 項達標不可退步', () => {
+    const data = scenario(fixture.full, 28, 8)
+    const p = adventure.solveAdventureTargets(data)
+    expect(Object.values(p.beforeTargetLevels).filter((v) => v >= 8)).toHaveLength(17)
+    expect(p.achievedTargetCount).toBeGreaterThanOrEqual(17)
+    if (p.achievedTargetCount === 17)
+      expect(p.targetProgress.reduce((n, t) => n + t.difference, 0)).toBeLessThanOrEqual(52)
+  })
+  it('20 項全達標不再增加第 49 人，且無可直接移除的冗員', () => {
+    const p = adventure.solveAdventureTargets(scenario(fixture.compact, 20, 5))
+    expect(p.achievedTargetCount).toBe(20)
+    expect(p.officerIds.length).toBeLessThanOrEqual(48)
+    for (const id of p.officerIds) {
+      const o = roster.find((x) => x.id === id)!
+      expect(
+        p.targetProgress.some(
+          (t) =>
+            t.currentLevel - (o.adventureSkills.find((s) => s.skillId === t.skillId)?.level ?? 0) <
+            5,
+        ),
+      ).toBe(true)
+    }
+  })
+  it('候選比較與換人必須在整理之前完成', () => {
+    const task = adventure.createAdventureTargetCalculation(scenario(fixture.compact, 20, 5))
+    const phases = Array.from(task, (p) => String(p.phase))
+    expect(phases).toContain('optimizing')
+    expect(phases.indexOf('finalizing')).toBe(phases.length - 1)
   })
 })

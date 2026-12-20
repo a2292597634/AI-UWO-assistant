@@ -56,6 +56,7 @@
       "action": "waitUntil",
       "condition": { "kind": "text", "selector": ".trade-detail__title", "equals": "雞肉" }
     },
+    { "action": "assertVisible", "selector": ".trade-detail__title" },
     { "action": "screenshot", "name": "port-trade-details" }
   ]
 }

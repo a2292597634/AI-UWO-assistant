@@ -10,7 +10,15 @@
     </view>
 
     <scroll-view class="result-preview-sheet__content" scroll-y>
-      <view class="result-preview-sheet__summary">
+      <view wx:if="{{preview.summary}}" class="result-preview-sheet__metrics">
+        <view><text>達標船隻</text><text>{{preview.summary.complete}} / {{preview.summary.shipCount}}</text></view>
+        <view><text>達標目標</text><text>{{preview.achievedTargetCount}} / {{preview.targetCount}}</text></view>
+        <view><text>使用人數</text><text>{{preview.summary.count}} 人</text></view>
+        <view><text>戰鬥航海士</text><text>{{preview.summary.combat}} 人</text></view>
+        <view><text>目標技能總等級</text><text>{{preview.summary.targetLevels}}</text></view>
+        <view><text>戰鬥被動總等級</text><text>{{preview.summary.passiveLevels}}</text></view>
+      </view>
+      <view wx:else class="result-preview-sheet__summary">
         <text class="result-preview-sheet__summary-label">目標達成</text>
         <text class="result-preview-sheet__summary-value">{{preview.achievedTargetCount}} / {{preview.targetCount}}</text>
       </view>

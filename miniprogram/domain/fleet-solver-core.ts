@@ -1,12 +1,30 @@
 /** 進度只計算實際參與搜索的候選；candidateFraction 是目前候選的已處理比例。 */
 export interface FleetSolveProgress {
-  phase: 'preparing' | 'searching' | 'finalizing'
+  phase: 'preparing' | 'searching' | 'checking' | 'optimizing' | 'finalizing'
+  detail?: string
   processedCandidates: number
   totalCandidates: number
   candidateFraction: number
 }
 
 export type FleetCalculation<T> = Generator<FleetSolveProgress, T, void>
+
+// 主搜尋的分母不因復核而改變；後續批次按自己的候選數或席位數說明。
+export function reviewProgress(
+  total: number,
+  detail: string,
+  phase: 'checking' | 'optimizing' = 'checking',
+): FleetSolveProgress {
+  return { phase, processedCandidates: total, totalCandidates: total, candidateFraction: 0, detail }
+}
+
+export function seatProgress(total: number, round: number, done: number, count: number) {
+  return reviewProgress(
+    total,
+    '第 ' + round + ' 輪 · 已檢查 ' + done + ' / ' + count + ' 席',
+    'optimizing',
+  )
+}
 
 interface Target {
   skillId: string
@@ -298,7 +316,29 @@ export function* calculateFleetSelection(
   }
   const byKey: (State | undefined)[] = new Array(space)
   byKey[seedKey] = initial
-  const states = [initial]
+  let states = [initial]
+  // 對每個缺口都有足夠貢獻，且剩餘船位至少等於總缺口時，每補一級最多用一人，必有全達標解。
+  // 將相同目標的候選集中比較。某項最後一位候選處理完後，該項未達標的狀態不可能勝出。
+  // ID 遮罩順序已在排序前固定，不改同分取捨；其餘情況保留原有完整搜尋。
+  const guaranteed =
+    seed.remainingDeficitTotal <= capacity - lockedIds.length &&
+    targets.every(
+      (t) =>
+        candidates.reduce(
+          (sum, c) => sum + (c.contributions[t.skillId] ?? 0),
+          lockedTotals[t.skillId] ?? 0,
+        ) >= t.targetLevel,
+    )
+  const last = targets.map(() => -1)
+  if (guaranteed) {
+    const first = (c: Candidate) => targets.findIndex((t) => (c.contributions[t.skillId] ?? 0) > 0)
+    candidates.sort((a, b) => first(a) - first(b))
+    candidates.forEach((c, j) =>
+      targets.forEach((t, i) => {
+        if ((c.contributions[t.skillId] ?? 0) > 0) last[i] = j
+      }),
+    )
+  }
   // 同一截斷向量的最少人數方案走快路徑；較多人但較低溢出的方案仍可贏得部分達標排序。
   const alternatives = new Map<number, State>()
 
@@ -336,7 +376,7 @@ export function* calculateFleetSelection(
         const primary = byKey[key]
         const isPrimary = !primary || count <= primary.count
         // 已全部達標後先比人數；其他向量只有人數和溢出都不優時才能剪枝。
-        if (isPrimary || (key !== space - 1 && overage < primary.overage)) {
+        if (isPrimary || (!guaranteed && key !== space - 1 && overage < primary.overage)) {
           const alternateKey = key + count * space
           const sameCount = isPrimary
             ? primary?.count === count
@@ -351,7 +391,7 @@ export function* calculateFleetSelection(
           ) {
             let slot = sameCount?.slot ?? states.length
             if (isPrimary && primary && count < primary.count) {
-              if (key !== space - 1 && primary.overage < overage) {
+              if (!guaranteed && key !== space - 1 && primary.overage < overage) {
                 alternatives.set(key + primary.count * space, primary)
               } else {
                 slot = primary.slot
@@ -368,6 +408,21 @@ export function* calculateFleetSelection(
       }
       if ((s + 1) % BATCH_SIZE === 0)
         yield progress('searching', c, candidates.length, (s + 1) / snapshot.length)
+    }
+    if (guaranteed && last.includes(c)) {
+      const closed = last.flatMap((end, i) => (end === c ? [i] : []))
+      const kept: State[] = []
+      for (let i = 0; i < states.length; i++) {
+        const state = states[i]
+        if (
+          closed.every((j) => Math.floor(state.key / strides[j]) % (levels[j] + 1) === levels[j])
+        ) {
+          state.slot = kept.length
+          kept.push(state)
+        } else byKey[state.key] = undefined
+        if ((i + 1) % BATCH_SIZE === 0) yield progress('searching', c, candidates.length, 1)
+      }
+      states = kept
     }
     yield progress('searching', c + 1, candidates.length)
   }
