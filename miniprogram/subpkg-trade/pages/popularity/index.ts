@@ -31,7 +31,6 @@ import { createMajorEventReminderService } from '../../../runtime/major-event-re
 import { createMajorEventReminderPlatform } from '../../../runtime/major-event-reminder-platform'
 import {
   createMajorEventReminderController,
-  readReminderLocalOperation,
   REMINDER_STORAGE_KEY,
   type MajorEventReminderController,
   type ReminderControllerState,
@@ -614,10 +613,9 @@ Page({
       service: createMajorEventReminderService(),
       platform: createMajorEventReminderPlatform(),
       storage: {
-        read: () =>
-          typeof wx.getStorageSync === 'function'
-            ? readReminderLocalOperation(wx.getStorageSync(REMINDER_STORAGE_KEY))
-            : null,
+        // 原生 storage 由微信按小程序及帳戶隔離，不接受頁面傳來的身分值。
+        accountScoped: true,
+        read: () => wx.getStorageSync(REMINDER_STORAGE_KEY),
         write: (value) => wx.setStorageSync(REMINDER_STORAGE_KEY, value),
       },
       now: () => Math.floor(Date.now() / 1000),
@@ -700,7 +698,7 @@ Page({
     const page = this as unknown as MajorEventPageContext
     try {
       if (page.majorEventReference !== null && page.tradeReference !== null) refreshPage(page)
-      await page.reminderController?.refresh()
+      await page.reminderController?.refresh(true)
     } finally {
       wx.stopPullDownRefresh()
     }

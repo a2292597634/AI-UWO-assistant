@@ -1,4 +1,5 @@
 import { validRecord, type OwnershipRecord } from '../domain/ownership'
+import { localReadOptions, foreground, inVisit, isRecent, type Visit } from './foreground'
 import { callSharedCloudFunction } from './shared-cloud-client'
 /**
  * Fleet Config Service Adapter
@@ -57,8 +58,11 @@ export interface UpdateConfigInput {
 
 export interface FleetConfigService {
   authenticate(): Promise<void>
-  listMyConfigs(scope: ClassifiedConfigScope): Promise<readonly FleetConfigSummary[]>
-  listUnclassifiedConfigs(): Promise<readonly FleetConfigSummary[]>
+  listMyConfigs(
+    scope: ClassifiedConfigScope,
+    force?: boolean,
+  ): Promise<readonly FleetConfigSummary[]>
+  listUnclassifiedConfigs(force?: boolean): Promise<readonly FleetConfigSummary[]>
   loadConfig(scope: ClassifiedConfigScope, configId: string): Promise<FleetConfigRecord>
   createConfig(
     scope: ClassifiedConfigScope,
@@ -252,39 +256,202 @@ async function callFunction<T>(
   if (result.ok !== true || !hasOnlyKeys(result, ['ok', 'data'])) {
     throw createInvalidResponseError()
   }
-  if (!isValidActionData(action, result.data)) throw createInvalidResponseError()
+  if (!isValidActionData(action, result.data)) {
+    if (action === 'ownership')
+      throw new FleetConfigError('invalid-state', '無法核對名單資料，請更新後重試')
+    throw createInvalidResponseError()
+  }
 
   return result.data as T
 }
 
+// 雲端明確拒絕時，同一小程序中打開的配隊頁都要遮蔽舊資料。卸載後移除監聽。
+const accessListeners = new WeakMap<object, Set<() => void>>()
+export function onFleetAccessDenied(listener: () => void) {
+  const listeners = accessListeners.get(wx) ?? new Set<() => void>()
+  accessListeners.set(wx, listeners)
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
 // ── Adapter implementation ──
 
-export function createFleetConfigService(): FleetConfigService {
-  return {
-    async authenticate(): Promise<void> {
-      const result = await callFunction<{ authenticated: boolean }>('authenticate')
-      if (!result.authenticated) {
-        throw new FleetConfigError(
-          'unauthenticated',
-          'CloudBase 微信認證未啟用，請在雲端控制台開啟',
-        )
+// 只共用同一前台、已認證的配置摘要。讀取完整配置會更新最近使用時間，不能進入這個快取。
+type SummaryRows = readonly FleetConfigSummary[]
+type ListRead = { force: boolean; promise: Promise<SummaryRows>; at?: number }
+interface Lists {
+  authenticated: boolean
+  denied: boolean
+  generation: number
+  pendingWrites: number
+  reads: Map<ConfigScope, ListRead>
+}
+
+function createSummaries() {
+  const sessions = new WeakMap<object, Lists>()
+  function get(visit: Visit) {
+    let state = sessions.get(visit.id)
+    if (!state) {
+      state = {
+        authenticated: false,
+        denied: false,
+        generation: 0,
+        pendingWrites: 0,
+        reads: new Map(),
       }
-    },
+      sessions.set(visit.id, state)
+    }
+    return state
+  }
+  function reset(state: Lists) {
+    state.authenticated = false
+    state.generation++
+    state.reads.clear()
+  }
+  function denied(state: Lists, visit: Visit, error: unknown) {
+    if (
+      !inVisit(visit) ||
+      !(error instanceof FleetConfigError) ||
+      !['unauthenticated', 'forbidden'].includes(error.code)
+    )
+      return
+    reset(state)
+    state.denied = true
+    if (typeof wx !== 'undefined') for (const hide of accessListeners.get(wx) ?? []) hide()
+  }
+  function authorize() {
+    const visit = foreground(),
+      state = get(visit)
+    reset(state)
+    return callFunction<{ authenticated: boolean }>('authenticate')
+      .then((result) => {
+        if (!inVisit(visit) || !result.authenticated)
+          throw new FleetConfigError(
+            'unauthenticated',
+            'CloudBase 微信認證未啟用，請在雲端控制台開啟',
+          )
+        state.authenticated = true
+        state.denied = false
+      })
+      .catch((error) => {
+        reset(state)
+        denied(state, visit, error)
+        throw error
+      })
+  }
+  async function list(scope: ConfigScope, force = false): Promise<SummaryRows> {
+    const visit = foreground(),
+      state = get(visit)
+    const current = state.reads.get(scope)
+    const canReuse =
+      localReadOptions.fleetSummaries &&
+      state.authenticated &&
+      inVisit(visit) &&
+      !state.pendingWrites
+    if (
+      canReuse &&
+      current &&
+      (current.at === undefined ? !force || current.force : !force && isRecent(current.at, 30_000))
+    ) {
+      const rows = await current.promise
+      if (!inVisit(visit) || state.reads.get(scope) !== current)
+        throw new FleetConfigError('network', '配置已變更，請重新載入')
+      return rows.map((row) => ({ ...row }))
+    }
+    const promise =
+      scope === 'unclassified'
+        ? callFunction<SummaryRows>('listUnclassifiedConfigs')
+        : callFunction<SummaryRows>('listMyConfigs', { scope })
+    const entry: ListRead = { force, promise }
+    state.reads.set(scope, entry)
+    try {
+      const rows = await promise
+      if (!inVisit(visit) || state.reads.get(scope) !== entry)
+        throw new FleetConfigError('network', '配置已變更，請重新載入')
+      if (!rows.every((row) => row.scope === scope)) throw createInvalidResponseError()
+      if (canReuse && state.authenticated) entry.at = Date.now()
+      else state.reads.delete(scope)
+      return rows.map((row) => ({ ...row }))
+    } catch (error) {
+      if (state.reads.get(scope) === entry) state.reads.delete(scope)
+      denied(state, visit, error)
+      throw error
+    }
+  }
+  async function change<T>(action: FleetConfigAction, payload: Record<string, unknown>) {
+    const visit = foreground(),
+      state = get(visit)
+    if (state.denied || !inVisit(visit)) throw new FleetConfigError('unauthenticated', '請重新登入')
+    const scope = (payload.scope ?? payload.targetScope) as ConfigScope
+    const current = state.reads.get(scope)
+    const serial = ++state.generation
+    let replacement: ListRead | undefined
+    function invalidate() {
+      state.reads.delete(scope)
+      if (action === 'classifyConfig') state.reads.delete('unclassified')
+    }
+    state.pendingWrites++
+    invalidate()
+    try {
+      const data = await callFunction<T>(action, payload)
+      if (!inVisit(visit) || state.denied)
+        throw new FleetConfigError('network', '配置操作結果需重新確認')
+      if (
+        action === 'loadConfig' &&
+        current?.at !== undefined &&
+        isRecent(current.at, 30_000) &&
+        state.authenticated &&
+        serial === state.generation
+      ) {
+        // 保留原清單確認時間，只更新雲端真正開啟的那一筆，不把隊伍正文放進共用摘要。
+        const record = data as FleetConfigRecord
+        const rows = await current.promise
+        if (
+          record.scope === scope &&
+          record.configId === payload.configId &&
+          rows.some((r) => r.configId === record.configId)
+        ) {
+          const { name, configId, version, lastUsedAt, updatedAt } = record
+          replacement = {
+            ...current,
+            promise: Promise.resolve(
+              rows.map((row) =>
+                row.configId === configId
+                  ? { name, scope, configId, version, lastUsedAt, updatedAt }
+                  : row,
+              ),
+            ),
+          }
+        }
+      }
+      return data
+    } catch (error) {
+      denied(state, visit, error)
+      throw error
+    } finally {
+      state.pendingWrites--
+      invalidate()
+      if (replacement && !state.pendingWrites && state.generation === serial && inVisit(visit))
+        state.reads.set(scope, replacement)
+    }
+  }
+  return { authorize, list, change }
+}
 
-    async listMyConfigs(scope: ClassifiedConfigScope): Promise<readonly FleetConfigSummary[]> {
-      return callFunction<FleetConfigSummary[]>('listMyConfigs', { scope })
-    },
-
-    async listUnclassifiedConfigs(): Promise<readonly FleetConfigSummary[]> {
-      return callFunction<FleetConfigSummary[]>('listUnclassifiedConfigs')
-    },
-
+export function createFleetConfigService(): FleetConfigService {
+  const { authorize, list, change } = createSummaries()
+  return {
+    authenticate: authorize,
+    listMyConfigs: (scope, force) => list(scope, force),
+    listUnclassifiedConfigs: (force) => list('unclassified', force),
     async loadConfig(scope: ClassifiedConfigScope, configId: string): Promise<FleetConfigRecord> {
-      return callFunction<FleetConfigRecord>('loadConfig', { scope, configId })
+      return change<FleetConfigRecord>('loadConfig', { scope, configId })
     },
 
     async updateConfig(input: UpdateConfigInput): Promise<FleetConfigRecord> {
-      return callFunction<FleetConfigRecord>('updateConfig', {
+      return change<FleetConfigRecord>('updateConfig', {
         scope: input.scope,
         configId: input.configId,
         expectedVersion: input.expectedVersion,
@@ -298,7 +465,7 @@ export function createFleetConfigService(): FleetConfigService {
       name: string,
       fleetState: FleetState,
     ): Promise<FleetConfigRecord> {
-      return callFunction<FleetConfigRecord>('createConfig', { scope, name, fleetState })
+      return change<FleetConfigRecord>('createConfig', { scope, name, fleetState })
     },
 
     async saveAsConfig(
@@ -306,7 +473,7 @@ export function createFleetConfigService(): FleetConfigService {
       name: string,
       fleetState: FleetState,
     ): Promise<FleetConfigRecord> {
-      return callFunction<FleetConfigRecord>('saveAsConfig', { scope, name, fleetState })
+      return change<FleetConfigRecord>('saveAsConfig', { scope, name, fleetState })
     },
 
     async renameConfig(
@@ -315,7 +482,7 @@ export function createFleetConfigService(): FleetConfigService {
       version: number,
       name: string,
     ): Promise<FleetConfigRecord> {
-      return callFunction<FleetConfigRecord>('renameConfig', {
+      return change<FleetConfigRecord>('renameConfig', {
         scope,
         configId,
         expectedVersion: version,
@@ -328,7 +495,7 @@ export function createFleetConfigService(): FleetConfigService {
       configId: string,
       expectedVersion: number,
     ): Promise<void> {
-      await callFunction<{ deleted: boolean }>('deleteConfig', {
+      await change<{ deleted: boolean }>('deleteConfig', {
         scope,
         configId,
         expectedVersion,
@@ -336,7 +503,7 @@ export function createFleetConfigService(): FleetConfigService {
     },
 
     async setLastUsedConfig(scope: ClassifiedConfigScope, configId: string): Promise<void> {
-      await callFunction<{ updated: boolean }>('setLastUsedConfig', { scope, configId })
+      await change<{ updated: boolean }>('setLastUsedConfig', { scope, configId })
     },
 
     async classifyConfig(
@@ -344,7 +511,7 @@ export function createFleetConfigService(): FleetConfigService {
       expectedVersion: number,
       targetScope: ClassifiedConfigScope,
     ): Promise<FleetConfigRecord> {
-      return callFunction<FleetConfigRecord>('classifyConfig', {
+      return change<FleetConfigRecord>('classifyConfig', {
         configId,
         expectedVersion,
         targetScope,

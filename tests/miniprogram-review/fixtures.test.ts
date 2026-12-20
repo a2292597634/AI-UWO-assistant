@@ -243,3 +243,97 @@ describe('固定 UI fixture 安全邊界', () => {
     },
   )
 })
+
+it.each([
+  'major-event-reminder-unconfigured',
+  'error-report-mine',
+  'error-report-review',
+  'coupon-success',
+] as const)('新端離線場景 %s 完整取代原生雲入口及暫存，還原後無殘留', async (name) => {
+  const state = runtime()
+  const api = { ...state.wx.cloud, init: vi.fn() }
+  Object.assign(state.wx, {
+    getAccountInfoSync: () => ({ miniProgram: { appId: 'wxd0bc7afdc9cd334a' } }),
+  })
+  Object.defineProperty(state.wx, 'cloud', { configurable: true, get: () => api })
+  const original = state.wx.getStorageSync
+  const marker = await state.evaluate(fixtureInstallSource(name))
+  expect(marker).toBe('uwo-review-fixture:' + name)
+  expect(state.wx.cloud).not.toBe(api)
+  const call = state.wx.cloud.callFunction as unknown as (
+    i: object,
+  ) => Promise<{ result: { ok: boolean } }>
+  expect((await call({ name: 'other-service', data: { action: 'write' } })).result.ok).toBe(false)
+  if (name === 'major-event-reminder-unconfigured') {
+    expect(
+      (await call({ name: 'major-event-reminder', data: { action: 'getBatchConfig' } })).result.ok,
+    ).toBe(true)
+    state.wx.setStorageSync('major_event_reminder_operation_v1', { test: true })
+    expect(state.wx.getStorageSync('major_event_reminder_operation_v1')).toEqual({ test: true })
+  }
+  expect(state.wx.getStorageSync('fleet-ownership-v1:private')).not.toBe('原值')
+  await state.evaluate(fixtureRestoreSource)
+  expect(state.wx.cloud).toBe(api)
+  expect(state.wx.getStorageSync).toBe(original)
+  expect(state.realCloud).not.toHaveBeenCalled()
+  expect(state.realWrite).not.toHaveBeenCalled()
+})
+
+it('初次審核的待確認工單沒有預填回覆，才能實際測試空白回覆的錯誤', async () => {
+  const state = runtime()
+  await state.evaluate(fixtureInstallSource('error-report-review'))
+  const call = state.wx.cloud.callFunction as unknown as (
+    input: object,
+  ) => Promise<{ result: { data: OfficerErrorReport[] } }>
+  const r = await call({
+    name: 'officer-maintenance',
+    data: { action: 'listReportsForAdmin', status: 'pending' },
+  })
+  expect(r.result.data[0].reviewReply).toBeNull()
+  await state.evaluate(fixtureRestoreSource)
+  expect(state.realCloud).not.toHaveBeenCalled()
+})
+
+it('已預熱的提醒模板不能跨過新端離線替身，還原後也不能沿用替身資料', async () => {
+  const { createMajorEventReminderService } =
+    await import('../../miniprogram/runtime/major-event-reminder-service')
+  const state = runtime()
+  const config = {
+    enabled: true,
+    adUnitId: 'ad',
+    reason: null,
+    templates: [10800, 3600, 600].map((leadSeconds, i) => ({
+      leadSeconds,
+      templateId: 't' + i,
+      title: '標題' + i,
+    })),
+  }
+  const calls: string[] = []
+  const call = vi.fn(async ({ data }: { data: { action: string } }) => {
+    calls.push(data.action)
+    return {
+      result: { ok: true, data: data.action === 'getBatchConfig' ? config : { subscriptions: [] } },
+    }
+  })
+  Object.assign(state.wx, {
+    getAccountInfoSync: () => ({ miniProgram: { appId: 'wxd0bc7afdc9cd334a' } }),
+    cloud: { init: vi.fn(), callFunction: call },
+  })
+  vi.stubGlobal('wx', state.wx)
+  try {
+    const service = createMajorEventReminderService()
+    expect((await service.readDisplay!()).config.enabled).toBe(true)
+    await state.evaluate(fixtureInstallSource('major-event-reminder-unconfigured'))
+    const mock = await createMajorEventReminderService().readDisplay!()
+    expect(mock.config.enabled).toBe(false)
+    expect(mock.reused).toBe(false)
+    expect(calls).toEqual(['getBatchConfig', 'list'])
+    await state.evaluate(fixtureRestoreSource)
+    const restored = await service.readDisplay!()
+    expect(restored.config.enabled).toBe(true)
+    expect(restored.reused).toBe(false)
+  } finally {
+    await state.evaluate(fixtureRestoreSource)
+    vi.unstubAllGlobals()
+  }
+})

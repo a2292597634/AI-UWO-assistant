@@ -225,3 +225,146 @@ describe('公告提醒激勵影片', () => {
     expect(p.data.reminderRewarded).toBe(false)
   })
 })
+
+it.each(['原帳號', '新儲存', '新模板', '未看完'])(
+  '公告廣告換前台回來為%s時，只能恢復同帳戶同版本已看完的資格',
+  async (kind) => {
+    const { p, callFunction, templateId, ad, wx } = setup(kind !== '未看完')
+    let hide = () => {},
+      show = () => {},
+      space = new Map<string, unknown>()
+    Object.assign(wx, {
+      onAppHide: (fn: () => void) => {
+        hide = fn
+      },
+      onAppShow: (fn: () => void) => {
+        show = fn
+      },
+      getStorageSync: (k: string) => space.get(k),
+      setStorageSync: (k: string, v: unknown) => space.set(k, v),
+      removeStorageSync: (k: string) => space.delete(k),
+    })
+    let id = templateId
+    callFunction.mockImplementation(async ({ data }) => ({
+      result: {
+        ok: true,
+        data: {
+          templateId: id,
+          state: data.action === 'subscribe' ? 'pending' : 'idle',
+          revision: 1,
+        },
+      },
+    }))
+    await p.loadReminder()
+    const finish = ad.show.getMockImplementation()
+    ad.show.mockImplementationOnce(async () => {})
+    const pending = p.onReminderTap()
+    await vi.waitFor(() => expect(ad.show).toHaveBeenCalledTimes(1))
+    hide()
+    if (kind === '新儲存') space = new Map()
+    if (kind === '新模板') id = 'template-00222222222222'
+    show()
+    await finish!()
+    await pending
+    await vi.waitFor(() => expect(p.data.reminderBusy).toBe(false))
+    expect(p.data.reminderRewarded).toBe(kind === '原帳號')
+    expect(
+      callFunction.mock.calls.filter(([{ data }]) => data.action === 'subscribe'),
+    ).toHaveLength(0)
+    p.onUnload()
+  },
+)
+
+it('前台換代後上一個取消仍在途，立刻隱藏舊訂閱，只讓新前台核對自己的結果', async () => {
+  const { p, callFunction, templateId, wx } = setup()
+  let hide = () => {},
+    show = () => {},
+    finish!: (v: unknown) => void
+  Object.assign(wx, {
+    onAppHide: (f: () => void) => {
+      hide = f
+    },
+    onAppShow: (f: () => void) => {
+      show = f
+    },
+  })
+  const answer = (state: string, revision: number) => ({
+    result: { ok: true, data: { state, templateId, revision } },
+  })
+  callFunction
+    .mockResolvedValueOnce(answer('pending', 1))
+    .mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          finish = (v) => r(v as never)
+        }),
+    )
+    .mockResolvedValueOnce(answer('idle', 0))
+  await p.loadReminder()
+  const cancel = p.onReminderTap()
+  hide()
+  show()
+  p.loadedAt = Date.now()
+  p.onShow()
+  expect(p.data.reminder.templateId).toBe('')
+  await vi.waitFor(() => expect(p.data.reminder.templateId).toBe(templateId))
+  expect(p.data.reminder.state).toBe('idle')
+  finish(answer('idle', 2))
+  await cancel
+  expect(p.data.reminder.revision).toBe(0)
+  p.onUnload()
+})
+
+it('已核對公告觀看資格後再進出前台，包含核對暫時失敗，皆保留至實際使用', async () => {
+  const { p, wx, ad, callFunction, templateId } = setup()
+  const space = new Map<string, unknown>()
+  let hide = () => {},
+    show = () => {}
+  Object.assign(wx, {
+    onAppHide: (cb: () => void) => {
+      hide = cb
+    },
+    onAppShow: (cb: () => void) => {
+      show = cb
+    },
+    getStorageSync: (k: string) => space.get(k),
+    setStorageSync: (k: string, v: unknown) => space.set(k, v),
+    removeStorageSync: (k: string) => space.delete(k),
+  })
+  callFunction.mockImplementation(async ({ data }) => ({
+    result: {
+      ok: true,
+      data: {
+        templateId,
+        state: data.action === 'subscribe' ? 'pending' : 'idle',
+        revision: data.action === 'subscribe' ? 2 : 1,
+      },
+    },
+  }))
+  await p.loadReminder()
+  const finish = ad.show.getMockImplementation()
+  ad.show.mockImplementationOnce(async () => {})
+  const action = p.onReminderTap()
+  await vi.waitFor(() => expect(ad.show).toHaveBeenCalledTimes(1))
+  hide()
+  show()
+  await finish!()
+  await action
+  expect(p.data.reminderRewarded).toBe(true)
+  hide()
+  show()
+  callFunction.mockRejectedValueOnce(Error('暫時中斷'))
+  await p.loadReminder()
+  await p.loadReminder()
+  expect(p.data.reminderRewarded).toBe(true)
+  hide()
+  show()
+  await p.loadReminder()
+  expect(p.data.reminderRewarded).toBe(true)
+  await p.onReminderTap()
+  expect(ad.show).toHaveBeenCalledTimes(1)
+  expect(p.data.reminder.state).toBe('pending')
+  expect(p.data.reminderRewarded).toBe(false)
+  expect(space.size).toBe(0)
+  p.onUnload()
+})

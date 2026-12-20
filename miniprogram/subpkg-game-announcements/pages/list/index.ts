@@ -2,17 +2,23 @@ import { announcementReminder, createReminderData } from '../../reminder/index'
 import {
   formatAnnouncementTime,
   isAnnouncementId,
-  listAnnouncements,
   type AnnouncementCursor,
   type AnnouncementSummary,
 } from '../../../runtime/game-announcements-service'
-
+import { announcements, nextCheck, unavailable, type NewsList, type Display } from '../../reading'
+import { openArticle } from '../../navigation'
+import { retained } from '../../shelf'
+import { freshAt } from '../../time'
 type ListItem = AnnouncementSummary & { timeLabel: string }
-
+const display = (page: NewsList) =>
+  page.items.map((item) => ({ ...item, timeLabel: formatAnnouncementTime(item.publishedAt) }))
 Page({
   requestVersion: 0,
   ...announcementReminder,
   loadedAt: 0,
+  listEpoch: 0,
+  visible: false,
+  checkTimer: undefined as ReturnType<typeof setTimeout> | undefined,
   data: {
     keyword: '',
     activeKeyword: '',
@@ -22,100 +28,139 @@ Page({
     loadingMore: false,
     error: '',
     retryAppend: false,
+    noticeHint: '',
     ...createReminderData(),
   },
-
   onShow() {
-    if (!this.data.reminderBusy) void this.loadReminder()
-    if (!this.loadedAt || Date.now() - this.loadedAt > 90_000) {
+    this.visible = true
+    void this.loadReminder(false)
+    if (
+      !this.loadedAt ||
+      !freshAt(this.loadedAt) ||
+      this.listEpoch !== announcements().listEpoch ||
+      this.data.noticeHint
+    ) {
       void this.loadList(this.data.activeKeyword)
-    }
+    } else this.scheduleCheck()
   },
-
+  scheduleCheck() {
+    clearTimeout(this.checkTimer)
+    if (this.visible && !this.data.noticeHint)
+      this.checkTimer = nextCheck(this.loadedAt, () => {
+        if (this.visible) void this.loadList(this.data.activeKeyword)
+      })
+  },
+  onHide() {
+    this.pauseReminder()
+    this.visible = false
+    clearTimeout(this.checkTimer)
+  },
   onUnload() {
+    this.onHide()
     this.requestVersion++
     this.disposeReminder()
   },
-
   onKeywordInput(event: WechatMiniprogram.Input) {
     this.setData({ keyword: event.detail.value })
   },
-
   onSearch() {
     void this.loadList(this.data.keyword.trim())
   },
-
   onClear() {
     this.setData({ keyword: '' })
     void this.loadList('')
   },
-
   onRetry() {
-    void this.loadList(this.data.activeKeyword, this.data.retryAppend)
+    void this.loadList(this.data.activeKeyword, this.data.retryAppend, true)
   },
-
   async onPullDownRefresh() {
     try {
-      await this.loadList(this.data.activeKeyword)
+      await Promise.all([this.loadList(this.data.activeKeyword, false, true), this.loadReminder()])
     } finally {
       wx.stopPullDownRefresh()
     }
   },
-
   onReachBottom() {
-    if (this.data.cursor && !this.data.loading && !this.data.loadingMore && !this.data.error) {
-      void this.loadList(this.data.activeKeyword, true)
-    }
+    if (!this.data.error) this.onLoadMore()
   },
-
   onLoadMore() {
-    if (this.data.cursor && !this.data.loading && !this.data.loadingMore) {
+    if (this.data.cursor && !this.data.loading && !this.data.loadingMore)
       void this.loadList(this.data.activeKeyword, true)
-    }
   },
-
   onOpen(event: WechatMiniprogram.BaseEvent) {
     const { id } = event.currentTarget.dataset
-    if (isAnnouncementId(id)) {
-      wx.navigateTo({ url: '/subpkg-game-announcements/pages/detail/index?id=' + id })
-    }
+    if (isAnnouncementId(id)) openArticle(id)
   },
-
-  async loadList(keyword: string, append = false) {
+  async loadList(keyword: string, append = false, force = false) {
+    clearTimeout(this.checkTimer)
+    const reader = announcements()
     const version = ++this.requestVersion
-    const cursor = append ? this.data.cursor : null
-    const keepItems = append || keyword === this.data.activeKeyword
+    const invalid =
+      this.listEpoch !== reader.listEpoch || (!!this.loadedAt && !retained(this.loadedAt))
+    const same = keyword === this.data.activeKeyword && !invalid
+    const more = append && same && freshAt(this.loadedAt) && !!this.data.cursor
+    const cursor = more ? this.data.cursor : null
+    if (!same) this.loadedAt = 0
     this.setData({
       activeKeyword: keyword,
-      loading: !append,
-      loadingMore: append,
+      loading: !more,
+      loadingMore: more,
       error: '',
-      ...(keepItems ? {} : { items: [], cursor: null }),
+      noticeHint: '',
+      ...(!same ? { items: [], cursor: null } : {}),
     })
+    const preview = (old: Display<NewsList>) => {
+      if (version === this.requestVersion && !more && !this.data.items.length) {
+        this.setData({
+          items: display(old.value),
+          cursor: old.value.nextCursor,
+          noticeHint: old.hint,
+        })
+      }
+    }
     try {
-      const page = await listAnnouncements(keyword, cursor)
+      const { value: page, at, hint } = await reader.list(keyword, cursor, force, preview)
       if (version !== this.requestVersion) return
-      const incoming = page.items.map((item) => ({
-        ...item,
-        timeLabel: formatAnnouncementTime(item.publishedAt),
-      }))
-      const previous = append ? this.data.items : []
+      const previous = more ? this.data.items : []
       const ids = new Set(previous.map((item) => item.id))
+      const incoming = display(page).filter((item) => {
+        if (ids.has(item.id)) return false
+        ids.add(item.id)
+        return true
+      })
       this.setData({
-        items: [...previous, ...incoming.filter((item) => !ids.has(item.id))],
+        items: [...previous, ...incoming],
         cursor: page.nextCursor,
         loading: false,
         loadingMore: false,
+        noticeHint: hint,
+        error:
+          hint && keyword && !incoming.length && !more
+            ? '離線時無法核對完整搜尋結果，請連線後重試'
+            : '',
       })
-      this.loadedAt = Date.now()
-    } catch {
+      if (!more) {
+        this.loadedAt = at
+        this.listEpoch = reader.listEpoch
+      }
+    } catch (error) {
       if (version !== this.requestVersion) return
+      const forget =
+        unavailable(error) ||
+        invalid ||
+        (this.loadedAt && !retained(this.loadedAt)) ||
+        this.listEpoch !== reader.listEpoch
+      if (forget) this.loadedAt = 0
       this.setData({
-        error: '暫時無法載入公告，請再試一次',
-        retryAppend: append,
+        ...(forget ? { items: [], cursor: null } : {}),
+        noticeHint: '',
+        error: keyword ? '暫時無法完成搜尋，請連線後重試' : '暫時無法載入公告，請再試一次',
+        retryAppend: more && !forget,
         loading: false,
         loadingMore: false,
       })
+    } finally {
+      if (version === this.requestVersion) this.scheduleCheck()
     }
   },
 })

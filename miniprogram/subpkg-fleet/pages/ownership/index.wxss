@@ -224,6 +224,7 @@
 .roster__sync--merged {
   color: var(--uwo-color-warning);
 }
+.roster__sync--conflict,
 .roster__sync--retry {
   color: var(--uwo-color-danger);
   text-decoration: underline;

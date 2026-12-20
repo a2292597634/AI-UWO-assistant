@@ -1,4 +1,4 @@
-import { getDictionaries } from '../../../runtime/main-data-store'
+import { getDictionaries, getCatalog } from '../../../runtime/main-data-store'
 import { buildCatalogFilterOptions } from '../../../presenters/catalog-presenter'
 import {
   createEmptyFilterState,
@@ -49,6 +49,7 @@ const defaults = {
 }
 const undo = new WeakMap<object, { ids: string[]; after: string[]; key?: string }>()
 Page({
+  disposed: false,
   data: {
     ...defaults,
     ...roster(defaults, [], []),
@@ -74,13 +75,50 @@ Page({
     this.setData({ fromFleet: options.from === 'fleet' })
   },
   onShow() {
-    this.retry()
+    this.show(ownership.refresh())
+  },
+  onUnload() {
+    this.disposed = true
+    undo.delete(this)
   },
   onStatusTap() {
-    if (this.data.syncState === 'retry') this.retry()
+    const review = ownership.conflict()
+    if (!review) {
+      if (!['loading', 'saving'].includes(this.data.syncState)) this.retry()
+      return
+    }
+    const names = review.ids
+      .slice(0, 3)
+      .map((id) => getCatalog().find((r) => r.id === id)?.name ?? id)
+      .join('、')
+    const count = review.ids.length > 3 ? '等 ' + review.ids.length + ' 位' : ''
+    const items = review.canApply ? ['套用本機差異', '使用雲端名單'] : ['使用雲端名單']
+    wx.showActionSheet({
+      itemList: items,
+      success: ({ tapIndex }) => {
+        if (this.disposed || ownership.conflict() !== review) return
+        const local = items[tapIndex] === '套用本機差異'
+        wx.showModal({
+          title: items[tapIndex],
+          content:
+            names +
+            count +
+            '。' +
+            (local ? '本機的勾選差異將套用到最新名單。' : '將放棄尚未同步的本機差異。') +
+            '取消可保留待核對狀態。',
+          confirmText: '確認',
+          cancelText: '取消',
+          success: ({ confirm }) => {
+            if (!confirm || this.disposed || ownership.conflict() !== review) return
+            undo.delete(this)
+            this.show(ownership.resolve(local ? 'local' : 'cloud'))
+          },
+        })
+      },
+    })
   },
   retry() {
-    this.show(ownership.refresh())
+    this.show(ownership.refresh(true))
   },
   more() {
     if (this.data.role === 'admiral' || this.data.limit >= this.data.ids.length) return
@@ -88,6 +126,7 @@ Page({
     this.draw()
   },
   draw() {
+    if (this.disposed) return
     const { owned, fresh, ready, status, syncState, key } = ownership.snapshot()
     if (undo.get(this)?.key !== key) undo.delete(this)
     const model = roster(this.data, owned, fresh)
@@ -180,6 +219,10 @@ Page({
   change(e: WechatMiniprogram.BaseEvent) {
     const { id, group, action } = e.currentTarget.dataset
     const { owned, key, ready } = ownership.snapshot()
+    if (this.data.syncState === 'conflict') {
+      this.onStatusTap()
+      return
+    }
     if (!ready) return
     const family = this.data.groups.find((g) => g.id === group)
     const ids = id ? [String(id)] : family ? family.items.map((i) => i.id) : this.data.ids
@@ -196,6 +239,10 @@ Page({
     this.show(done)
   },
   restore() {
+    if (this.data.syncState === 'conflict') {
+      this.onStatusTap()
+      return
+    }
     const previous = undo.get(this)
     if (!previous || previous.key !== ownership.snapshot().key) return
     undo.delete(this)
@@ -204,6 +251,10 @@ Page({
     )
   },
   seen() {
+    if (this.data.syncState === 'conflict') {
+      this.onStatusTap()
+      return
+    }
     const { owned, fresh } = ownership.snapshot()
     this.show(ownership.replace(owned, fresh))
   },

@@ -20,6 +20,7 @@
     >清除</button>
     <button id="notice-search-submit" class="ui-button ui-button--primary notice-search__button" bindtap="onSearch">搜尋</button>
   </view>
+  <view wx:if="{{noticeHint}}" class="notice-update" aria-live="polite">{{noticeHint}}</view>
   <view wx:if="{{activeKeyword && items.length}}" class="announcements__query">「{{activeKeyword}}」的搜尋結果</view>
   <view wx:if="{{items.length}}" class="announcements__list">
     <view
@@ -49,6 +50,6 @@
     <button wx:if="{{activeKeyword}}" class="ui-button ui-button--secondary" bindtap="onClear">清除搜尋</button>
   </view>
   <button wx:elif="{{cursor}}" class="ui-button ui-button--secondary notice-more" bindtap="onLoadMore">載入更多公告</button>
-  <template is="notice-reminder" data="{{reminder, reminderBusy, reminderRewarded}}" />
-  <template is="notice-reminder-feedback" data="{{reminder, reminderBusy, reminderMessage}}" />
+  <template is="notice-reminder" data="{{reminder, reminderBusy, reminderRewarded, reminderFailed, reminderChecking}}" />
+  <template is="notice-reminder-feedback" data="{{reminder, reminderBusy, reminderMessage, reminderFailed, reminderChecking}}" />
 </view>

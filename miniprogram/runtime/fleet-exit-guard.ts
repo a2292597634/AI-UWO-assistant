@@ -1,3 +1,4 @@
+import { foreground, inVisit, type Visit } from './foreground'
 import type { FleetState } from '../contracts/battle-fleet'
 import {
   parseFleetState,
@@ -11,6 +12,10 @@ const openDrafts = new Set<string>()
 export const createFleetExitGuard = (scope: ClassifiedConfigScope) => {
   const prefix = 'fleet-exit-draft-v1-' + scope + '-'
   let key = ''
+  let owner: string | undefined
+  let createdIn: Visit | undefined
+  let beforeOwner: { fleet: string; selectedShipId: string } | undefined
+  let afterIdentity: (() => void) | undefined
   let offeredKey = ''
   let visible = true
   let dirty = false
@@ -37,15 +42,21 @@ export const createFleetExitGuard = (scope: ClassifiedConfigScope) => {
         if (key) wx.removeStorageSync(key)
         openDrafts.delete(key)
         key = ''
+        beforeOwner = undefined
+        createdIn = undefined
       } else if (typeof wx.setStorageSync === 'function') {
-        if (!key)
+        if (!key) {
+          createdIn = foreground()
           key =
             prefix +
             Date.now().toString().padStart(15, '0') +
             '-' +
             Math.random().toString(36).slice(2)
+        }
         openDrafts.add(key)
-        wx.setStorageSync(key, { fleet: serializeFleetState(fleet), selectedShipId })
+        const data = { fleet: serializeFleetState(fleet), selectedShipId }
+        wx.setStorageSync(key, { ...data, ...(owner ? { owner } : {}) })
+        if (!owner && createdIn && inVisit(createdIn)) beforeOwner = data
       }
       writeFailed = false
     } catch {
@@ -57,12 +68,38 @@ export const createFleetExitGuard = (scope: ClassifiedConfigScope) => {
 
   return {
     update,
+    bindOwner(id: string) {
+      if (owner || !id || (createdIn && !inVisit(createdIn))) return
+      owner = id
+      if (key && beforeOwner && createdIn && inVisit(createdIn)) {
+        // 僅補綁此編輯器在同一前台剛寫入的版本，不能替既有無歸屬草稿猜帳號。
+        try {
+          const current = wx.getStorageSync(key)
+          if (
+            current &&
+            current.fleet === beforeOwner.fleet &&
+            current.selectedShipId === beforeOwner.selectedShipId &&
+            !('owner' in current)
+          ) {
+            wx.setStorageSync(key, { ...beforeOwner, owner: id })
+          }
+        } catch {
+          writeFailed = true
+          wx.showToast({ title: '草稿身分暫未保存，請保存配置後再離開', icon: 'none' })
+        }
+        beforeOwner = undefined
+      }
+      const pending = afterIdentity
+      afterIdentity = undefined
+      if (!dirty && !offeredKey) pending?.()
+    },
     setVisible(value: boolean) {
       visible = value
       if (visible) setAlert(dirty)
     },
     unload(fleet: FleetState | null, selectedShipId = '') {
       visible = false
+      afterIdentity = undefined
       if (writeFailed) update(fleet, selectedShipId)
       openDrafts.delete(offeredKey)
       offeredKey = ''
@@ -85,18 +122,29 @@ export const createFleetExitGuard = (scope: ClassifiedConfigScope) => {
             typeof draft.fleet !== 'string'
           )
             continue
+          if ('owner' in draft && draft.owner !== owner) {
+            if (!owner)
+              afterIdentity = () => {
+                if (isCurrent()) this.offer(isCurrent, restore)
+              }
+            continue
+          }
+          if (owner && !('owner' in draft)) continue
           const fleet = parseFleetState(draft.fleet, scope)
           if (!fleet) continue
           const selectedShipId =
             'selectedShipId' in draft && typeof draft.selectedShipId === 'string'
               ? draft.selectedShipId
               : ''
+          afterIdentity = undefined
           offeredKey = candidate
           openDrafts.add(candidate)
           const releaseOffer = () => {
             openDrafts.delete(offeredKey)
             offeredKey = ''
           }
+          const offeredIn = foreground()
+          const original = JSON.stringify(draft)
           wx.showModal({
             title: '恢復未保存的艦隊？',
             content: '上次編輯的艦隊仍在此裝置。恢復後可另存為新配置。',
@@ -105,7 +153,19 @@ export const createFleetExitGuard = (scope: ClassifiedConfigScope) => {
             success: ({ confirm, cancel }) => {
               if (offeredKey !== candidate) return
               releaseOffer()
-              if (!isCurrent()) return
+              if (
+                !isCurrent() ||
+                !visible ||
+                !inVisit(offeredIn) ||
+                ('owner' in draft && draft.owner !== owner)
+              )
+                return
+              try {
+                if (JSON.stringify(wx.getStorageSync(candidate)) !== original) return
+              } catch {
+                wx.showToast({ title: '草稿暫時無法核對，請稍後再試', icon: 'none' })
+                return
+              }
               if (confirm) {
                 key = candidate
                 openDrafts.add(key)

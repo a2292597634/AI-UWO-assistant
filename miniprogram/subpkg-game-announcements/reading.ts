@@ -1,0 +1,248 @@
+import {
+  decodeArticle,
+  decodeList,
+  getAnnouncement,
+  listAnnouncements,
+  NewsReadError,
+  type AnnouncementCursor,
+  type AnnouncementDetail,
+} from '../runtime/game-announcements-service'
+import { isRecent, localReadOptions } from '../runtime/foreground'
+import { createShelf, type Snapshot } from './shelf'
+import { freshAt, validUntil } from './time'
+
+export type NewsList = Awaited<ReturnType<typeof listAnnouncements>>
+export type Display<T> = Snapshot<T> & { hint: string }
+type RequestState = { force: boolean; job: Promise<Display<unknown>> }
+
+export function unavailable(error: unknown): error is NewsReadError {
+  return error instanceof NewsReadError && (error.reason === 'missing' || error.reason === 'denied')
+}
+export function isOffline() {
+  if (typeof wx.getNetworkType !== 'function') return Promise.resolve(false)
+  return new Promise<boolean>((resolve) => {
+    const finish = (offline: boolean) => {
+      clearTimeout(timer)
+      resolve(offline)
+    }
+    const timer = setTimeout(() => finish(false), 1200)
+    try {
+      wx.getNetworkType({
+        success: (res) => finish(res.networkType === 'none'),
+        fail: () => finish(false),
+      })
+    } catch {
+      finish(false)
+    }
+  })
+}
+export function hint(at: number) {
+  const local = new Date(at)
+  const pad = (v: number) => String(v).padStart(2, '0')
+  return (
+    '上次更新 ' +
+    (local.getMonth() + 1) +
+    '/' +
+    local.getDate() +
+    ' ' +
+    pad(local.getHours()) +
+    ':' +
+    pad(local.getMinutes())
+  )
+}
+export function nextCheck(at: number, check: () => void) {
+  const delay = validUntil(at) - Date.now()
+  if (delay > 0 && delay <= 5 * 60_000 && freshAt(at) && validUntil(at) % 7200000 !== 0)
+    return setTimeout(check, delay)
+}
+
+const readers = new WeakMap<object, ReturnType<typeof createReader>>()
+export function announcements() {
+  let reader = readers.get(wx)
+  if (!reader) {
+    reader = createReader()
+    readers.set(wx, reader)
+  }
+  return reader
+}
+
+function createReader() {
+  const shelf = createShelf()
+  const pending = new Map<string, RequestState>()
+  const failed = new Map<string, number>()
+  let listEpoch = 0
+  let articleEpoch = 0
+  const listeners = new Set<(id: string) => void>()
+  function resetLists() {
+    listEpoch++
+    shelf.clearPages()
+    for (const key of pending.keys()) if (!key.startsWith('a')) pending.delete(key)
+    for (const key of failed.keys()) if (!key.startsWith('a')) failed.delete(key)
+  }
+  function dropArticle(id: string) {
+    articleEpoch++
+    for (const notify of listeners) notify(id)
+    const key = 'a' + id
+    shelf.drop(key)
+    pending.delete(key)
+    failed.delete(key)
+  }
+  function invalidate(id: string, error: NewsReadError) {
+    shelf.quarantineIfUnavailable()
+    if (error.reason === 'denied') {
+      pending.clear()
+      failed.clear()
+      shelf.clear()
+      articleEpoch++
+      for (const listener of listeners) listener('')
+    } else if (id) dropArticle(id)
+    resetLists()
+  }
+  function read<T>(
+    key: string,
+    decode: (raw: unknown) => T,
+    fetch: () => Promise<T>,
+    force: boolean,
+    preview: ((old: Display<T>) => void) | undefined,
+    accept: (value: T, started: number, old?: T) => void,
+  ) {
+    const running = pending.get(key)
+    if (running && (!force || running.force)) return running.job as Promise<Display<T>>
+    const cached = shelf.get(key, decode)
+    const usable = cached && !force && freshAt(cached.at)
+    if (!force && cached && !usable) preview?.({ ...cached, hint: hint(cached.at) + ' · 更新中' })
+    const started = Date.now()
+    const state: RequestState = { force, job: run() }
+    pending.set(key, state)
+    return state.job as Promise<Display<T>>
+    async function run(): Promise<Display<T>> {
+      // 先註冊共用請求，再開始讀取。比對同一鍵的代次，防止舊回包復活。
+      await Promise.resolve()
+      const ensureCurrent = () => {
+        if (pending.get(key) !== state) throw Error('公告請求已失效')
+      }
+      try {
+        ensureCurrent()
+        if (cached && !force) {
+          const offline = await isOffline()
+          ensureCurrent()
+          if (offline) return { ...cached, hint: hint(cached.at) + ' · 離線閱讀' }
+          if (usable && freshAt(cached.at)) return { ...cached, hint: '' }
+        }
+        const failure = failed.get(key)
+        if (!force && failure !== undefined && isRecent(failure, 30_000))
+          throw Error('暫時無法更新')
+        const value = await fetch()
+        ensureCurrent()
+        failed.delete(key)
+        accept(value, started, cached?.value)
+        // 請求若跨過同步邊界，不能把舊一輪回包當作新一輪的結果。
+        const result = { value, at: started }
+        shelf.put(key, result)
+        return { ...result, hint: '' }
+      } catch (error) {
+        ensureCurrent()
+        if (unavailable(error)) {
+          invalidate(key.startsWith('a') ? key.slice(1) : '', error)
+        } else {
+          if (!failed.has(key) || force || !isRecent(failed.get(key)!, 30_000)) {
+            failed.set(key, Date.now())
+            if (failed.size > 40) failed.delete(failed.keys().next().value!)
+          }
+          if (cached && preview && (await isOffline())) {
+            ensureCurrent()
+            return { ...cached, hint: hint(cached.at) + ' · 離線閱讀' }
+          }
+        }
+        throw error
+      } finally {
+        if (pending.get(key) === state) pending.delete(key)
+      }
+    }
+  }
+  return {
+    invalidate,
+    watch(listener: (id: string) => void) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    get listEpoch() {
+      return listEpoch
+    },
+    get articleEpoch() {
+      return articleEpoch
+    },
+    list(
+      keyword: string,
+      cursor: AnnouncementCursor | null,
+      force = false,
+      preview?: (old: Display<NewsList>) => void,
+    ) {
+      const normalized = keyword.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
+      const key = normalized
+        ? 's' + JSON.stringify([normalized, cursor?.publishedAt, cursor?.id])
+        : cursor
+          ? 'p' + cursor.publishedAt + '-' + cursor.id
+          : 'p'
+      return read(
+        key,
+        decodeList,
+        () => listAnnouncements(keyword, cursor),
+        force,
+        preview,
+        (page, started) => {
+          if (!cursor) {
+            // 首頁更新使同一查詢的舊分頁失效。搜尋不得清除非搜尋的第一頁。
+            const prefix = normalized ? 's' + JSON.stringify([normalized]).slice(0, -1) + ',' : 'p'
+            shelf.clearPages(prefix, key)
+            for (const other of pending.keys())
+              if (other !== key && other.startsWith(prefix)) pending.delete(other)
+          }
+          for (const item of page.items) {
+            const article = shelf.get('a' + item.id, (raw) => decodeArticle(item.id, raw))
+            if (!article || article.at > started) continue
+            const current = article.value
+            if (
+              current.title !== item.title ||
+              current.publishedAt !== item.publishedAt ||
+              (item.contentRevision && item.contentRevision !== current.contentRevision)
+            ) {
+              dropArticle(item.id)
+            } else if (
+              localReadOptions.useContentRevision &&
+              item.contentRevision &&
+              !freshAt(article.at, started)
+            ) {
+              // 僅剛從雲端取得的同版公開摘要可以核實舊正文，本機翻頁不續期。
+              shelf.put('a' + item.id, { at: started, value: current })
+            }
+          }
+        },
+      )
+    },
+    detail(
+      id: string,
+      force = false,
+      preview?: (old: Display<AnnouncementDetail>) => void,
+      exporting = false,
+    ) {
+      return read(
+        'a' + id,
+        (raw) => decodeArticle(id, raw),
+        () => getAnnouncement(id),
+        force,
+        preview,
+        (article, _started, old) => {
+          if (
+            (force && !exporting) ||
+            (old &&
+              (old.title !== article.title ||
+                old.publishedAt !== article.publishedAt ||
+                old.contentRevision !== article.contentRevision))
+          )
+            resetLists()
+        },
+      )
+    },
+  }
+}

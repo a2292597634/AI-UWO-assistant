@@ -1,3 +1,4 @@
+import { announcements } from '../../reading'
 import { getShareCode } from '../../../runtime/game-announcements-service'
 
 export function posterLines(
@@ -44,9 +45,12 @@ async function renderPoster(canvas: WechatMiniprogram.Canvas, id: string, title:
   canvas.width = 750
   canvas.height = 990
   const ctx = canvas.getContext('2d')
+  const reader = announcements()
   const [cover, code] = await Promise.all([
     loadImage(canvas, '/assets/ui/home-share-chat.jpg'),
-    getShareCode({ target: 'announcement', id }).then((src) => loadImage(canvas, src)),
+    getShareCode({ target: 'announcement', id }, (error) => reader.invalidate(id, error)).then(
+      (src) => loadImage(canvas, src),
+    ),
   ])
   ctx.fillStyle = '#F5EFE0'
   ctx.fillRect(0, 0, 750, 990)

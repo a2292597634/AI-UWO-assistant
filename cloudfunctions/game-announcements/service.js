@@ -6,7 +6,14 @@ const success = (data) => ({ ok: true, data })
 const validCursor = (cursor) =>
   cursor && validId(cursor.id) && Number.isSafeInteger(cursor.publishedAt) && cursor.publishedAt > 0
 
-const summary = (row) => ({ id: row._id, title: row.title, publishedAt: row.publishedAt })
+const summary = (row) => ({
+  id: row._id,
+  title: row.title,
+  publishedAt: row.publishedAt,
+  ...(typeof row.contentRevision === 'string' && /^[a-f0-9]{64}$/.test(row.contentRevision)
+    ? { contentRevision: row.contentRevision }
+    : {}),
+})
 
 // 只接受固定入口，配隊碼完全不含玩家資訊。快取僅在本雲函數實例內有效。
 const sharePages = new Map([

@@ -3,8 +3,8 @@ import { shareImage, saveImage } from '../../../runtime/share-image'
 import { announcementReminder, createReminderData } from '../../reminder/index'
 import {
   formatAnnouncementTime,
-  getAnnouncement,
   isAnnouncementId,
+  type AnnouncementDetail,
 } from '../../../runtime/game-announcements-service'
 import { buildAnnouncementBlocks } from './article-blocks'
 import {
@@ -13,15 +13,29 @@ import {
   updateScrollHint,
 } from '../../../controllers/horizontal-scroll-hints'
 
+import { freshAt, validUntil } from '../../time'
+import { announcements, nextCheck, hint, unavailable, isOffline, type Display } from '../../reading'
+import { fromList } from '../../navigation'
 Page({
   ...announcementReminder,
   id: '',
   requestVersion: 0,
   posterVersion: 0,
   previewTitle: '',
+  visible: false,
+  stopWatching: undefined as (() => void) | undefined,
+  offline: false,
+  networkCheck: 0,
+  suspended: false,
+  networkListener: undefined as ((state: { isConnected: boolean }) => void) | undefined,
+  direct: false,
+  checkedAt: 0,
+  articleEpoch: 0,
+  checkTimer: undefined as ReturnType<typeof setTimeout> | undefined,
   data: {
     ...createReminderData(),
     moreOnRight: {} as Record<string, boolean>,
+    noticeHint: '',
     title: '',
     shareStatus: 'idle',
     shareImagePath: '',
@@ -43,6 +57,18 @@ Page({
       return
     }
     this.id = id
+    this.stopWatching = announcements().watch((changed) => {
+      if (changed && changed !== this.id) return
+      this.checkedAt = 0
+      this.blockSharing()
+      this.setData({
+        title: '',
+        blocks: [],
+        timeLabel: '',
+        noticeHint: '',
+        error: '公告已變更，請重新確認',
+      })
+    })
     const singlePage = (wx.getEnterOptionsSync?.() ?? wx.getLaunchOptionsSync?.())?.scene === 1154
     if (singlePage && query.preview) {
       // 只作单页离线预览文字，不当作可信正文，也不再对外转发。
@@ -54,16 +80,117 @@ Page({
       this.previewTitle = Array.from(this.previewTitle).slice(0, 64).join('').replace(/\s+/g, ' ')
     }
     this.setData({ singlePage })
-    void this.loadArticle()
+    this.direct = !fromList(id) || singlePage
+    void this.loadArticle(this.direct)
   },
 
   onShow() {
-    if (this.id && !this.data.singlePage && !this.data.reminderBusy) void this.loadReminder()
+    this.visible = true
+    this.suspended = false
+    if (
+      !this.networkListener &&
+      typeof wx.onNetworkStatusChange === 'function' &&
+      typeof wx.offNetworkStatusChange === 'function'
+    ) {
+      this.networkListener = ({ isConnected }: { isConnected: boolean }) => {
+        this.networkCheck++
+        this.offline = !isConnected
+        if (!this.visible || !this.checkedAt) return
+        if (!isConnected) {
+          this.blockSharing()
+          this.setData({ noticeHint: hint(this.checkedAt) + ' · 離線閱讀' })
+        } else if (this.data.noticeHint && !this.data.loading) void this.loadArticle(true)
+      }
+      wx.onNetworkStatusChange(this.networkListener)
+    }
+    const direct = this.direct
+    this.direct = false
+    if (this.id && !this.data.singlePage) void this.loadReminder(direct)
+    if (this.checkedAt && (!this.canReadCurrent() || this.data.noticeHint))
+      void this.loadArticle(false)
+    else {
+      this.scheduleCheck()
+      if (this.checkedAt && !this.data.singlePage) {
+        // 頁面隱藏時不監聽網路。回來先核對本機網路狀態，再恢復原生分享入口。
+        this.offline = true
+        const serial = ++this.networkCheck
+        void isOffline().then((offline) => {
+          if (!this.visible || serial !== this.networkCheck || !this.checkedAt) return
+          this.offline = offline
+          if (offline) {
+            this.blockSharing()
+            this.setData({ noticeHint: hint(this.checkedAt) + ' · 離線閱讀' })
+          } else if (this.canShare())
+            wx.showShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] })
+        })
+      }
+    }
+  },
+
+  scheduleCheck() {
+    clearTimeout(this.checkTimer)
+    if (this.visible && this.checkedAt && !this.data.noticeHint) {
+      this.checkTimer =
+        nextCheck(this.checkedAt, () => {
+          if (this.visible) void this.loadArticle(false)
+        }) ??
+        setTimeout(
+          () => {
+            // 整點只收起過期的分享圖，沒有額外的輪詢或預取。
+            if (this.visible && !this.canReadCurrent()) this.blockSharing()
+          },
+          Math.max(1, validUntil(this.checkedAt) - Date.now()),
+        )
+    }
+  },
+
+  blockSharing() {
+    if (this.data.shareStatus !== 'idle') this.closeShare()
+    wx.hideShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] })
+  },
+
+  onHide() {
+    this.pauseReminder()
+    if (this.networkListener) wx.offNetworkStatusChange?.(this.networkListener)
+    this.networkListener = undefined
+    this.networkCheck++
+    this.suspended = true
+    this.offline = false
+    this.visible = false
+    clearTimeout(this.checkTimer)
+  },
+
+  async onPullDownRefresh() {
+    try {
+      if (this.id)
+        await Promise.all([
+          this.loadArticle(true),
+          this.data.singlePage ? undefined : this.loadReminder(),
+        ])
+    } finally {
+      wx.stopPullDownRefresh()
+    }
+  },
+
+  canReadCurrent() {
+    return freshAt(this.checkedAt) && this.articleEpoch === announcements().articleEpoch
+  },
+  canShare() {
+    return (
+      !this.suspended &&
+      !this.offline &&
+      !this.data.singlePage &&
+      !this.data.noticeHint &&
+      !this.data.loading &&
+      !this.data.error &&
+      !!this.data.title &&
+      this.canReadCurrent()
+    )
   },
 
   onShareAppMessage() {
-    const { title, loading, error } = this.data
-    if (this.data.singlePage || loading || error || !title) return
+    const { title } = this.data
+    if (!this.canShare()) return
     return {
       title,
       path: '/subpkg-game-announcements/pages/detail/index?id=' + this.id,
@@ -71,14 +198,17 @@ Page({
   },
 
   onShareTimeline() {
-    const { title, loading, error } = this.data
-    if (this.data.singlePage || loading || error || !title) return
+    const { title } = this.data
+    if (!this.canShare()) return
     const preview = Array.from(title).slice(0, 64).join('')
     return { title, query: 'id=' + this.id + '&preview=' + encodeURIComponent(preview) }
   },
 
   openShare() {
-    if (!this.data.title || this.data.loading || this.data.error || this.data.singlePage) return
+    if (!this.canShare()) {
+      if (this.id && !this.data.loading && !this.data.singlePage) void this.loadArticle(true)
+      return
+    }
     this.setData({ shareStatus: 'options' })
   },
 
@@ -88,27 +218,43 @@ Page({
   },
 
   async createPoster() {
-    if (!['options', 'error'].includes(this.data.shareStatus)) return
+    if (!this.canShare() || !['options', 'error'].includes(this.data.shareStatus)) return
     const version = ++this.posterVersion
     this.setData({ shareStatus: 'generating' })
     try {
+      // 舊雲可能仍無制碼能力。匯出獨立圖片前必須先確認文章仍公開。
+      const current = await announcements().detail(this.id, true, undefined, true)
+      if (version !== this.posterVersion) return
+      if (
+        !this.canShare() ||
+        current.value.title !== this.data.title ||
+        formatAnnouncementTime(current.value.publishedAt) !== this.data.timeLabel
+      ) {
+        this.closeShare()
+        await this.loadArticle(false)
+        return
+      }
       const result = await createAnnouncementPoster(
         this.createSelectorQuery(),
         this.id,
         this.data.title,
       )
-      if (version === this.posterVersion)
+      if (version === this.posterVersion && this.canShare())
         this.setData({
           shareStatus: 'ready',
           shareImagePath: result.file,
           shareHasCode: result.hasCode,
         })
-    } catch {
-      if (version === this.posterVersion) this.setData({ shareStatus: 'error' })
+      else if (version === this.posterVersion) this.blockSharing()
+    } catch (error) {
+      if (version !== this.posterVersion) return
+      if (unavailable(error)) announcements().invalidate(this.id, error)
+      else this.setData({ shareStatus: 'error' })
     }
   },
 
   onShareImage() {
+    if (!this.canShare()) return
     return shareImage(
       this.data.shareImagePath,
       'subpkg-game-announcements/pages/detail/index?id=' + this.id,
@@ -116,10 +262,13 @@ Page({
   },
 
   onSaveImage() {
+    if (!this.canShare()) return
     return saveImage(this.data.shareImagePath)
   },
 
   onUnload() {
+    this.onHide()
+    this.stopWatching?.()
     this.posterVersion++
     this.requestVersion++
     this.disposeReminder()
@@ -163,24 +312,51 @@ Page({
     }
   },
 
-  async loadArticle() {
-    if (!this.id || this.data.title) return
+  async loadArticle(force = true) {
+    if (!this.id) return
+    clearTimeout(this.checkTimer)
     const version = ++this.requestVersion
-    this.setData({ loading: true, error: '' })
-    try {
-      const article = await getAnnouncement(this.id)
+    this.blockSharing()
+    this.setData({ loading: true, error: '', noticeHint: '' })
+    const present = ({ value: article, at, hint }: Display<AnnouncementDetail>) => {
       if (version !== this.requestVersion) return
-      this.setData({
-        title: article.title,
-        timeLabel: formatAnnouncementTime(article.publishedAt),
-        blocks: buildAnnouncementBlocks(article.body),
-      })
-      if (!this.data.singlePage) wx.showShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] })
+      this.checkedAt = at
+      this.articleEpoch = announcements().articleEpoch
+      clearScrollHints(this)
+      this.setData(
+        {
+          title: article.title,
+          noticeHint: hint,
+          loading: false,
+          timeLabel: formatAnnouncementTime(article.publishedAt),
+          blocks: buildAnnouncementBlocks(article.body),
+          failedImageIndexes: {},
+          loadedImageIndexes: {},
+          moreOnRight: {},
+        },
+        () => {
+          if (version === this.requestVersion) this.measureTables()
+        },
+      )
+    }
+    try {
+      const entry = await announcements().detail(
+        this.id,
+        !!force,
+        force && !this.checkedAt ? undefined : present,
+      )
+      if (version !== this.requestVersion) return
+      present(entry)
+      if (this.canShare()) wx.showShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] })
+      this.scheduleCheck()
     } catch (error) {
       if (version !== this.requestVersion) return
+      this.checkedAt = 0
+      this.setData({ title: '', timeLabel: '', blocks: [], noticeHint: '' })
       if (
         this.data.singlePage &&
         this.previewTitle &&
+        !unavailable(error) &&
         !(error instanceof Error && error.message === '找不到這則公告')
       ) {
         this.setData({ title: this.previewTitle, timeLabel: '分享标题预览 · 当前无法加载正文' })
@@ -193,10 +369,7 @@ Page({
             : '暫時無法載入公告，請再試一次',
       })
     } finally {
-      if (version === this.requestVersion)
-        this.setData({ loading: false }, () => {
-          if (version === this.requestVersion) this.measureTables()
-        })
+      if (version === this.requestVersion) this.setData({ loading: false })
     }
   },
 })

@@ -1,7 +1,7 @@
 const cloud = require('wx-server-sdk')
 const { createHandler } = require('./handler')
 const { readOfficialList, readOfficialArticle } = require('./source')
-const { syncAnnouncements } = require('./sync')
+const { syncAnnouncements, articleRecord } = require('./sync')
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
@@ -42,7 +42,7 @@ async function upsert({ id, ...article }, checkedAt) {
     const previous = await getPrevious(doc, id)
     if (previous?.checkedAt >= checkedAt) return false
     await doc.set({
-      data: { ...article, checkedAt, firstSeenAt: previous?.firstSeenAt ?? checkedAt },
+      data: articleRecord(article, checkedAt, previous),
     })
     return true
   })

@@ -1,7 +1,9 @@
+import { foreground, inVisit, type Visit } from '../../runtime/foreground'
+import { onFleetAccessDenied } from '../../runtime/fleet-config-service'
 import { ownership } from '../../runtime/ownership-service'
 import { lockedConflicts } from '../../domain/ownership'
 import { paidFrames } from '../../runtime/paid-store'
-import { getShareCode } from '../../runtime/game-announcements-service'
+import { fleetCode } from '../../runtime/game-announcements-service'
 import { shareImage, saveImage } from '../../runtime/share-image'
 import { fleetShareRoutes } from '../../contracts/fleet-share'
 import { createFleetExitGuard } from '../../runtime/fleet-exit-guard'
@@ -97,6 +99,7 @@ interface FleetPageData extends AdventureFleetPageData {
   resumeTargetPickerAfterSkillSheet: boolean
   sheetSkill: SkillSheetView | null
   // 配置管理
+  accountCheck: string
   authStatus: 'guest' | 'authenticated' | 'loading'
   configName: string
   configStatus: 'saved' | 'unsaved' | 'new'
@@ -161,6 +164,11 @@ interface FleetPageState {
   calculationIsCurrent: (() => boolean) | null
   unownedOfficerIds: readonly string[]
   ownershipRefreshing?: boolean
+  ownershipStamp?: string
+  verifiedOwner?: string
+  configVisit?: Visit
+  denied?: boolean
+  stopAccessWatch?: () => void
   hidden: boolean
   unloaded: boolean
   proposal: FleetProposal | null
@@ -339,7 +347,6 @@ const exportShareCanvas = (
 
 const resolveShareError = (error: unknown): string => {
   const message = error instanceof Error ? error.message : String(error)
-  if (message.includes('小程序码加载失败')) return '小程序码加载失败，请重试'
   if (message.includes('逾時')) return '分享图生成超时，请重试'
   if (message.includes('畫布')) return '分享画布初始化失败，请重试'
   return '分享图生成失败，请重试'
@@ -361,16 +368,19 @@ const generateShareImage = async (page: FleetPageLike): Promise<void> => {
       state.configName,
       '',
     )
-    const code = getShareCode({ target: 'adventure' })
+    const code = fleetCode('adventure')
     const layout = measureAdventureFleetShare(view)
     await setDataAndWait(page, {
       shareCanvasWidth: layout.width,
       shareCanvasHeight: layout.height,
     })
     const canvas = await selectShareCanvas()
-    view.qrPath = await code
+    const candidate = await code
+    view.qrPath = candidate.src
     const report = await drawFleetShareImage(canvas, view, layout)
-    if (report.fatalAssetMissing) throw new Error('小程序码加载失败')
+    // 繪圖器在碼無法解碼時已畫好無碼頁腳，仍可分享這次的艦隊圖。
+    candidate.drawn(!report.fatalAssetMissing)
+    if (report.fatalAssetMissing) view.qrPath = ''
     await waitForCanvasPaint(canvas)
     const imagePath = await exportShareCanvas(page, canvas, layout)
     page.setData({
@@ -419,6 +429,7 @@ const emptyPageData: FleetPageData = {
   activeConfigId: null,
   configList: [],
   unclassifiedConfigs: [],
+  accountCheck: '',
   configListState: 'idle',
   configListError: null,
   configLoadError: null,
@@ -839,14 +850,18 @@ const doDeleteConfig = async (page: FleetPageLike): Promise<void> => {
   }
 }
 
-const refreshConfigList = async (state: FleetPageState, page: FleetPageLike): Promise<boolean> => {
+const refreshConfigList = async (
+  state: FleetPageState,
+  page: FleetPageLike,
+  force = false,
+): Promise<boolean> => {
   const requestVersion = state.configListRequestVersion + 1
   state.configListRequestVersion = requestVersion
   page.setData({ configListState: 'loading', configListError: null })
   try {
     const [list, unclassifiedConfigs] = await Promise.all([
-      state.configService.listMyConfigs(CONFIG_SCOPE),
-      state.configService.listUnclassifiedConfigs(),
+      state.configService.listMyConfigs(CONFIG_SCOPE, force),
+      state.configService.listUnclassifiedConfigs(force),
     ])
     if (state.configListRequestVersion !== requestVersion) return false
     state.configList = [...list]
@@ -879,12 +894,14 @@ const openNameModal = (
 
 const performLogin = async (page: FleetPageLike): Promise<boolean> => {
   const state = getState(page)
+  const visit = foreground()
   state.authStatus = 'loading'
   page.setData({ authStatus: 'loading' })
   try {
     await state.configService.authenticate()
     if (!isCurrentPageState(page, state)) return false
     state.authStatus = 'authenticated'
+    state.configVisit = visit
     page.setData({ authStatus: 'authenticated' })
     return true
   } catch (e) {
@@ -898,6 +915,17 @@ const performLogin = async (page: FleetPageLike): Promise<boolean> => {
     }
     return false
   }
+}
+
+// 返回前台只恢復摘要與權限，不重開最近隊伍，避免覆蓋使用者的編輯。
+const refreshExpandedConfigs = async (page: FleetPageLike, state: FleetPageState) => {
+  if (state.authStatus !== 'authenticated' || !page.data.expanded || state.hidden || state.unloaded)
+    return
+  if (state.configVisit && !inVisit(state.configVisit)) {
+    if (!state.verifiedOwner || state.verifiedOwner !== ownership.snapshot().key) return
+    if (!(await performLogin(page)) || !page.data.expanded || state.hidden || state.unloaded) return
+  }
+  await refreshConfigList(state, page)
 }
 
 const onAfterLogin = async (page: FleetPageLike): Promise<void> => {
@@ -943,7 +971,7 @@ const handleConflictReload = async (page: FleetPageLike): Promise<void> => {
     conflict.fleetSnapshot === serializeFleetState(state.fleet)
   clearConflict(page, state)
   if (!canReloadCurrent) {
-    await refreshConfigList(state, page)
+    await refreshConfigList(state, page, true)
     return
   }
   const operationVersion = beginConfigOperation(state)
@@ -1102,6 +1130,39 @@ Page({
     initializeDefaultAdventureFleet(state)
     state.savedFleetState = serializeFleetState(state.fleet)
     pageStateByInstance.set(this, state)
+    state.stopAccessWatch = onFleetAccessDenied(() => {
+      if (state.unloaded || (!state.configVisit && state.authStatus !== 'authenticated')) return
+      state.denied = true
+      state.authStatus = 'guest'
+      state.ownershipRefreshing = false
+      state.configListRequestVersion++
+      state.configOperationVersion++
+      state.configList = []
+      state.unclassifiedConfigs = []
+      state.pendingAction = null
+      state.retryLoadConfigId = null
+      state.proposal = null
+      state.conflictContext = null
+      cancelCalculation(this, state, '請重新確認帳號')
+      // 記憶體中的編輯和原草稿仍屬於已驗明的原帳戶。解除遮蔽前不可操作。
+      this.setData({
+        accountCheck: '雲端無法確認配置存取權，請重新登入',
+        authStatus: 'guest',
+        expanded: false,
+        activeConfigId: null,
+        configName: '',
+        configList: [],
+        unclassifiedConfigs: [],
+        configListState: 'idle',
+        configListError: null,
+        showConflictDialog: false,
+        showNameModal: false,
+        showUnsavedGuard: false,
+        shareImagePath: '',
+        shareStatus: 'idle',
+        proposalPreview: null,
+      })
+    })
     state.exitGuard.offer(
       () =>
         isCurrentPageState(this, state) &&
@@ -1343,11 +1404,23 @@ Page({
 
   async onRecalculate(): Promise<void> {
     const state = getState(this)
+    if (this.data.accountCheck) return
     if (state.ownershipRefreshing) {
       showError('正在同步持有名單，請稍候')
       return
     }
     if (state.hidden || state.unloaded || this.data.isCalculating) return
+    if (state.ownershipStamp !== undefined && ownership.verified()) {
+      this.updateOwnership()
+      if (this.data.accountCheck) return
+    } else if (state.ownershipStamp !== undefined) {
+      const baseline = fleetStateFingerprint(state.fleet)
+      state.ownershipRefreshing = true
+      await ownership.refresh()
+      if (state.hidden || state.unloaded || pageStateByInstance.get(this) !== state) return
+      this.updateOwnership()
+      if (baseline !== fleetStateFingerprint(state.fleet)) return
+    }
     const ship = state.fleet.ships[0]!
     const allLockedIds = collectAllLockedIds(state.fleet)
     const excludedIds = new Set([
@@ -1460,12 +1533,29 @@ Page({
 
   onProposalApply() {
     const state = getState(this)
+    if (this.data.accountCheck) return
     if (state.ownershipRefreshing) {
       showError('正在同步持有名單，請稍候')
       return
     }
     const proposal = state.proposal
-    if (!proposal) return
+    if (!proposal || state.hidden || state.unloaded) return
+    if (state.ownershipStamp !== undefined && ownership.verified()) {
+      this.updateOwnership()
+      if (state.proposal !== proposal || this.data.accountCheck) return
+    } else if (state.ownershipStamp !== undefined) {
+      state.ownershipRefreshing = true
+      void ownership.refresh().then(() => {
+        if (state.hidden || state.unloaded || pageStateByInstance.get(this) !== state) return
+        this.updateOwnership()
+        if (!ownership.verified() || state.proposal !== proposal) {
+          showError('名單已變更或尚未同步，請核對後重算')
+          return
+        }
+        this.onProposalApply()
+      })
+      return
+    }
 
     const snapshot = cloneFleetState(state.fleet)
     const result = applyAdventureProposal(state.fleet, proposal)
@@ -1608,6 +1698,8 @@ Page({
 
   onConfigToggle() {
     this.setData({ expanded: !this.data.expanded })
+    if (this.data.expanded && !this.data.accountCheck)
+      void refreshExpandedConfigs(this, getState(this))
   },
 
   onConfigExit() {
@@ -1621,6 +1713,7 @@ Page({
   },
 
   async onConfigClassify(event: WechatMiniprogram.BaseEvent) {
+    if (this.data.accountCheck) return
     const dataset = eventDataset(event)
     const configId = dataset.id
     const targetScope = dataset.scope
@@ -1660,7 +1753,7 @@ Page({
       await checkUnsavedAndProceed(this, { type: 'load', targetConfigId: state.retryLoadConfigId })
       return
     }
-    await refreshConfigList(state, this)
+    await refreshConfigList(state, this, true)
   },
 
   onConfigNew() {
@@ -1891,19 +1984,50 @@ Page({
   updateOwnership() {
     const state = pageStateByInstance.get(this)
     if (!state || state.hidden || state.unloaded) return
-    const { excluded, owned, ready, fresh, status } = ownership.snapshot()
+    const { excluded, owned, ready, fresh, status, key, version, syncState } = ownership.snapshot()
+    if (state.denied) {
+      state.ownershipRefreshing = false
+      this.setData({ accountCheck: '雲端無法確認配置存取權，請重新登入' })
+      return
+    }
+    const needsAuth = !!state.configVisit && !inVisit(state.configVisit)
+    if (
+      (state.verifiedOwner && state.verifiedOwner !== key) ||
+      (needsAuth && !state.verifiedOwner)
+    ) {
+      state.ownershipRefreshing = false
+      this.setData({
+        accountCheck: key ? '微信帳號已切換，請返回後重新進入' : '暫時無法確認身分，請重試',
+        ownershipUnknown: true,
+        proposalPreview: null,
+      })
+      state.proposal = null
+      return
+    }
+    if (key) {
+      state.verifiedOwner = key
+      state.exitGuard.bindOwner(key)
+    }
+    if (needsAuth) void refreshExpandedConfigs(this, state)
+    const stamp = JSON.stringify([key, version, syncState === 'conflict'])
+    const changed = state.ownershipStamp !== undefined && state.ownershipStamp !== stamp
+    state.ownershipStamp = stamp
     state.ownershipRefreshing = false
     this.setData({
-      ownershipUnknown: !ready,
-      ownershipLabel: ready
-        ? owned.length +
-          ' / ' +
-          (excluded.length + owned.length) +
-          (fresh.length ? ' · NEW' : '') +
-          (status.includes('重試') ? ' · 本機' : '')
-        : '名單讀取失敗，點此重試',
+      accountCheck: '',
+      ownershipUnknown: !ready || syncState === 'conflict',
+      ownershipLabel:
+        syncState === 'conflict'
+          ? '名單需核對，點此處理'
+          : ready
+            ? owned.length +
+              ' / ' +
+              (excluded.length + owned.length) +
+              (fresh.length ? ' · NEW' : '') +
+              (status.includes('重試') ? ' · 本機' : '')
+            : '名單讀取失敗，點此重試',
     })
-    if (state.unownedOfficerIds.join() === excluded.join()) return
+    if (!changed && state.unownedOfficerIds.join() === excluded.join()) return
     state.unownedOfficerIds = excluded
     cancelCalculation(this, state, '持有名單已變更，請重新計算')
     state.proposal = null
@@ -1935,13 +2059,58 @@ Page({
     }
     if (!this.data.ownershipIssues.length) this.setData({ showOwnershipIssues: false })
   },
+  retryAccount() {
+    const state = getState(this)
+    if (state.ownershipRefreshing || state.hidden || !this.data.accountCheck) return
+    state.ownershipRefreshing = true
+    this.setData({ accountCheck: '正在確認身分…' })
+    void ownership.refresh(true).then(async () => {
+      if (state.hidden || state.unloaded) return
+      if (
+        state.denied &&
+        state.verifiedOwner &&
+        state.verifiedOwner === ownership.snapshot().key &&
+        ownership.verified()
+      ) {
+        if (await performLogin(this)) {
+          state.denied = false
+          this.setData({ configName: state.configName, activeConfigId: state.activeConfigId })
+        }
+      }
+      this.updateOwnership()
+    })
+  },
+
   onShow() {
     const state = pageStateByInstance.get(this)
     if (state) {
       state.hidden = false
       state.exitGuard.setVisible(true)
+      const canReuse = ownership.reusable()
+      if (state.configVisit && !inVisit(state.configVisit)) {
+        state.configList = []
+        state.unclassifiedConfigs = []
+        this.setData({
+          configList: [],
+          unclassifiedConfigs: [],
+          configListState: 'idle',
+          configListError: null,
+        })
+      }
+      if (
+        (state.verifiedOwner && state.verifiedOwner !== ownership.snapshot().key) ||
+        (state.configVisit && !inVisit(state.configVisit))
+      ) {
+        state.configListRequestVersion++
+        state.configOperationVersion++
+        this.setData({ accountCheck: '正在確認身分…' })
+      }
+      if (canReuse) {
+        this.updateOwnership()
+        return
+      }
       state.ownershipRefreshing = true
-      this.setData({ ownershipLabel: '同步中', showOwnershipIssues: false })
+      this.setData({ ownershipLabel: '同步中', ownershipIssues: [], showOwnershipIssues: false })
       void ownership.refresh().then(() => this.updateOwnership())
     }
   },
@@ -1956,6 +2125,7 @@ Page({
   onUnload() {
     const state = getState(this)
     state.unloaded = true
+    state.stopAccessWatch?.()
     state.exitGuard.unload(state.isDirty ? state.fleet : null)
     // 頁面已脫離視圖，只清理本地旗標，不再呼叫 setData。
     Object.assign(this.data, {

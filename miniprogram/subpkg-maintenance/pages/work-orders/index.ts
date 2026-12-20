@@ -7,6 +7,7 @@ import {
   getOfficerErrorReportService,
   OfficerErrorReportError,
 } from '../../../runtime/officer-error-report-service'
+import { foreground, inVisit, type Visit } from '../../../runtime/foreground'
 import { getCatalog } from '../../../runtime/main-data-store'
 
 const STATUS_LABELS: Readonly<Record<OfficerErrorReportStatus, string>> = {
@@ -48,6 +49,8 @@ const presentReport = (
 })
 
 Page({
+  lastVisit: undefined as Visit | undefined,
+  disposed: false,
   data: {
     rows: [] as ReportRow[],
     loading: false,
@@ -55,6 +58,7 @@ Page({
     adminReviewVisible: false,
     adminReviewCount: 0,
     checkingAdmin: false,
+    supplementHidden: false,
     supplementReportId: '',
     supplementText: '',
     supplementSourceUrl: '',
@@ -70,37 +74,65 @@ Page({
   },
 
   onShow() {
+    if (this.lastVisit && !inVisit(this.lastVisit)) {
+      // 保留尚未送出的編輯，雲端確認仍可補充同一張工單後才再顯示。
+      this.setData({
+        rows: [],
+        adminReviewVisible: false,
+        adminReviewCount: 0,
+        loading: false,
+        checkingAdmin: false,
+        supplementHidden: true,
+        submittingSupplement: false,
+      })
+    }
+    this.lastVisit = foreground()
     void this.loadReports()
     void this.checkAdminPermission()
   },
 
+  onUnload() {
+    this.disposed = true
+  },
   async loadReports() {
+    const visit = foreground()
+    const current = () => !this.disposed && inVisit(visit)
     if (this.data.loading) return
     this.setData({ loading: true, loadError: '' })
     try {
       const names = new Map(getCatalog().map(({ id, name }) => [id, name]))
       const records = await getOfficerErrorReportService().listMine()
-      this.setData({ rows: records.map((record) => presentReport(record, names)) })
+      if (!current()) return
+      const rows = records.map((record) => presentReport(record, names))
+      this.setData({
+        rows,
+        supplementHidden:
+          !!this.data.supplementReportId &&
+          !rows.some((row) => row.canSupplement && row.reportId === this.data.supplementReportId),
+      })
     } catch (error) {
+      if (!current()) return
       this.setData({
         loadError:
           error instanceof OfficerErrorReportError ? error.message : '回報列表載入失敗，請重試',
       })
     } finally {
-      this.setData({ loading: false })
+      if (current()) this.setData({ loading: false })
     }
   },
 
   async checkAdminPermission() {
     if (this.data.checkingAdmin) return
+    const visit = foreground()
+    const current = () => !this.disposed && inVisit(visit)
     this.setData({ checkingAdmin: true })
     try {
       const records = await getOfficerErrorReportService().listAdmin('pending')
-      this.setData({ adminReviewVisible: true, adminReviewCount: records.length })
+      if (current()) this.setData({ adminReviewVisible: true, adminReviewCount: records.length })
     } catch {
-      this.setData({ adminReviewVisible: false, adminReviewCount: 0 })
+      if (current()) this.setData({ adminReviewVisible: false, adminReviewCount: 0 })
     } finally {
-      this.setData({ checkingAdmin: false })
+      if (current()) this.setData({ checkingAdmin: false })
     }
   },
 
@@ -123,6 +155,7 @@ Page({
     const row = this.data.rows.find((item) => item.reportId === reportId)
     if (!row?.canSupplement) return
     this.setData({
+      supplementHidden: false,
       supplementReportId: reportId,
       supplementContentError: '',
       supplementSourceError: '',
@@ -195,7 +228,9 @@ Page({
   },
 
   async onSubmitSupplement() {
-    if (this.data.submittingSupplement) return
+    if (this.data.submittingSupplement || this.data.supplementHidden) return
+    const visit = foreground()
+    const active = () => !this.disposed && inVisit(visit)
     const text = this.data.supplementText.trim()
     const sourceUrl = this.data.supplementSourceUrl.trim()
     const hasContent =
@@ -223,6 +258,7 @@ Page({
     try {
       const service = getOfficerErrorReportService()
       const screenshotFileIds = await service.uploadScreenshots(this.data.supplementTempPaths)
+      if (!active()) return
       const updated = await service.appendSupplement({
         reportId: current.reportId,
         revision: current.revision,
@@ -231,6 +267,7 @@ Page({
         sourceUrl,
         screenshotFileIds,
       })
+      if (!active()) return
       const names = new Map(getCatalog().map(({ id, name }) => [id, name]))
       this.setData({
         rows: this.data.rows.map((row) =>
@@ -243,13 +280,14 @@ Page({
       })
       wx.showToast({ title: '補充資料已提交', icon: 'success' })
     } catch (error) {
+      if (!active()) return
       wx.showToast({
         title: error instanceof Error ? error.message : '提交失敗，請稍後再試',
         icon: 'none',
       })
     } finally {
       wx.hideLoading()
-      this.setData({ submittingSupplement: false })
+      if (active()) this.setData({ submittingSupplement: false })
     }
   },
 })

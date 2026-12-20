@@ -6,6 +6,12 @@
     calc(var(--notice-action-height) + var(--notice-action-bottom) + var(--uwo-space-4));
 }
 
+.notice-update {
+  color: var(--uwo-color-warning);
+  font-size: var(--uwo-font-size-supporting);
+  padding: var(--uwo-space-2) var(--uwo-space-1);
+}
+
 .notice-state {
   display: flex;
   flex-direction: column;

@@ -205,6 +205,7 @@
       "action": "waitUntil",
       "condition": { "kind": "text", "selector": ".roster__sync", "contains": "已自動儲存" }
     },
+    { "action": "assertText", "selector": ".roster__sync", "contains": "已自動儲存" },
     { "action": "screenshot", "name": "admiral-undo-synced" }
   ]
 }

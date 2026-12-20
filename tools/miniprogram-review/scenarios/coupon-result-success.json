@@ -73,6 +73,11 @@
       "exists": false
     },
     {
+      "action": "assertExists",
+      "selector": ".coupon-redemption__player[data-id='fixture-player-b'] .coupon-redemption__profile-name",
+      "exists": true
+    },
+    {
       "action": "screenshot",
       "name": "coupon-switched-player-b"
     }
