@@ -63,7 +63,7 @@ const salesLabel = (entry: RuntimeTradeGoodIndexEntry): string => {
   }
 
   if (entry.salesMode === 'barter') {
-    return '交換取得 · 無固定銷售港口'
+    return '村莊換貨'
   }
 
   return '特殊資料 · 無固定銷售港口'
@@ -156,7 +156,7 @@ Page({
   onLoad() {
     failedIcons.set(this, new Set())
     refreshResults(this, '', null)
-    wx.setNavigationBarTitle({ title: '貿易品淡旺季查詢' })
+    wx.setNavigationBarTitle({ title: '貿易品查詢' })
   },
 
   retryLoad() {

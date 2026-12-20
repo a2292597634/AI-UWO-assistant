@@ -547,12 +547,16 @@ describe('battle fleet page', () => {
     }
 
     await page.onRecalculate()
+    expect(page.data.proposalPreview).toMatchObject({
+      summary: { complete: 1, shipCount: 1, count: 1, combat: 1, targetLevels: 2 },
+    })
     page.onProposalApply()
 
     expect(page.data.proposalPreview).toBeNull()
     expect(page.data.canUndoProposal).toBe(true)
-    // 原班成員已達標時，無須換人。
-    expect(page.data.currentShip).toEqual(before.currentShip)
+    // 人數相同且同樣達標時，優先戰鬥類，撤銷仍應還原原班成員。
+    expect(page.data.currentShip.slots[0]).toMatchObject({ officer: { id: 'officer_chast097' } })
+    expect(page.data.targets[0]).toMatchObject({ currentLevel: 2 })
 
     page.onUndoProposal()
 

@@ -1,0 +1,83 @@
+{
+  "name": "戰鬥單船方案摘要與取消",
+  "entry": "/subpkg-fleet/pages/index/index",
+  "watchPaths": [
+    "miniprogram/subpkg-fleet/pages/index/",
+    "miniprogram/components/fleet-calculation-panel/",
+    "miniprogram/components/result-preview-sheet/",
+    "miniprogram/components/skill-picker-sheet/",
+    "miniprogram/components/officer-action-sheet/",
+    "miniprogram/components/skill-icon/",
+    "miniprogram/presenters/battle-fleet-presenter.ts",
+    "miniprogram/presenters/fleet-proposal-presenter.ts",
+    "miniprogram/runtime/fleet-calculation.ts",
+    "miniprogram/runtime/fleet-exit-guard.ts",
+    "miniprogram/domain/fleet-solver-core.ts",
+    "miniprogram/subpkg-fleet/domain/battle-joint.ts"
+  ],
+  "state": "normal",
+  "fixture": "ownership",
+  "devices": ["iphone-small", "iphone-standard", "android-large"],
+  "steps": [
+    {
+      "action": "waitFor",
+      "selector": ".fleet-context",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "scrollElement",
+      "selector": ".fleet-scroll",
+      "distance": 350
+    },
+    {
+      "action": "tap",
+      "selector": ".target-actions .ui-button--secondary"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".skill-picker-sheet--sheet",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "tap",
+      "selector": ".skill-picker-sheet--sheet .skill-picker-sheet__select"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".target-row__progress",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "tap",
+      "selector": ".target-actions .ui-button--primary"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".result-preview-sheet__metrics",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "assertText",
+      "selector": ".result-preview-sheet__metrics",
+      "contains": "達標船隻"
+    },
+    {
+      "action": "assertText",
+      "selector": ".result-preview-sheet__metrics",
+      "contains": "1 / 1"
+    },
+    {
+      "action": "assertText",
+      "selector": ".result-preview-sheet__metrics",
+      "contains": "戰鬥航海士"
+    },
+    {
+      "action": "screenshot",
+      "name": "single-summary"
+    },
+    {
+      "action": "tap",
+      "selector": ".result-preview-sheet__close"
+    }
+  ]
+}

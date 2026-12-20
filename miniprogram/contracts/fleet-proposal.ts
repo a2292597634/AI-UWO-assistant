@@ -25,6 +25,7 @@ export interface FleetProposalTargetProgress {
 }
 
 export interface FleetProposalInput {
+  limited?: boolean
   source: FleetProposalSource
   shipId: string | null
   baseStateFingerprint: string | null

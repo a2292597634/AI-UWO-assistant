@@ -103,16 +103,24 @@ export const buildTradeGoodDetails = (
   places: readonly RuntimeMapPlace[] = [],
 ): Record<string, RuntimeTradeGoodDetail> => {
   const portNames = new Map(dataset.ports.map((port) => [port.id, port.name]))
+  const conditions = new Map<string, Record<string, string[]>>()
   const exchanges = new Map<string, RuntimeTradeExchange[]>()
   for (const place of places) {
+    for (const good of place.goods ?? []) {
+      if (!good.conditions?.length) continue
+      const ports = conditions.get(good.id) ?? {}
+      ports[place.id] = [...good.conditions]
+      conditions.set(good.id, ports)
+    }
     for (const barter of place.barters ?? []) {
-      if (!barter.showInTrade) continue
       const entries = exchanges.get(barter.product.id) ?? []
       entries.push({
         village: place.name,
-        materials: barter.requirements.map((g) =>
-          g.quantity ? g.name + ' ×' + g.quantity : g.name,
-        ),
+        materials: barter.requirements.map(({ id, name, quantity }) => ({
+          id,
+          name,
+          ...(quantity && { quantity }),
+        })),
         conditions: barter.conditions ?? [],
         ...(barter.product.quantity && { quantity: barter.product.quantity }),
         ...(barter.maxQuantity && { maxQuantity: barter.maxQuantity }),
@@ -137,6 +145,7 @@ export const buildTradeGoodDetails = (
           return name
         }),
       }),
+      ...(conditions.has(trade.id) && { purchaseConditions: conditions.get(trade.id) }),
       ...(exchanges.has(trade.id) && { exchanges: exchanges.get(trade.id) }),
       peakSeasonIds: [...trade.peakSeasonIds],
       lowSeasonIds: [...trade.lowSeasonIds],
@@ -181,6 +190,12 @@ export const writeTradeRuntimeData = (
   const index = buildTradeGoodsIndex(dataset, dependencies, manifest)
   const reference = buildTradeReference(dataset)
   const details = buildTradeGoodDetails(dataset, dependencies, manifest, places)
+  for (const item of index) {
+    const offers = details[item.id].exchanges
+    if (!offers?.length) continue
+    item.exchangeCount = new Set(offers.map((o) => o.village)).size
+    if (offers.length === 1) item.materialCount = offers[0].materials.length
+  }
   writeModule(subpackageDir + '/trade-goods.js', index)
   writeModule(subpackageDir + '/trade-reference.js', reference)
 

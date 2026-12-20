@@ -50,7 +50,7 @@ const run = (condition: unknown, overrides: Partial<ReviewAdapter> = {}, timeout
 afterEach(() => vi.useRealTimers())
 
 describe('waitUntil 相容性與有界等待', () => {
-  it('全部保存場景可載入且包含三十二份條件等待場景', () => {
+  it('既有 32 份條件等待場景及新增冒險有限搜尋皆可載入', () => {
     const directory = resolve('tools/miniprogram-review/scenarios')
     const disabledDirectory = resolve('tools/miniprogram-review/disabled-scenarios/message-board')
     const scenarios = [directory, disabledDirectory].flatMap((scenarioDirectory) =>
@@ -58,11 +58,20 @@ describe('waitUntil 相容性與有界等待', () => {
         .filter((name) => name.endsWith('.json'))
         .map((name) => loadScenario(resolve(scenarioDirectory, name))),
     )
+    const waits = scenarios.filter((scenario) =>
+      scenario.steps.some((step) => step.action === 'waitUntil'),
+    )
+    const adventure = loadScenario(resolve(directory, 'adventure-limited.json'))
+    expect(waits.filter((s) => s.name !== adventure.name)).toHaveLength(32)
+    expect(waits.filter((s) => s.name === adventure.name)).toHaveLength(1)
     expect(
-      scenarios.filter((scenario) =>
-        scenario.steps.some((step) => String(step.action) === 'waitUntil'),
+      adventure.steps.filter(
+        (step) =>
+          step.action === 'waitUntil' &&
+          step.condition.kind === 'text' &&
+          step.condition.selector === '.panel-heading__count',
       ),
-    ).toHaveLength(32)
+    ).toHaveLength(3)
   })
 
   it.each([

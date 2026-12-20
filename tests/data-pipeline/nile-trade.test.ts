@@ -86,25 +86,29 @@ it('村莊換貨與交易品詳情共用同一材料表，新舊村的魚不混�
   const blue = details.tradeOfficialUltramarine
   const ruby = details.tradeOfficialBalasRuby
   expect(blue.preferredPorts).toEqual(['威尼斯', '安科納'])
-  expect(blue.exchanges).toEqual([
-    {
-      village: '希盧克族的村莊',
-      materials: ['青金石', '乳香黃連木', '考里松', '橄欖油'],
-      conditions: ['出售戰略 Lv.24'],
-    },
-  ])
+  expect(blue.exchanges?.map((o) => ({ ...o, materials: o.materials.map((m) => m.name) }))).toEqual(
+    [
+      {
+        village: '希盧克族的村莊',
+        materials: ['青金石', '乳香黃連木', '考里松', '橄欖油'],
+        conditions: ['出售戰略 Lv.24'],
+      },
+    ],
+  )
   expect(ruby.preferredPorts).toEqual(['森納爾', '愛丁堡', '都柏林'])
-  expect(ruby.exchanges).toEqual([
-    {
-      village: '卡什加族村莊',
-      materials: ['鑽石', '銅板', '糖', '青花白瓷'],
-      conditions: ['賽季限定，2027 年 3 月 10 日維護前可兌換'],
-    },
-  ])
+  expect(ruby.exchanges?.map((o) => ({ ...o, materials: o.materials.map((m) => m.name) }))).toEqual(
+    [
+      {
+        village: '卡什加族村莊',
+        materials: ['鑽石', '銅板', '糖', '青花白瓷'],
+        conditions: ['賽季限定，2027 年 3 月 10 日維護前可兌換'],
+      },
+    ],
+  )
   const fish = details.trade01T008.exchanges!
   expect(fish.map((x) => x.village)).toEqual(['古希拿族的村莊', '希盧克族的村莊'])
   expect(fish[0].materials).toHaveLength(3)
-  expect(fish[1].materials).toEqual(['雞肉', '黃麻', '投槍'])
+  expect(fish[1].materials.map((m) => m.name)).toEqual(['雞肉', '黃麻', '投槍'])
   const village = places.find((p) => p.name === '希盧克族的村莊')!
   expect(village.barters?.map((b) => b.product.name)).toEqual(['群青', '尼羅尖吻鱸'])
   expect(village.barters?.[1].requirementsPending).toBeFalsy()
@@ -120,4 +124,41 @@ it('村莊換貨與交易品詳情共用同一材料表，新舊村的魚不混�
   const incorrect = structuredClone(world)
   incorrect.places.find((p) => p.id === village.id)!.barters![1].requirements = []
   expect(() => buildWorldMapPlaces(incorrect, data.ports, data.tradeGoods)).toThrow('換貨方案')
+})
+
+it('全部村莊材料可逐級查詢、雙來源保留港口，購買條件綁定對應港口', () => {
+  const data = read()
+  const places = buildWorldMapPlaces(world, data.ports, data.tradeGoods)
+  const details = buildTradeGoodDetails(data, undefined, undefined, places)
+  const all = Object.values(details)
+  const offers = all.flatMap((t) => t.exchanges ?? [])
+  expect(offers).toHaveLength(199)
+  expect(all.filter((t) => t.salesMode === 'barter' && t.exchanges)).toHaveLength(93)
+  expect(all.filter((t) => t.salesPortIds.length && t.exchanges)).toHaveLength(8)
+  const materials = offers.flatMap((o) => o.materials)
+  expect(materials).toHaveLength(565)
+  for (const m of materials) expect(details[m.id]?.name).toBe(m.name)
+  expect(details.trade1315.purchaseConditions).toEqual({ town19304: ['商業 Lv.4', '投資 480 萬'] })
+  expect(details.trade0106.salesPortIds).toContain('town3204')
+  expect(details.trade0106.purchaseConditions).toEqual({ town5101: ['商業 Lv.3', '投資 18 萬'] })
+  for (const detail of all) {
+    const expected = Object.fromEntries(
+      world.places
+        .filter((p) => p.purchaseConditions?.[detail.id])
+        .map((p) => [p.id, p.purchaseConditions![detail.id]]),
+    )
+    expect(detail.purchaseConditions ?? {}).toEqual(expected)
+  }
+  const item = all.find((t) => t.name === '雅庫特刀')!
+  const next = (id: string) => details[id].exchanges![0].materials[0]
+  expect(next(next(next(item.id).id).id).name).toBe('鋼鐵')
+})
+
+it('字典與五個購買條件統一使用繁體「費雷羅戶主」', () => {
+  const dict = readFileSync('data/master/dictionaries.json', 'utf8')
+  expect(dict).toContain('費雷羅戶主')
+  const names = world.places
+    .flatMap((p) => Object.values(p.purchaseConditions ?? {}).flat())
+    .filter((s) => s.startsWith('費雷羅'))
+  expect(names).toEqual(Array(5).fill('費雷羅戶主'))
 })

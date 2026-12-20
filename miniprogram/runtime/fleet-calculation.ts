@@ -8,7 +8,7 @@ export const buildFleetCalculationKey = (
 ): string => JSON.stringify({ solverVersion: 1, source, mode, input })
 
 export interface FleetCalculationView {
-  status: 'preparing' | 'searching' | 'finalizing' | 'cancelled' | 'error'
+  status: FleetSolveProgress['phase'] | 'cancelled' | 'error'
   title: string
   phaseLabel: string
   progress: number | null
@@ -28,13 +28,25 @@ export const createFleetCalculationView = (
       ? '已取消計算'
       : status === 'error'
         ? '配隊計算未完成'
-        : status === 'finalizing'
-          ? '正在整理配隊方案'
-          : status === 'searching'
-            ? '正在比較配隊組合'
-            : '正在準備配隊',
+        : status === 'checking'
+          ? '正在複核候選方案'
+          : status === 'optimizing'
+            ? '正在優化配隊人員'
+            : status === 'finalizing'
+              ? '正在整理配隊方案'
+              : status === 'searching'
+                ? '正在比較配隊組合'
+                : '正在準備配隊',
   phaseLabel:
-    status === 'searching' ? '比較候選航海士' : status === 'finalizing' ? '整理方案' : '準備配隊',
+    status === 'searching'
+      ? '比較候選航海士'
+      : status === 'checking'
+        ? '複核候選'
+        : status === 'optimizing'
+          ? '檢查替換與精簡'
+          : status === 'finalizing'
+            ? '整理方案'
+            : '準備配隊',
   progress: null,
   processed: 0,
   total: 0,
@@ -115,6 +127,7 @@ export class FleetCalculationRunner<T> {
       lastPhase = latest.phase
       lastPublished = now
       const view = createFleetCalculationView(latest.phase)
+      if (latest.detail) view.phaseLabel = latest.detail
       view.processed = latest.processedCandidates
       view.total = latest.totalCandidates
       view.progress =

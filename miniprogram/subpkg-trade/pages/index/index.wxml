@@ -62,7 +62,7 @@
         bindtap="onTradeTap"
         data-trade-id="{{item.id}}"
         aria-role="link"
-        aria-label="查看{{item.name}}淡旺季資料"
+        aria-label="查看{{item.name}}詳情"
       >
         <view class="trade-result__icon-wrap">
           <image
@@ -87,9 +87,14 @@
             <text class="trade-result__separator">·</text>
             <text>{{item.salesLabel}}</text>
           </view>
-          <view class="trade-result__seasons">
+          <view wx:if="{{item.salesMode !== 'barter'}}" class="trade-result__seasons">
             <text class="trade-result__season trade-result__season--peak">旺季 {{item.peakLabel}}</text>
             <text class="trade-result__season trade-result__season--low">淡季 {{item.lowLabel}}</text>
+          </view>
+          <view wx:if="{{item.exchangeCount || item.salesMode === 'barter'}}" class="trade-result__seasons trade-result__season">
+            <text wx:if="{{item.exchangeCount > 1 || item.salesPortCount}}">{{item.exchangeCount}} 個換貨村莊</text>
+            <text wx:elif="{{item.materialCount}}">換貨材料 {{item.materialCount}} 種</text>
+            <text wx:else>換貨材料待確認</text>
           </view>
         </view>
       </view>

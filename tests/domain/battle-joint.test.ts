@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
 import { createFleetState } from '../../miniprogram/domain/battle-fleet'
 import { finishFleetCalculation } from '../../miniprogram/domain/fleet-solver-core'
@@ -44,6 +45,76 @@ const solve = (input: ReturnType<typeof setup>) =>
   finishFleetCalculation(createBattleBatchCalculation(input))
 
 describe('戰鬥聯合配隊', () => {
+  it('整船達標優先於更多零散達標，允許清空未鎖定船員', () => {
+    const input = setup()
+    input.fleet.ships[1].targets = [target('b'), target('c'), target('d')]
+    input.fleet.ships[1].officerIds = ['star']
+    input.officers = [officer('star', { a: 1, b: 1, c: 1 })]
+    const result = applyBattleBatch(input, solve(input))
+    expect(result.state.ships.slice(0, 2).map((s) => s.officerIds)).toEqual([['star'], []])
+  })
+  it('無人能補目標也能清理多餘人員，保留鎖定', () => {
+    const input = setup()
+    input.omittedShipIds = ['ship-2']
+    input.fleet.ships[0].officerIds = ['held', 'spare']
+    input.fleet.ships[0].lockedOfficerIds = ['held']
+    input.officers = input.officers.slice(2)
+    const plan = solve(input)
+    expect(plan.canApply).toBe(true)
+    expect(applyBattleBatch(input, plan).state.ships[0].officerIds).toEqual(['held'])
+  })
+  it('人數先於類型，戰鬥類先於目標等級，追蹤技能不參與目標計分', () => {
+    const input = setup()
+    input.omittedShipIds = ['ship-2']
+    input.fleet.ships[0].targets = [target('a'), target('b'), target('z', 0)]
+    const combat = (id: string, levels: Record<string, number>) => ({
+      ...officer(id, levels),
+      typeId: 'type_class_3',
+    })
+    input.officers = [
+      combat('first', { a: 3 }),
+      combat('second', { b: 3 }),
+      officer('both', { a: 3, b: 3 }),
+    ]
+    expect(solve(input).ships[0].officerIds).toEqual(['both'])
+    input.officers.push(combat('pair', { a: 1, b: 1, z: 9 }), combat('better', { a: 2, b: 1 }))
+    expect(solve(input).ships[0].officerIds).toEqual(['better'])
+  })
+  it('每船每技能獨立封頂，目標被動只計一次溢出，保留後續仍可能勝出的不同技能組合', () => {
+    const input = setup()
+    input.omittedShipIds = ['ship-2']
+    const ship = input.fleet.ships[0]
+    ship.targets = [target('a'), target('b'), target('x', 8)]
+    ship.officerIds = ship.lockedOfficerIds = ['lock']
+    const passive = (id: string, levels: Record<string, number>) => {
+      const o = officer(id, levels)
+      for (const r of o.skills) {
+        r.kind = 'passive'
+        r.categoryId = 'skill_category_naval_passive_cannon'
+      }
+      return o
+    }
+    input.officers = [
+      passive('lock', { x: 8 }),
+      passive('a', { a: 1, x: 2, skill_skill210346: 3 }),
+      passive('b', { a: 1, y: 1 }),
+      passive('c', { b: 1, x: 2 }),
+    ]
+    const plan = solve(input)
+    expect([...plan.ships[0].officerIds].sort()).toEqual(['b', 'c', 'lock'])
+    expect(plan.summary).toMatchObject({
+      complete: 1,
+      count: 3,
+      targetLevels: 12,
+      passiveLevels: 13,
+      overflow: 0,
+    })
+    input.officers[1] = passive('a', { a: 1, x: 2, y: 1 })
+    ship.officerIds = ['lock', 'a']
+    expect([...solve(input).ships[0].officerIds].sort()).toEqual(['b', 'c', 'lock'])
+    ship.lockedOfficerIds = ['lock', 'a']
+    expect(solve(input).summary.overflow).toBe(2)
+  })
   it('有替代者的船讓出稀缺技能，未選和追蹤船不出借，套用整批後仍可序列化', () => {
     const input = setup()
     const { fleet } = input
@@ -63,14 +134,14 @@ describe('戰鬥聯合配隊', () => {
     expect(proposal.ships[1].targetProgress[0].currentLevel).toBe(1)
     const result = applyBattleBatch(input, proposal)
     expect(result.error).toBeUndefined()
-    expect(result.state.ships[0].officerIds.sort()).toEqual(['second', 'spare'])
+    expect(result.state.ships[0].officerIds.sort()).toEqual(['second'])
     expect(result.state.ships[1].officerIds).toEqual(['shared'])
     expect(result.state.ships.slice(2)).toEqual(original.ships.slice(2))
     expect(fleet).toEqual(original)
     expect(parseFleetState(serializeFleetState(result.state))).toEqual(result.state)
     expect(Object.isFrozen(proposal.ships[0].officerIds)).toBe(true)
   })
-  it('相同技能分船計算，優先達標項數，再比較總缺口與原班成員留任', () => {
+  it('相同技能分船計算，優先整船達標，完全同分時保留原班成員', () => {
     const input = setup()
     input.fleet.ships[1].targets = [target('a', 3)]
     input.officers = [officer('one', { a: 2 })]
@@ -88,7 +159,7 @@ describe('戰鬥聯合配隊', () => {
     input.fleet.ships[1].targets = [target('a')]
     input.fleet.ships[1].officerIds = ['one']
     input.officers = [officer('one', { a: 1, b: 2 })]
-    expect(solve(input).ships[0].officerIds).toEqual(['one'])
+    expect(solve(input).ships[1].officerIds).toEqual(['one'])
   })
   it('鎖定留船，局部移除、全隊排除與未取得皆有效，鎖定衝突整批拒絕', () => {
     const input = setup()
@@ -162,7 +233,7 @@ describe('戰鬥聯合配隊', () => {
     expect(plan.ships[0].targetProgress.reduce((n, t) => n + t.difference, 0)).toBe(132)
   })
 
-  it('小規模多船分配與獨立窮舉的達標數、缺口及變動一致', () => {
+  it('小規模多船分配與獨立窮舉的優先順序一致', () => {
     for (let rotation = 0; rotation < 10; rotation++) {
       const input = setup()
       const [a, b] = input.fleet.ships
@@ -179,29 +250,47 @@ describe('戰鬥聯合配隊', () => {
       const plan = solve(input)
       expect(plan.limited).toBe(false)
       const score = (ids: string[][]) => {
-        let missing = 0,
+        let incomplete = 0,
+          levels = 0,
+          overflow = 0,
+          missing = 0,
           deficit = 0,
           changes = 0
         for (const [ship, team] of [a, b].entries()) {
           changes += team.officerIds.filter((id) => !ids[ship].includes(id)).length
           changes += ids[ship].filter((id) => !team.officerIds.includes(id)).length
+          const before = missing
           for (const goal of team.targets) {
             const level = input.officers
               .filter((o) => ids[ship].includes(o.id))
               .reduce((n, o) => n + o.skills.find((s) => s.skillId === goal.skillId)!.level, 0)
+            levels += Math.min(10, level)
+            overflow += Math.max(0, level - 10)
             if (level < goal.targetLevel) {
               missing++
               deficit += goal.targetLevel - level
             }
           }
+          if (before !== missing) incomplete++
         }
-        return missing * 10000 + deficit * 100 + changes
+        return [
+          incomplete,
+          missing,
+          deficit,
+          ids[0].length + ids[1].length,
+          40 - levels,
+          overflow,
+          changes,
+        ]
+          .map((n) => String(n).padStart(2, '0'))
+          .join('/')
       }
-      let optimum = Infinity
+      let optimum = 'z'
       for (let choice = 0; choice < 3 ** 6; choice++) {
         const ids: string[][] = [[], [], []]
         input.officers.forEach((o, i) => ids[Math.floor(choice / 3 ** i) % 3].push(o.id))
-        optimum = Math.min(optimum, score(ids))
+        const value = score(ids)
+        if (value < optimum) optimum = value
       }
       expect(score(plan.ships.map((s) => [...s.officerIds]))).toBe(optimum)
     }
@@ -254,5 +343,34 @@ describe('戰鬥聯合配隊', () => {
     const ids = step.value.ships.flatMap((s) => s.officerIds)
     expect(new Set(ids).size).toBe(77)
     expect(step.value.ships.every((s) => s.officerIds.length === 11)).toBe(true)
+  })
+})
+
+describe('真實名冊的戰鬥方案保底', () => {
+  const roster = createRequire(import.meta.url)(
+    '../../miniprogram/subpkg-fleet/generated/fleet-officers.js',
+  ) as RuntimeFleetOfficer[]
+  const run = (goals: number[][]) => {
+    const input = setup()
+    input.omittedShipIds = ['ship-2']
+    input.officers = roster
+    input.fleet.ships[0].targets = goals.map(([id, n]) => target('skill_skill' + id, n))
+    return solve(input)
+  }
+  it('舊版能全達標的五目標不得退回四項', () => {
+    const plan = run([
+      [500916, 4],
+      [501306, 3],
+      [501086, 2],
+      [500856, 5],
+      [100040, 4],
+    ])
+    expect(plan.summary).toMatchObject({ complete: 1, achieved: 5, deficit: 0 })
+    expect(plan.ships[0].officerIds.length).toBeLessThanOrEqual(11)
+  })
+  it('有限搜尋也要補做逐席替換，不漏同目標的高被動人選', () => {
+    const plan = run([[500866, 10]])
+    expect(plan.summary).toMatchObject({ achieved: 1, count: 10, combat: 10 })
+    expect(plan.summary.passiveLevels).toBeGreaterThanOrEqual(83)
   })
 })

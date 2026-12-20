@@ -432,3 +432,54 @@
   font-size: var(--uwo-font-size-supporting);
   margin-top: var(--uwo-space-2);
 }
+
+.trade-exchange__materials {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--uwo-space-2);
+  margin-top: var(--uwo-space-3);
+}
+
+.trade-exchange__material {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 88rpx;
+  padding: var(--uwo-space-2) var(--uwo-space-3);
+  gap: var(--uwo-space-2);
+  color: var(--uwo-color-ink);
+  background: var(--uwo-color-surface-muted);
+  border-radius: var(--uwo-radius-control);
+  font-size: var(--uwo-font-size-supporting);
+  font-weight: 600;
+}
+
+.trade-exchange__icon {
+  width: 48rpx;
+  height: 48rpx;
+  flex-shrink: 0;
+}
+
+.trade-exchange__fallback {
+  flex: 0 0 3em;
+  font-size: var(--uwo-font-size-minimum-action);
+  color: var(--uwo-color-text-secondary);
+  line-height: 1.2;
+}
+
+.trade-exchange__name {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.trade-exchange__expired {
+  color: var(--uwo-color-danger);
+  font-weight: 600;
+}
+
+.trade-port-card__conditions {
+  margin: var(--uwo-space-2) 0;
+  color: var(--uwo-color-accent-text);
+  font-size: var(--uwo-font-size-supporting);
+}

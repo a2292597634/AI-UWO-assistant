@@ -1,7 +1,7 @@
 import { gameMonthAt } from '../../domain/game-month'
 import { presentTradeDetail } from '../../presenters/trade-season-presenter'
 import type { TradeDetailPageState } from '../../presenters/trade-season-presenter'
-import { getTradeReference } from '../../runtime/trade-data-store'
+import { getTradeGoods, getTradeReference } from '../../runtime/trade-data-store'
 import { getTradeDetail } from '../../runtime/trade-detail-store'
 
 interface TradeDetailPageData extends TradeDetailPageState {
@@ -19,6 +19,9 @@ interface TradeDetailPageController {
 
 interface TradeDetailPageInstanceState {
   tradeId: string | null
+  renderedDay?: number
+  failedMaterialIds: Set<string>
+  navigating?: boolean
   retryCount: number
 }
 
@@ -27,7 +30,7 @@ const pageStateByInstance = new WeakMap<object, TradeDetailPageInstanceState>()
 const getPageState = (page: object): TradeDetailPageInstanceState => {
   let state = pageStateByInstance.get(page)
   if (!state) {
-    state = { tradeId: null, retryCount: 0 }
+    state = { tradeId: null, retryCount: 0, failedMaterialIds: new Set() }
     pageStateByInstance.set(page, state)
   }
   return state
@@ -49,6 +52,7 @@ const emptyView: TradeDetailPageState = {
   legend: { season: [], status: [] },
   exchanges: [],
   preferredPorts: '',
+  barterOnly: false,
   hasPorts: false,
   seasonDataPending: false,
   emptyMessage: '目前沒有固定銷售港口矩陣',
@@ -56,12 +60,37 @@ const emptyView: TradeDetailPageState = {
 
 const monthLabels = Array.from({ length: 12 }, (_, index) => `${index + 1}月`)
 
+// 配方已含名稱、數量和連結。即使清單索引無法載入，仍保留全部文字及操作。
+const materialIcons = (failed: ReadonlySet<string>) => {
+  try {
+    return new Map(
+      getTradeGoods()
+        .filter((g) => !failed.has(g.id))
+        .map((g) => [g.id, g.iconPath]),
+    )
+  } catch {
+    return new Map<string, string>()
+  }
+}
+
+// 期限在北京零時切換，遊戲月份則在 09:00 切換。
+const beijingDay = (now: number) => Math.floor((now + 8 * 3600000) / 86400000)
+const buildView = (state: TradeDetailPageInstanceState, tradeId: string, now: number) => {
+  const detail = getTradeDetail(tradeId)
+  if (!detail) return null
+  const icons = detail.exchanges?.length ? materialIcons(state.failedMaterialIds) : undefined
+  const view = presentTradeDetail(detail, getTradeReference(), gameMonthAt(now), now, icons)
+  state.renderedDay = beijingDay(now)
+  return view
+}
+
 const loadDetail = (
   page: TradeDetailPageController,
   options: Record<string, string | undefined>,
 ): void => {
   const state = getPageState(page)
   const tradeId = options.id?.trim() ?? ''
+  if (state.tradeId !== tradeId) state.failedMaterialIds.clear()
   state.tradeId = tradeId || null
 
   if (!tradeId) {
@@ -79,8 +108,8 @@ const loadDetail = (
   page.setData({ loading: true, pageError: null, retryAvailable: false })
 
   try {
-    const detail = getTradeDetail(tradeId)
-    if (!detail) {
+    const view = buildView(state, tradeId, Date.now())
+    if (!view) {
       page.setData({
         loading: false,
         pageError: `找不到貿易品「${tradeId}」的資料。`,
@@ -89,8 +118,6 @@ const loadDetail = (
       return
     }
 
-    const reference = getTradeReference()
-    const view = presentTradeDetail(detail, reference, gameMonthAt(Date.now()))
     page.setData({
       ...view,
       monthLabels,
@@ -99,7 +126,7 @@ const loadDetail = (
       pageError: null,
       retryAvailable: false,
     })
-    wx.setNavigationBarTitle({ title: detail.name || '貿易品詳情' })
+    wx.setNavigationBarTitle({ title: view.title.name || '貿易品詳情' })
   } catch {
     page.setData({
       loading: false,
@@ -109,20 +136,18 @@ const loadDetail = (
   }
 }
 
-const refreshCurrentMonth = (page: TradeDetailPageController): void => {
+const refreshTradeDetail = (page: TradeDetailPageController): void => {
   const state = getPageState(page)
   if (!state.tradeId || page.data.loading || page.data.pageError) return
 
-  const currentGameMonth = gameMonthAt(Date.now())
-  if (page.data.currentGameMonth === currentGameMonth) return
-
+  const now = Date.now()
+  if (page.data.currentGameMonth === gameMonthAt(now) && state.renderedDay === beijingDay(now))
+    return
   try {
-    const detail = getTradeDetail(state.tradeId)
-    if (!detail) return
-
-    const reference = getTradeReference()
+    const view = buildView(state, state.tradeId, now)
+    if (!view) return
     page.setData({
-      ...presentTradeDetail(detail, reference, currentGameMonth),
+      ...view,
       monthLabels,
       loading: false,
       pageError: null,
@@ -150,9 +175,43 @@ Page({
   },
 
   onShow() {
-    refreshCurrentMonth(this)
+    getPageState(this).navigating = false
+    refreshTradeDetail(this)
   },
 
+  onMaterialIconError(event: WechatMiniprogram.BaseEvent) {
+    const id = event.currentTarget.dataset.materialId
+    const state = getPageState(this)
+    if (!id || state.failedMaterialIds.has(id)) return
+    state.failedMaterialIds.add(id)
+    this.setData({
+      exchanges: this.data.exchanges.map((o) => ({
+        ...o,
+        materials: o.materials.map((m) =>
+          m.id === id ? { ...m, iconPath: '', iconFailed: true } : m,
+        ),
+      })),
+    })
+  },
+
+  onMaterialTap(event: WechatMiniprogram.BaseEvent) {
+    const id = event.currentTarget.dataset.materialId
+    const state = getPageState(this)
+    if (
+      state.navigating ||
+      !id ||
+      !this.data.exchanges.some((o) => o.materials.some((m) => m.id === id))
+    )
+      return
+    state.navigating = true
+    wx.navigateTo({
+      url: '/subpkg-trade/pages/detail/index?id=' + encodeURIComponent(id),
+      fail: () => {
+        state.navigating = false
+        wx.showToast({ title: '無法開啟材料詳情，請返回後重試', icon: 'none' })
+      },
+    })
+  },
   retryLoad() {
     const state = getPageState(this)
     if (!state.tradeId || state.retryCount >= 1) return

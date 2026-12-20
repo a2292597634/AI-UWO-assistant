@@ -12,6 +12,7 @@
     "miniprogram/runtime/fleet-calculation.ts",
     "miniprogram/runtime/fleet-exit-guard.ts",
     "miniprogram/domain/fleet-solver-core.ts",
+    "miniprogram/contracts/fleet-proposal.ts",
     "miniprogram/domain/adventure-fleet-solver.ts"
   ],
   "state": "normal",

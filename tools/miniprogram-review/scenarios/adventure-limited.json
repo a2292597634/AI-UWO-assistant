@@ -1,0 +1,163 @@
+{
+  "name": "冒險有限搜尋的提示與取消",
+  "entry": "/pages/adventure-fleet/index",
+  "watchPaths": [
+    "miniprogram/pages/adventure-fleet/",
+    "miniprogram/components/fleet-calculation-panel/",
+    "miniprogram/components/result-preview-sheet/",
+    "miniprogram/components/skill-picker-sheet/",
+    "miniprogram/components/skill-icon/",
+    "miniprogram/presenters/adventure-fleet-presenter.ts",
+    "miniprogram/presenters/fleet-proposal-presenter.ts",
+    "miniprogram/runtime/fleet-calculation.ts",
+    "miniprogram/runtime/fleet-exit-guard.ts",
+    "miniprogram/domain/fleet-solver-core.ts",
+    "miniprogram/contracts/fleet-proposal.ts",
+    "miniprogram/domain/adventure-fleet-solver.ts"
+  ],
+  "state": "normal",
+  "fixture": "ownership",
+  "devices": ["iphone-small", "iphone-standard", "android-large"],
+  "steps": [
+    {
+      "action": "waitFor",
+      "selector": ".fleet-context",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "tap",
+      "selector": ".target-actions .ui-button--secondary"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".skill-picker-sheet--sheet",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "tap",
+      "selector": ".skill-picker-sheet--sheet .skill-picker-sheet__select[data-id=\"skill_skill200881\"]"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".panel-heading__count",
+        "equals": "1 項"
+      }
+    },
+    {
+      "action": "assertExists",
+      "selector": ".skill-picker-sheet--sheet",
+      "exists": false
+    },
+    {
+      "action": "assertText",
+      "selector": ".target-row[data-skill-id=\"skill_skill200881\"] .target-row__state",
+      "contains": "目標 Lv.1"
+    },
+    {
+      "action": "assertExists",
+      "selector": ".skill-picker-sheet--sheet",
+      "exists": false
+    },
+    {
+      "action": "tap",
+      "selector": ".target-actions .ui-button--secondary"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".skill-picker-sheet--sheet",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "tap",
+      "selector": ".skill-picker-sheet--sheet .skill-picker-sheet__select[data-id=\"skill_skill200921\"]"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".panel-heading__count",
+        "equals": "2 項"
+      }
+    },
+    {
+      "action": "assertExists",
+      "selector": ".skill-picker-sheet--sheet",
+      "exists": false
+    },
+    {
+      "action": "assertText",
+      "selector": ".target-row[data-skill-id=\"skill_skill200921\"] .target-row__state",
+      "contains": "目標 Lv.1"
+    },
+    {
+      "action": "assertExists",
+      "selector": ".skill-picker-sheet--sheet",
+      "exists": false
+    },
+    {
+      "action": "tap",
+      "selector": ".target-actions .ui-button--secondary"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".skill-picker-sheet--sheet",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "tap",
+      "selector": ".skill-picker-sheet--sheet .skill-picker-sheet__select[data-id=\"skill_skill201881\"]"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".panel-heading__count",
+        "equals": "3 項"
+      }
+    },
+    {
+      "action": "assertExists",
+      "selector": ".skill-picker-sheet--sheet",
+      "exists": false
+    },
+    {
+      "action": "assertText",
+      "selector": ".target-row[data-skill-id=\"skill_skill201881\"] .target-row__state",
+      "contains": "目標 Lv.1"
+    },
+    {
+      "action": "assertExists",
+      "selector": ".skill-picker-sheet--sheet",
+      "exists": false
+    },
+    {
+      "action": "tap",
+      "selector": ".target-actions .ui-button--primary"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".result-preview-sheet__constraint",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "assertText",
+      "selector": ".result-preview-sheet__constraint",
+      "contains": "未窮舉所有組合"
+    },
+    {
+      "action": "assertText",
+      "selector": ".result-preview-sheet__summary-value",
+      "contains": "3 / 3"
+    },
+    {
+      "action": "screenshot",
+      "name": "adventure-limited"
+    },
+    {
+      "action": "tap",
+      "selector": ".result-preview-sheet__close"
+    }
+  ]
+}

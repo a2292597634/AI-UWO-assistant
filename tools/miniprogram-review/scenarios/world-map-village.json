@@ -30,6 +30,7 @@
       "action": "waitUntil",
       "condition": { "kind": "text", "selector": ".trade-detail__title", "equals": "硬毛鼠" }
     },
+    { "action": "assertVisible", "selector": ".trade-detail__title" },
     { "action": "screenshot", "name": "village-trade-details" }
   ]
 }
