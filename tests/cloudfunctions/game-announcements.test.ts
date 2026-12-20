@@ -252,3 +252,81 @@ describe('採集與查詢共用的公告內容版本', () => {
     expect(results.nextCursor).toBeNull()
   })
 })
+
+describe('微信新端制碼的請求邊界', () => {
+  const platform = {
+    APPID: 'wxd0bc7afdc9cd334a',
+    ENV: 'uwo-staging-d4guwh8hyd3932655',
+    SOURCE: 'wx_devtools',
+    OPENID: 'fixture-owner',
+  }
+  const context = { userInfo: { appId: 'untrusted' }, tcbContext: { scene: 'untrusted' } }
+
+  it.each(['battle', 'adventure', 'announcement'])(
+    '微信附加平台欄位時仍只為固定 %s 入口制碼',
+    async (target) => {
+      const calls: unknown[] = []
+      const run = api().createAnnouncementHandler(
+        {
+          detail: async (id: string) => (id === recentId ? { _id: id } : null),
+          createCode: async (options: unknown) => {
+            calls.push(options)
+            return Buffer.from([255, 216, 255, 224, 0, 1, 255, 217])
+          },
+        },
+        () => platform,
+      )
+      const article = target === 'announcement'
+      const request = {
+        action: 'shareCode',
+        target,
+        ...(article ? { id: recentId } : {}),
+        ...context,
+      }
+      expect(await run(request)).toEqual({ ok: true, data: { base64: '/9j/4AAB/9k=' } })
+      expect(calls).toEqual([
+        expect.objectContaining({
+          scene: article ? recentId : target,
+          checkPath: true,
+          envVersion: 'release',
+        }),
+      ])
+    },
+  )
+
+  it('平台欄位不能授予身分、繞過文章存在性檢查或改寫路由', async () => {
+    const serve = (identity: object) =>
+      api().createAnnouncementHandler(
+        {
+          detail: async () => null,
+          createCode: async () => {
+            throw Error('不應制碼')
+          },
+        },
+        () => identity,
+      )
+    const request = {
+      action: 'shareCode',
+      target: 'battle',
+      userInfo: platform,
+      tcbContext: platform,
+    }
+    expect(await serve({})(request)).toEqual({ ok: false, code: 'FORBIDDEN' })
+    expect(await serve(platform)({ ...request, target: 'announcement', id: olderId })).toEqual({
+      ok: false,
+      code: 'NOT_FOUND',
+    })
+    for (const extra of [
+      { page: 'other' },
+      { scene: 'other' },
+      { id: olderId },
+      { owner: 'other' },
+      { envVersion: 'trial' },
+    ]) {
+      expect(await serve(platform)({ ...request, ...extra })).toEqual({
+        ok: false,
+        code: 'INVALID_INPUT',
+      })
+    }
+  })
+})
