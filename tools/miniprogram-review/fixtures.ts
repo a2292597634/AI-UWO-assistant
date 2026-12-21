@@ -3,6 +3,7 @@ import type { ReviewAdapter } from './adapter'
 
 export const REVIEW_FIXTURE_NAMES = [
   'ownership',
+  'fleet-config-load',
   'error-report-review',
   'error-report-mine',
   'coupon-success',
@@ -35,6 +36,33 @@ export const installReviewFixture = async (
   }
   return { restore: () => adapter.restoreFixture!() }
 }
+
+// 最近一套無效，讓兩個真實頁面經由登入、等待和改選恢復。只接受查詢。
+// 開發工具逐項查詢真實元件，預留載入狀態的斷言與截圖時間，仍短於頁面的 15 秒上限。
+const fleetLoadFixture = `
+    if(!nativeApp)throw new Error('配置驗收只限已隔離的新端');
+    var roster=${JSON.stringify(Object.keys(rules))};
+    var stamp='2026-12-20T00:00:00Z';
+    replace(wx.cloud,'callFunction',function(input){
+      var data=input.data||{};
+      if(input.name!=='fleet-config')return Promise.resolve(failure());
+      if(data.action==='ownership' && !data.version)return Promise.resolve(success({key:'review',version:1,known:roster,owned:roster,regularExcluded:[]}));
+      if(data.action==='authenticate')return Promise.resolve(success({authenticated:true}));
+      if(data.action==='listUnclassifiedConfigs')return Promise.resolve(success([]));
+      var good={configId:'available',name:'備用艦隊',scope:data.scope,version:1,updatedAt:stamp,lastUsedAt:stamp};
+      var bad=Object.assign({},good,{configId:'invalid',name:'舊版配置',lastUsedAt:'2026-12-21T00:00:00Z'});
+      if(data.action==='listMyConfigs')return Promise.resolve(success([good,bad]));
+      if(data.action==='loadConfig' && data.configId===bad.configId)
+        return new Promise(function(resolve){setTimeout(function(){resolve({result:{ok:false,code:'invalid-state',message:'配置資料無效'}});},10000);});
+      if(data.action==='loadConfig' && data.configId===good.configId){
+        var ships=Array.from({length:7},function(_,i){return {id:'ship-'+(i+1),label:(i+1)+'號船',mode:'auto',officerIds:[],targets:[],lockedOfficerIds:[],removedOfficerIds:[],needsReview:false};});
+        ships[0].officerIds=['officer_chast089','officer_chast093','officer_chast095'];
+        if(data.scope==='adventure') ships[0].targets=[{id:'explore',skillId:'skill_skill200921',targetLevel:1},{id:'observe',skillId:'skill_skill200881',targetLevel:1}];
+        return Promise.resolve(success(Object.assign({},good,{schemaVersion:1,createdAt:stamp,fleetState:{ships:ships,bannedOfficerIds:[]}})));
+      }
+      return Promise.resolve(failure());
+    });
+    return 'uwo-review-fixture:'+name;`
 
 // 僅固定工具源碼可送入 evaluate；場景不得提供腳本或檔案路徑。
 export const fixtureInstallSource = (name: ReviewFixtureName): string => {
@@ -75,7 +103,7 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
       if(typeof wx.requestSubscribeMessage==='function')isolate('requestSubscribeMessage',function(){throw new Error('禁止真實授權');});
       if(typeof wx.createRewardedVideoAd==='function')isolate('createRewardedVideoAd',function(){throw new Error('禁止真實廣告');});
     }
-    if(name==='ownership'){
+    ${name === 'fleet-config-load' ? fleetLoadFixture : ''}if(name==='ownership'){
       var ids=${name === 'ownership' ? JSON.stringify(Object.keys(rules)) : '[]'}, value={key:'review',version:1,known:ids,owned:ids,regularExcluded:[]}, memo=null;
       var get=wx.getStorageSync, set=wx.setStorageSync;
       marker.read=Object.getOwnPropertyDescriptor(wx,'getStorageSync');

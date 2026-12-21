@@ -273,8 +273,8 @@ function createRepository(db) {
         ? result.data
         : result.data.filter((item) => getStoredScope(item) === scope)
     return records.sort((a, b) => {
-      const aTime = a.updatedAt ?? ''
-      const bTime = b.updatedAt ?? ''
+      const aTime = typeof a.updatedAt === 'string' ? a.updatedAt : ''
+      const bTime = typeof b.updatedAt === 'string' ? b.updatedAt : ''
       return bTime.localeCompare(aTime)
     })
   }
@@ -547,15 +547,13 @@ function createRepository(db) {
     })
   }
 
-  /**
-   * Update the lastUsedAt timestamp without incrementing version.
-   * @param {string} ownerUid
-   * @param {string} configId
-   * @param {string} updatedAt
-   */
-  async function touchLastUsed(ownerUid, configId, updatedAt) {
+  // 只標記本次已驗證的版本。並發改名、換分類或刪除後不能回報載入成功。
+  async function touchLastUsed(ownerUid, configId, lastUsedAt, scope, version) {
     await ensureCollection()
-    await collection.where({ ownerUid, configId }).update({ data: { lastUsedAt: updatedAt } })
+    const result = await collection
+      .where({ ownerUid, configId, scope, version })
+      .update({ data: { lastUsedAt } })
+    return result?.stats?.updated === 1
   }
 
   return {

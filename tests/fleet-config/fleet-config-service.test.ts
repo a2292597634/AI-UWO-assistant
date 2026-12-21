@@ -162,14 +162,15 @@ function createMemoryRepo() {
     async touchLastUsed(
       ownerUid: string,
       configId: string,
-      updatedAt: string,
-      scope?: ConfigScope,
+      lastUsedAt: string,
+      scope: ConfigScope,
+      version: number,
     ) {
       const k = key(ownerUid, configId)
       const existing = records.get(k)
-      if (existing && (scope === undefined || getStoredScope(existing) === scope)) {
-        records.set(k, { ...existing, lastUsedAt: updatedAt })
-      }
+      if (!existing || existing.scope !== scope || existing.version !== version) return false
+      records.set(k, { ...existing, lastUsedAt })
+      return true
     },
     async classifyIfVersionAndConstraints(
       ownerUid: string,
@@ -832,6 +833,11 @@ describe('FleetConfigService dispatch', () => {
     })
 
     expect(adventure.ok).toBe(true)
+    if (adventure.ok) {
+      await expect(
+        dispatch('loadConfig', { scope: 'adventure', configId: adventure.data.configId }),
+      ).resolves.toMatchObject({ ok: true, data: { fleetState: createStateWithTargets(30) } })
+    }
     expect(adventureTooMany).toMatchObject({ ok: false, code: 'invalid-state' })
     expect(battleTooMany).toMatchObject({ ok: false, code: 'invalid-state' })
   })

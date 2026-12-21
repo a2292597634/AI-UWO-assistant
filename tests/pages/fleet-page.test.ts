@@ -1984,6 +1984,7 @@ describe('配置衝突綁定操作與對象', () => {
         data: {
           action: string
           configId: string
+          expectedVersion?: number
           force?: boolean
           fleetState?: ReturnType<typeof createFleetState>
         }
@@ -2012,13 +2013,15 @@ describe('配置衝突綁定操作與對象', () => {
           }
         if (data.action === 'loadConfig')
           return { result: { ok: true, data: structuredClone(records.get(data.configId)) } }
-        if (data.action === action && !data.force) {
+        if (data.action === action && records.get(data.configId)?.version === 1) {
           // 模擬前置讀取後、CAS 提交前另一裝置變更版本，L 仍未分類。
           const current = records.get(data.configId)!
           records.set(data.configId, { ...current, version: current.version + 1 })
           return { result: { ok: false, code: 'conflict', message: '版本衝突' } }
         }
         if (data.action === 'updateConfig') {
+          if (!data.force && data.expectedVersion !== records.get(data.configId)?.version)
+            return { result: { ok: false, code: 'conflict', message: '版本衝突' } }
           writes.push(structuredClone(data))
           const current = records.get(data.configId)!
           const updated = {
@@ -2105,7 +2108,26 @@ describe('配置衝突綁定操作與對象', () => {
     },
   )
 
-  it('合法 update 衝突 force 仍保存同一配置與捕獲快照', async () => {
+  it('確認覆蓋後雲端再次變動，不可追寫到比確認時更新的版本', async () => {
+    const { page, records, writes } = await setupConflict('updateConfig')
+    page.onModeTap({ currentTarget: { dataset: {} }, detail: { mode: 'manual' } } as never)
+    await page.onConfigSave()
+    let confirm!: (result: { confirm: boolean }) => Promise<void>
+    wxStub.showModal.mockImplementation(({ success }) => {
+      confirm = success
+    })
+    await page.onConflictForceOverwrite()
+    await vi.waitFor(() => expect(confirm).toBeTypeOf('function'))
+    const v3 = { ...records.get('A')!, version: 3, name: '別台裝置的新存檔' }
+    records.set('A', v3)
+    await confirm({ confirm: true })
+    expect(writes).toHaveLength(0)
+    expect(records.get('A')).toEqual(v3)
+    expect(page.data.configStatus).toBe('unsaved')
+    expect(page.data.showConflictDialog).toBe(true)
+  })
+
+  it('確認後以剛讀取的雲端版本保存同一配置與捕獲快照', async () => {
     const { page, records, writes } = await setupConflict('updateConfig')
     page.onModeTap({ currentTarget: { dataset: {} }, detail: { mode: 'manual' } } as never)
     await page.onConfigSave()
@@ -2116,8 +2138,8 @@ describe('配置衝突綁定操作與對象', () => {
     expect(writes).toHaveLength(1)
     expect(writes[0]).toMatchObject({
       configId: 'A',
-      expectedVersion: 1,
-      force: true,
+      expectedVersion: 2,
+      force: false,
       fleetState: {
         ships: [
           expect.objectContaining({ mode: 'manual' }),
@@ -2149,7 +2171,7 @@ describe('配置衝突綁定操作與對象', () => {
       wxStub.showModal.mockImplementation((options: { success?: typeof confirm }) => {
         confirm = options.success!
       })
-      page.onConflictForceOverwrite()
+      await page.onConflictForceOverwrite()
       if (change === 'edit')
         page.onModeTap({ currentTarget: { dataset: {} }, detail: { mode: 'manual' } } as never)
       if (change === 'switch') {
@@ -2689,6 +2711,8 @@ describe('放棄修改先還原保存基線', () => {
           ),
         ).toHaveLength(2)
       }
+      // 請求送出不表示已收到失敗回覆，等待配置操作結束再新建。
+      await vi.waitFor(() => expect(page.data.configBusy).toBe(''))
       page.onConfigNew()
       expect(page.data.showUnsavedGuard).toBe(false)
       expect(page.data.activeConfigId).toBeNull()

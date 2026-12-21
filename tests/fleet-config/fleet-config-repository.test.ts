@@ -1,6 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { createFleetState } from '../../miniprogram/domain/battle-fleet'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
+const { createFleetConfigService } =
+  require('../../cloudfunctions/fleet-config/fleet-config-service') as {
+    createFleetConfigService: (repo: FleetConfigRepository) => {
+      dispatch(action: string, payload: object, ownerUid: string): Promise<unknown>
+    }
+  }
 const { createRepository, getStoredScope } =
   require('../../cloudfunctions/fleet-config/fleet-config-repository') as {
     createRepository: (db: FakeDatabase) => FleetConfigRepository
@@ -54,6 +61,7 @@ interface FakeDatabase {
 }
 
 interface FleetConfigRepository {
+  findByOwnerAndId(ownerUid: string, configId: string): Promise<StoredRecord | null>
   listByOwner(
     ownerUid: string,
     scope?: 'battle' | 'adventure' | 'unclassified',
@@ -426,6 +434,200 @@ describe('Fleet config repository atomic constraints', () => {
 
     expect(result).toEqual({ ok: false, code: 'duplicate-name' })
   })
+})
+
+describe('配置摘要隔離', () => {
+  const stamp = '2020-01-01T00:00:00.000Z'
+  const row = (id: string, patch: Partial<StoredRecord> = {}) => ({
+    ...makeRecord('owner_a', id, '配置' + id),
+    lastUsedAt: stamp,
+    updatedAt: stamp,
+    ...patch,
+  })
+
+  async function prepare(records: StoredRecord[]) {
+    const db = createFakeDatabase()
+    const configs = db.collection('fleet_configs')
+    for (const [index, data] of records.entries()) await configs.doc(String(index)).set({ data })
+    const repo = createRepository(db)
+    const service = createFleetConfigService(repo)
+    const list = (scope: string) =>
+      scope === 'unclassified'
+        ? service.dispatch('listUnclassifiedConfigs', {}, 'owner_a')
+        : service.dispatch('listMyConfigs', { scope }, 'owner_a')
+    return { configs, repo, list }
+  }
+
+  it.each(['battle', 'adventure', 'unclassified'] as const)(
+    '%s 只隔離無法顯示的摘要，保留可見順序、原始存檔和其他分類',
+    async (scope) => {
+      const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      const stored = scope === 'unclassified' ? undefined : scope
+      const other = scope === 'battle' ? 'adventure' : 'battle'
+      const recent = '2026-01-01T00:00:00.000Z'
+      const { configs, list } = await prepare([
+        row('舊', { scope: stored, schemaVersion: 2 }),
+        row('壞時間', { scope: stored, updatedAt: 123 }),
+        row('壞版本', { scope: stored, version: 0 }),
+        row('空時間', { scope: stored, updatedAt: '' }),
+        row('缺時間', { scope: stored, lastUsedAt: undefined }),
+        row('無名稱', { scope: stored, name: '' }),
+        row('無編號', { scope: stored, configId: '' }),
+        row('新', { scope: stored, updatedAt: recent, version: 3 }),
+        row('別類', { scope: other }),
+        row('別人', { scope: stored, ownerUid: 'owner_b' }),
+      ])
+      const before = structuredClone(await configs.where({}).get())
+      await expect(list(scope)).resolves.toEqual({
+        ok: true,
+        data: [
+          {
+            configId: '新',
+            name: '配置新',
+            scope,
+            version: 3,
+            updatedAt: recent,
+            lastUsedAt: stamp,
+          },
+          {
+            configId: '舊',
+            name: '配置舊',
+            scope,
+            version: 1,
+            updatedAt: stamp,
+            lastUsedAt: stamp,
+          },
+        ],
+      })
+      expect(warning.mock.calls).toEqual([
+        ['[fleet-config] invalid-summary', { scope, skipped: 6 }],
+      ])
+      await expect(list(other)).resolves.toMatchObject({ ok: true, data: [{ configId: '別類' }] })
+      expect(await configs.where({}).get()).toEqual(before)
+    },
+  )
+
+  it('分類全壞時回報錯誤，未分類全壞也不阻斷另一分類', async () => {
+    const { list } = await prepare([
+      row('壞', { version: 0 }),
+      row('舊', { scope: undefined, lastUsedAt: 1 }),
+      row('好', { scope: 'adventure' }),
+    ])
+    await expect(list('battle')).resolves.toMatchObject({ ok: false, code: 'invalid-state' })
+    await expect(list('adventure')).resolves.toMatchObject({ ok: true, data: [{ configId: '好' }] })
+    await expect(list('unclassified')).resolves.toEqual({ ok: true, data: [] })
+  })
+
+  it('當前分類全壞也須保留未分類舊檔的入口', async () => {
+    const { list } = await prepare([row('壞', { version: 0 }), row('舊', { scope: undefined })])
+    await expect(list('battle')).resolves.toEqual({ ok: true, data: [] })
+    await expect(list('unclassified')).resolves.toMatchObject({
+      ok: true,
+      data: [{ configId: '舊' }],
+    })
+  })
+
+  it('只有損壞的未分類記錄時，不能把清單當成從未保存', async () => {
+    const { list } = await prepare([row('舊', { scope: undefined, version: 0 })])
+    await expect(list('adventure')).resolves.toMatchObject({ ok: false, code: 'invalid-state' })
+  })
+
+  it('摘要隱藏不解除同名約束，也不釋放配置名額', async () => {
+    const { repo, list } = await prepare([
+      row('壞', { version: 0 }),
+      ...Array.from({ length: 8 }, (_, i) => row(String(i))),
+    ])
+    await list('battle')
+    await expect(
+      repo.insertWithConstraints(row('新', { name: '配置壞', normalizedName: '配置壞' }), 10),
+    ).resolves.toEqual({ ok: false, code: 'duplicate-name' })
+    await expect(repo.insertWithConstraints(row('新'), 10)).resolves.toMatchObject({ ok: true })
+    await expect(repo.insertWithConstraints(row('超額'), 10)).resolves.toEqual({
+      ok: false,
+      code: 'limit-reached',
+    })
+  })
+})
+
+describe.each(['loadConfig', 'setLastUsedConfig'])('%s 最近使用時間', (action) => {
+  const stamp = '2020-01-01T00:00:00.000Z'
+
+  async function prepare(patch: Partial<StoredRecord> = {}) {
+    const db = createFakeDatabase()
+    const repo = createRepository(db)
+    const doc = db.collection('fleet_configs').doc('A')
+    const record = {
+      ...makeRecord('owner_a', 'cfg_1', '配置A'),
+      schemaVersion: 1,
+      fleetState: createFleetState(),
+      createdAt: stamp,
+      updatedAt: stamp,
+      lastUsedAt: stamp,
+      ...patch,
+    }
+    await doc.set({ data: record })
+    const service = createFleetConfigService(repo)
+    const open = (scope = 'battle') =>
+      service.dispatch(action, { scope, configId: 'cfg_1' }, 'owner_a')
+    return { repo, doc, record, open }
+  }
+
+  it.each(['battle', 'adventure'] as const)(
+    '%s 只更新使用時間，舊檔可缺少標準名稱',
+    async (scope) => {
+      const { doc, record, open } = await prepare({ scope, version: 3, normalizedName: undefined })
+      const result = await open(scope)
+      const saved = (await doc.get()).data!
+      expect(saved.lastUsedAt).not.toBe(stamp)
+      expect(saved).toEqual({ ...record, _id: 'A', lastUsedAt: saved.lastUsedAt })
+      expect(result).toMatchObject({
+        ok: true,
+        data:
+          action === 'loadConfig'
+            ? { lastUsedAt: saved.lastUsedAt, version: 3 }
+            : { updated: true },
+      })
+    },
+  )
+
+  it.each([
+    { schemaVersion: 2 },
+    { fleetState: { ships: [], bannedOfficerIds: [] } },
+    { version: 0 },
+    { normalizedName: '另一配置' },
+    { createdAt: '失效' },
+    { updatedAt: '' },
+    { lastUsedAt: 1 },
+    { extra: '客戶端不支援的欄位' },
+  ])('壞檔 %j 不得提升為最近使用', async (patch) => {
+    const { doc, record, open } = await prepare(patch)
+    const result = await open()
+    expect((await doc.get()).data).toEqual({ ...record, _id: 'A' })
+    expect(result).toMatchObject({ ok: false, code: 'invalid-state' })
+  })
+
+  it('未分類舊檔不能直接設為最近使用', async () => {
+    const { doc, open } = await prepare({ scope: undefined })
+    await expect(open()).resolves.toMatchObject({ ok: false, code: 'not-found' })
+    expect((await doc.get()).data?.lastUsedAt).toBe(stamp)
+  })
+
+  it.each([null, { version: 2 }, { scope: 'adventure' }, { ownerUid: 'owner_b' }] as const)(
+    '讀取後刪除或改成 %j 不得更新或回傳舊版',
+    async (patch) => {
+      const { repo, doc, record, open } = await prepare()
+      const find = repo.findByOwnerAndId
+      repo.findByOwnerAndId = async (...args) => {
+        const snapshot = await find(...args)
+        if (patch) await doc.set({ data: { ...record, ...patch } })
+        else await doc.remove()
+        return snapshot
+      }
+      const result = await open()
+      expect((await doc.get()).data?.lastUsedAt).toBe(patch ? stamp : undefined)
+      expect(result).toMatchObject({ ok: false, code: 'conflict' })
+    },
+  )
 })
 
 describe('Fleet config repository optimistic locking', () => {

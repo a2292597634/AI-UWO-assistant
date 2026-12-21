@@ -1,3 +1,19 @@
+import {
+  beginConfigOperation,
+  canStartConfig,
+  configTarget,
+  dismissPrompt,
+  editorStatus,
+  invalidateAfterEdit,
+  matchesTarget,
+  requestConfig,
+  readOverwriteTarget,
+  saveFleet,
+  sameConfig,
+  type ConfigBusy,
+  type ConfigEditor,
+  type SaveAction,
+} from '../../runtime/fleet-config-editor'
 import { foreground, inVisit, type Visit } from '../../runtime/foreground'
 import { onFleetAccessDenied } from '../../runtime/fleet-config-service'
 import { ownership } from '../../runtime/ownership-service'
@@ -50,7 +66,6 @@ import { buildSkillSheet } from '../../presenters/skill-sheet'
 import {
   buildConfigModalData,
   DEFAULT_CONFIG_NAME,
-  deriveConfigStatus,
   resolveConfigAction,
   validateConfigName,
 } from '../../presenters/config-management-presenter'
@@ -67,7 +82,6 @@ import {
   type FleetConfigRecord,
 } from '../../contracts/fleet-config'
 import { getFleetConfigService, FleetConfigError } from '../../runtime/fleet-config-service'
-import type { FleetConfigService } from '../../runtime/fleet-config-service'
 import type { FleetConfigSummary } from '../../contracts/fleet-config'
 import type { FleetState, FleetShipState } from '../../contracts/battle-fleet'
 import type { RuntimeSkill } from '../../contracts/runtime-data'
@@ -102,13 +116,14 @@ interface FleetPageData extends AdventureFleetPageData {
   accountCheck: string
   authStatus: 'guest' | 'authenticated' | 'loading'
   configName: string
-  configStatus: 'saved' | 'unsaved' | 'new'
+  configStatus: 'saved' | 'unsaved' | 'new' | 'unconfirmed'
   activeConfigId: string | null
   configList: FleetConfigSummary[]
   unclassifiedConfigs: FleetConfigSummary[]
   configListState: ConfigListState
   configListError: string | null
   configLoadError: string | null
+  configBusy: ConfigBusy
   expanded: boolean
   showNameModal: boolean
   showUnsavedGuard: boolean
@@ -135,8 +150,7 @@ interface FleetPageData extends AdventureFleetPageData {
 
 // ── 页面状态 ──
 
-interface FleetPageState {
-  fleet: FleetState
+interface FleetPageState extends ConfigEditor {
   adventureOfficers: readonly AdventureFleetOfficer[]
   skills: Readonly<Record<string, RuntimeSkill>>
   manualSkillId: string | null
@@ -145,32 +159,20 @@ interface FleetPageState {
   assetRetryCount: number
   // 配置追踪
   authStatus: 'guest' | 'authenticated' | 'loading'
-  activeConfigId: string | null
-  configName: string
-  configVersion: number
   configList: FleetConfigSummary[]
   unclassifiedConfigs: FleetConfigSummary[]
-  savedFleetState: string | null
-  isDirty: boolean
   exitGuard: ReturnType<typeof createFleetExitGuard>
-  configService: FleetConfigService
-  pendingAction: PendingFleetAction | null
-  configOperationVersion: number
   configListRequestVersion: number
-  conflictContext: FleetConfigConflict | null
-  retryLoadConfigId: string | null
   calculationRunner: FleetCalculationRunner<FleetProposal>
   calculationTaskId: number
   calculationIsCurrent: (() => boolean) | null
+  shareIsCurrent?: () => boolean
   unownedOfficerIds: readonly string[]
   ownershipRefreshing?: boolean
   ownershipStamp?: string
   verifiedOwner?: string
   configVisit?: Visit
-  denied?: boolean
   stopAccessWatch?: () => void
-  hidden: boolean
-  unloaded: boolean
   proposal: FleetProposal | null
   undoFleetState: FleetState | null
 }
@@ -263,12 +265,6 @@ const cancelCalculation = (
     })
 }
 
-const beginConfigOperation = (state: FleetPageState): number => {
-  state.conflictContext = null
-  state.configOperationVersion += 1
-  return state.configOperationVersion
-}
-
 const isCurrentConfigOperation = (state: FleetPageState, version: number): boolean =>
   state.configOperationVersion === version
 
@@ -352,11 +348,34 @@ const resolveShareError = (error: unknown): string => {
   return '分享图生成失败，请重试'
 }
 
+const clearSharePreview = (page: FleetPageLike, state: FleetPageState): void => {
+  state.shareIsCurrent = undefined
+  page.setData({
+    shareImagePath: '',
+    shareHasCode: false,
+    shareStatus: 'idle',
+    shareDegradedAssetCount: 0,
+    shareError: null,
+  })
+}
+
 const generateShareImage = async (page: FleetPageLike): Promise<void> => {
   const state = getState(page)
+  if (state.hidden || state.denied || page.data.accountCheck) return
+  const { activeConfigId, configName } = state
+  const snapshot = serializeFleetState(state.fleet)
+  // 同一配置也能重新匯出，舊任務不得寫回新預覽或共用畫布。
+  const isCurrent = (): boolean =>
+    state.shareIsCurrent === isCurrent &&
+    isCurrentPageState(page, state) &&
+    state.activeConfigId === activeConfigId &&
+    state.configName === configName &&
+    serializeFleetState(state.fleet) === snapshot
+  state.shareIsCurrent = isCurrent
   page.setData({
     shareStatus: 'generating' satisfies FleetShareStatus,
     shareImagePath: '',
+    shareHasCode: false,
     shareDegradedAssetCount: 0,
     shareError: null,
   })
@@ -374,15 +393,20 @@ const generateShareImage = async (page: FleetPageLike): Promise<void> => {
       shareCanvasWidth: layout.width,
       shareCanvasHeight: layout.height,
     })
+    if (!isCurrent()) return
     const canvas = await selectShareCanvas()
     const candidate = await code
+    if (!isCurrent()) return
     view.qrPath = candidate.src
-    const report = await drawFleetShareImage(canvas, view, layout)
+    const report = await drawFleetShareImage(canvas, view, layout, isCurrent)
+    if (!isCurrent()) return
     // 繪圖器在碼無法解碼時已畫好無碼頁腳，仍可分享這次的艦隊圖。
     candidate.drawn(!report.fatalAssetMissing)
     if (report.fatalAssetMissing) view.qrPath = ''
     await waitForCanvasPaint(canvas)
+    if (!isCurrent()) return
     const imagePath = await exportShareCanvas(page, canvas, layout)
+    if (!isCurrent()) return
     page.setData({
       shareStatus: 'ready',
       shareHasCode: Boolean(view.qrPath),
@@ -391,6 +415,7 @@ const generateShareImage = async (page: FleetPageLike): Promise<void> => {
       shareError: null,
     })
   } catch (error) {
+    if (!isCurrent()) return
     page.setData({ shareStatus: 'error', shareError: resolveShareError(error) })
   }
 }
@@ -433,6 +458,7 @@ const emptyPageData: FleetPageData = {
   configListState: 'idle',
   configListError: null,
   configLoadError: null,
+  configBusy: '',
   expanded: false,
   showNameModal: false,
   showUnsavedGuard: false,
@@ -488,15 +514,17 @@ const updateDirty = (page: FleetPageLike, state: FleetPageState): void => {
   if (state.calculationIsCurrent && !state.calculationIsCurrent()) {
     cancelCalculation(page, state, '條件已變更，請重新計算')
   }
-  invalidateConfigOperation(state)
-  const isDirty = computeDirty(state)
+  invalidateAfterEdit(page, state)
+  const isDirty =
+    state.saveUnconfirmed || page.data.configBusy === 'deleting' || computeDirty(state)
   state.isDirty = isDirty
   state.exitGuard.update(isDirty ? state.fleet : null)
-  page.setData({ configStatus: deriveConfigStatus(isDirty, state.activeConfigId ?? '') })
+  page.setData({ configStatus: editorStatus(state) })
 }
 
 const markClean = (page: FleetPageLike, state: FleetPageState): void => {
   state.savedFleetState = serializeFleetState(state.fleet)
+  state.saveUnconfirmed = false
   state.isDirty = false
   state.exitGuard.update(null)
   page.setData({ configStatus: 'saved' })
@@ -520,6 +548,7 @@ const applyResult = (page: FleetPageLike, next: { state: FleetState; error?: str
 
 const render = (page: FleetPageLike): void => {
   const state = getState(page)
+  if (state.shareIsCurrent && !state.shareIsCurrent()) clearSharePreview(page, state)
   if (state.calculationIsCurrent && !state.calculationIsCurrent()) {
     cancelCalculation(page, state, '條件已變更，請重新計算')
   }
@@ -551,7 +580,7 @@ const render = (page: FleetPageLike): void => {
         )
       : null,
     canUndoProposal: state.undoFleetState !== null,
-    configStatus: deriveConfigStatus(state.isDirty, state.activeConfigId ?? ''),
+    configStatus: editorStatus(state),
     conflictCanForce:
       state.conflictContext !== null &&
       canForceOverwrite(state.conflictContext, {
@@ -584,6 +613,7 @@ const syncConfigRecordToList = (
   state: FleetPageState,
   record: FleetConfigRecord,
 ): void => {
+  if (state.shareIsCurrent && !state.shareIsCurrent()) clearSharePreview(page, state)
   state.configListRequestVersion += 1
   const summary: FleetConfigSummary = {
     configId: record.configId,
@@ -605,7 +635,22 @@ const syncConfigRecordToList = (
   })
 }
 
+const saveChanges = (page: FleetPageLike, state: FleetPageState, action: SaveAction) =>
+  saveFleet(
+    page,
+    state,
+    CONFIG_SCOPE,
+    action,
+    applySavedConfig,
+    syncConfigRecordToList,
+    updateDirty,
+  )
+
 const restoreSavedFleetState = (page: FleetPageLike, state: FleetPageState): boolean => {
+  if (!state.activeConfigId && state.savedFleetState === null) {
+    doNewConfig(page)
+    return true
+  }
   const restored = state.savedFleetState
     ? parseFleetState(state.savedFleetState, CONFIG_SCOPE)
     : null
@@ -703,7 +748,10 @@ const resolvePendingAction = async (page: FleetPageLike): Promise<void> => {
 
 const checkUnsavedAndProceed = (page: FleetPageLike, action: PendingFleetAction): Promise<void> => {
   const state = getState(page)
+  if (!canStartConfig(page, state, action.type === 'load')) return Promise.resolve()
+  dismissPrompt(page, state)
   const decision = resolveConfigAction(action, state.isDirty)
+  if (decision.showUnsavedGuard) state.prompt = configTarget(state)
   state.pendingAction = decision.pendingAction
   page.setData({
     pendingAction: decision.pendingAction,
@@ -771,13 +819,21 @@ const handleConfigError = (
   }
 }
 
-const doLoadConfig = async (page: FleetPageLike, configId: string): Promise<void> => {
+const doLoadConfig = async (
+  page: FleetPageLike,
+  configId: string,
+  reloading = false,
+): Promise<void> => {
   const state = getState(page)
+  if (!canStartConfig(page, state, true)) return
   clearConflict(page, state)
+  dismissPrompt(page, state)
   const operationVersion = beginConfigOperation(state)
   page.setData({ configLoadError: null })
   try {
-    const record = await state.configService.loadConfig(CONFIG_SCOPE, configId)
+    const record = await requestConfig(page, state, 'loading', () =>
+      state.configService.loadConfig(CONFIG_SCOPE, configId),
+    )
     if (!isCurrentConfigOperation(state, operationVersion)) return
     cancelCalculation(page, state, '配置已變更，請重新計算')
     state.fleet = record.fleetState
@@ -787,6 +843,7 @@ const doLoadConfig = async (page: FleetPageLike, configId: string): Promise<void
     state.configName = record.name
     state.configVersion = record.version
     markClean(page, state)
+    if (reloading) showError('已重新載入雲端版本（本地修改已放棄）')
     syncConfigRecordToList(page, state, record)
     state.retryLoadConfigId = null
     page.setData({
@@ -800,7 +857,11 @@ const doLoadConfig = async (page: FleetPageLike, configId: string): Promise<void
   } catch (e) {
     if (!isCurrentConfigOperation(state, operationVersion)) return
     state.retryLoadConfigId = configId
-    page.setData({ configLoadError: '載入配置失敗' })
+    const message =
+      e instanceof FleetConfigError && (e.code === 'conflict' || e.code === 'invalid-state')
+        ? '配置已變更或無法讀取，請重試或選擇其他配置'
+        : '載入配置失敗'
+    page.setData({ configLoadError: message })
     handleConfigError(page, e)
   }
 }
@@ -817,7 +878,9 @@ const doNewConfig = (page: FleetPageLike): void => {
   state.activeConfigId = null
   state.configName = DEFAULT_CONFIG_NAME
   state.configVersion = 0
+  state.retryLoadConfigId = null
   state.savedFleetState = serializeFleetState(state.fleet)
+  state.saveUnconfirmed = false
   state.isDirty = false
   state.exitGuard.update(null)
   state.manualSkillId = null
@@ -836,13 +899,29 @@ const doDeleteConfig = async (page: FleetPageLike): Promise<void> => {
   const state = getState(page)
   const configId = state.activeConfigId
   if (!configId) return
+  const target = configTarget(state)
   const conflict = captureConflict(state, 'delete')
   const operationVersion = beginConfigOperation(state)
   try {
-    await state.configService.deleteConfig(CONFIG_SCOPE, configId, state.configVersion)
-    if (!isCurrentConfigOperation(state, operationVersion)) return
-    showError('配置已刪除')
-    doNewConfig(page)
+    await requestConfig(page, state, 'deleting', () =>
+      state.configService.deleteConfig(CONFIG_SCOPE, configId, conflict.expectedVersion),
+    )
+    if (!isCurrentPageState(page, state) || !sameConfig(state, target)) return
+    if (isCurrentConfigOperation(state, operationVersion)) {
+      showError('配置已刪除')
+      doNewConfig(page)
+    } else {
+      // 刪除已生效。等待期間的新編輯保留為未命名草稿，不能再覆寫原 ID。
+      state.activeConfigId = null
+      state.configName = DEFAULT_CONFIG_NAME
+      state.configVersion = 0
+      state.savedFleetState = null
+      state.saveUnconfirmed = false
+      state.isDirty = true
+      page.setData({ activeConfigId: null, configName: state.configName, configStatus: 'unsaved' })
+      void render(page)
+      showError('原配置已刪除，新修改請另存')
+    }
     await refreshConfigList(state, page)
   } catch (e) {
     if (!isCurrentConfigOperation(state, operationVersion)) return
@@ -887,6 +966,9 @@ const openNameModal = (
   action: Exclude<ConfigModalAction, 'none'>,
   prefillName?: string,
 ): void => {
+  const state = getState(page)
+  if (!canStartConfig(page, state)) return
+  state.prompt = configTarget(state)
   page.setData({ ...buildConfigModalData(action, prefillName ?? page.data.configName) })
 }
 
@@ -974,39 +1056,14 @@ const handleConflictReload = async (page: FleetPageLike): Promise<void> => {
     await refreshConfigList(state, page, true)
     return
   }
-  const operationVersion = beginConfigOperation(state)
-  page.setData({ showConflictDialog: false })
-  try {
-    const record = await state.configService.loadConfig(CONFIG_SCOPE, configId)
-    if (!isCurrentConfigOperation(state, operationVersion)) return
-    cancelCalculation(page, state, '配置已變更，請重新計算')
-    state.fleet = record.fleetState
-    state.proposal = null
-    state.undoFleetState = null
-    state.configVersion = record.version
-    markClean(page, state)
-    state.activeConfigId = record.configId
-    state.configName = record.name
-    syncConfigRecordToList(page, state, record)
-    state.retryLoadConfigId = null
-    page.setData({
-      activeConfigId: record.configId,
-      configName: record.name,
-      configStatus: 'saved',
-      configLoadError: null,
-      expanded: false,
-    })
-    showError('已重新載入雲端版本（本地修改已放棄）')
-    render(page)
-  } catch (e) {
-    if (!isCurrentConfigOperation(state, operationVersion)) return
-    handleConfigError(page, e)
-  }
+  await doLoadConfig(page, configId, true)
 }
 
 const handleConflictForceOverwrite = async (page: FleetPageLike): Promise<void> => {
   const state = getState(page)
   const conflict = state.conflictContext
+  if (!canStartConfig(page, state)) return
+  const target = configTarget(state)
   const isAuthorized = (): boolean =>
     state.conflictContext === conflict &&
     conflict !== null &&
@@ -1018,39 +1075,53 @@ const handleConflictForceOverwrite = async (page: FleetPageLike): Promise<void> 
     clearConflict(page, state)
     return
   }
+  state.prompt = target
   page.setData({ showConflictDialog: false })
+  let latest: FleetConfigSummary
+  try {
+    latest = await readOverwriteTarget(page, state, CONFIG_SCOPE, conflict)
+  } catch (e) {
+    if (
+      isCurrentPageState(page, state) &&
+      state.prompt === target &&
+      matchesTarget(page, state, target)
+    ) {
+      state.prompt = undefined
+      clearConflict(page, state)
+      handleConfigError(page, e)
+    }
+    return
+  }
+  if (
+    !isCurrentPageState(page, state) ||
+    state.prompt !== target ||
+    !matchesTarget(page, state, target) ||
+    !isAuthorized()
+  )
+    return
   wx.showModal({
     title: '確認強制覆蓋',
-    content: '將以本地配置覆蓋雲端最新版本，無法復原。確定要繼續？',
+    content: `將以本地配置覆蓋「${latest.name}」雲端版本 ${latest.version}，無法復原。確定要繼續？`,
     confirmText: '強制覆蓋',
     success: async (res) => {
+      if (
+        !isCurrentPageState(page, state) ||
+        state.prompt !== target ||
+        !matchesTarget(page, state, target)
+      )
+        return
+      state.prompt = undefined
       if (!res.confirm || !isAuthorized()) {
         clearConflict(page, state)
         return
       }
-      // 再次確認期間也必須維持同一配置及同一捕獲內容。
-      const fleetState = cloneFleetState(state.fleet)
       clearConflict(page, state)
-      const operationVersion = beginConfigOperation(state)
       try {
-        const record = await state.configService.updateConfig({
-          scope: CONFIG_SCOPE,
-          configId: conflict.configId,
-          expectedVersion: conflict.expectedVersion,
-          fleetState,
-          force: true,
-        })
-        if (!isCurrentConfigOperation(state, operationVersion)) return
-        applySavedConfig(page, state, record)
-        page.setData({
-          activeConfigId: record.configId,
-          configName: record.name,
-          configStatus: 'saved',
-          expanded: false,
-        })
-        showError('已強制覆蓋保存')
+        if (await saveChanges(page, state, { type: 'update', confirmedVersion: latest.version })) {
+          page.setData({ expanded: false })
+          showError('已強制覆蓋保存')
+        }
       } catch (e) {
-        if (!isCurrentConfigOperation(state, operationVersion)) return
         handleConfigError(page, e, conflict)
       }
     },
@@ -1132,7 +1203,9 @@ Page({
     pageStateByInstance.set(this, state)
     state.stopAccessWatch = onFleetAccessDenied(() => {
       if (state.unloaded || (!state.configVisit && state.authStatus !== 'authenticated')) return
+      state.shareIsCurrent = undefined
       state.denied = true
+      state.prompt = undefined
       state.authStatus = 'guest'
       state.ownershipRefreshing = false
       state.configListRequestVersion++
@@ -1184,25 +1257,24 @@ Page({
   },
 
   onShareFleet() {
+    if (!canStartConfig(this, getState(this))) return Promise.resolve()
     this.collapseConfig()
     if (this.data.shareStatus === 'generating') return Promise.resolve()
     return checkUnsavedAndProceed(this, { type: 'share' })
   },
 
   onSharePreviewClose() {
-    this.setData({
-      shareImagePath: '',
-      shareStatus: 'idle',
-      shareDegradedAssetCount: 0,
-      shareError: null,
-    })
+    const state = pageStateByInstance.get(this)
+    if (state) clearSharePreview(this, state)
   },
 
   onShareImage() {
+    if (!pageStateByInstance.get(this)?.shareIsCurrent?.()) return
     return shareImage(this.data.shareImagePath, fleetShareRoutes.adventure)
   },
 
   onSaveShareImage() {
+    if (!pageStateByInstance.get(this)?.shareIsCurrent?.()) return
     return saveImage(this.data.shareImagePath)
   },
 
@@ -1713,7 +1785,7 @@ Page({
   },
 
   async onConfigClassify(event: WechatMiniprogram.BaseEvent) {
-    if (this.data.accountCheck) return
+    if (!canStartConfig(this, getState(this))) return
     const dataset = eventDataset(event)
     const configId = dataset.id
     const targetScope = dataset.scope
@@ -1749,7 +1821,8 @@ Page({
   async onConfigRetry() {
     const state = getState(this)
     if (state.authStatus !== 'authenticated') return
-    if (state.retryLoadConfigId) {
+    if (!canStartConfig(this, state)) return
+    if (state.retryLoadConfigId && this.data.configListState !== 'error') {
       await checkUnsavedAndProceed(this, { type: 'load', targetConfigId: state.retryLoadConfigId })
       return
     }
@@ -1762,6 +1835,7 @@ Page({
 
   async onConfigSave() {
     const state = getState(this)
+    if (!canStartConfig(this, state)) return
 
     if (state.authStatus === 'guest') {
       const ok = await performLogin(this)
@@ -1780,22 +1854,12 @@ Page({
     }
 
     const conflict = captureConflict(state, 'update')
-    const operationVersion = beginConfigOperation(state)
     try {
-      const record = await state.configService.updateConfig({
-        scope: CONFIG_SCOPE,
-        configId: state.activeConfigId,
-        expectedVersion: state.configVersion,
-        fleetState: state.fleet,
-        force: false,
-      })
-      if (!isCurrentConfigOperation(state, operationVersion)) return
-      clearConflict(this, state)
-      applySavedConfig(this, state, record)
-      this.setData({ configName: record.name, configStatus: 'saved' })
-      showError('已保存')
+      if (await saveChanges(this, state, { type: 'update' })) {
+        clearConflict(this, state)
+        showError('已保存')
+      }
     } catch (e) {
-      if (!isCurrentConfigOperation(state, operationVersion)) return
       handleConfigError(this, e, conflict)
     }
   },
@@ -1815,6 +1879,7 @@ Page({
 
   onConfigRename() {
     const state = getState(this)
+    if (this.data.configStatus === 'unconfirmed' || !canStartConfig(this, state)) return
     if (!state.activeConfigId) {
       showError('請先保存配置')
       return
@@ -1824,22 +1889,27 @@ Page({
 
   onConfigDelete() {
     const state = getState(this)
+    if (this.data.configStatus === 'unconfirmed' || !canStartConfig(this, state)) return
     if (!state.activeConfigId) {
       showError('沒有可刪除的配置')
       return
     }
+    const target = configTarget(state)
+    state.prompt = target
     wx.showModal({
       title: '確認刪除',
       content: `確定要刪除「${state.configName}」嗎？此操作無法復原。`,
       confirmText: '刪除',
       confirmColor: '#e74c3c',
       success: (res) => {
-        if (!res.confirm) return
-        if (state.isDirty) {
-          checkUnsavedAndProceed(this, { type: 'delete' })
-        } else {
-          doDeleteConfig(this).catch(() => {})
-        }
+        if (
+          !isCurrentPageState(this, state) ||
+          state.prompt !== target ||
+          !matchesTarget(this, state, target)
+        )
+          return
+        state.prompt = undefined
+        if (res.confirm) void checkUnsavedAndProceed(this, { type: 'delete' })
       },
     })
   },
@@ -1851,8 +1921,11 @@ Page({
   },
 
   async onConfigModalConfirm(event?: WechatMiniprogram.BaseEvent) {
-    const state = getState(this)
+    const state = pageStateByInstance.get(this)
+    if (!state) return
     const action = this.data.modalAction
+    if (!this.data.showNameModal || !matchesTarget(this, state)) return
+    const target = state.prompt!
     const inputValue = event ? eventDataset(event).value : this.data.modalInputValue
     const nameResult = validateConfigName(typeof inputValue === 'string' ? inputValue : '')
     if (!nameResult.ok || !nameResult.name) {
@@ -1862,123 +1935,101 @@ Page({
     const name = nameResult.name
 
     this.setData({ showNameModal: false })
-
-    const conflict = action === 'rename' ? captureConflict(state, 'rename') : undefined
-    const operationVersion = beginConfigOperation(state)
-    try {
-      if (action === 'saveAs') {
-        if (state.configList.length >= MAX_CONFIGS_PER_SCOPE) {
-          showError(`此類型已達 ${MAX_CONFIGS_PER_SCOPE} 套配置上限`)
-          return
-        }
-        const record = await state.configService.saveAsConfig(CONFIG_SCOPE, name, state.fleet)
-        if (!isCurrentConfigOperation(state, operationVersion)) return
+    state.prompt = undefined
+    if (action === 'saveAs') {
+      if (state.configList.length >= MAX_CONFIGS_PER_SCOPE) {
+        showError(`此類型已達 ${MAX_CONFIGS_PER_SCOPE} 套配置上限`)
+        return
+      }
+      try {
+        const operationVersion = await saveChanges(this, state, { type: 'saveAs', name })
+        if (!operationVersion) return
         clearConflict(this, state)
-        applySavedConfig(this, state, record)
-        this.setData({
-          activeConfigId: record.configId,
-          configName: record.name,
-          configStatus: 'saved',
-        })
         const refreshed = await refreshConfigList(state, this)
         if (!refreshed || !isCurrentConfigOperation(state, operationVersion)) return
         await resolvePendingAction(this)
         showError('已保存為新配置')
-      } else if (action === 'rename') {
-        if (!state.activeConfigId) return
-        const record = await state.configService.renameConfig(
-          CONFIG_SCOPE,
-          state.activeConfigId,
-          state.configVersion,
-          name,
-        )
-        if (!isCurrentConfigOperation(state, operationVersion)) return
-        clearConflict(this, state)
-        state.configName = record.name
-        state.configVersion = record.version
-        syncConfigRecordToList(this, state, record)
-        this.setData({ configName: record.name })
-        await refreshConfigList(state, this)
-        showError('已重命名')
+      } catch (e) {
+        handleConfigError(this, e)
       }
+      return
+    }
+    if (action !== 'rename' || !target.configId) return
+    const configId = target.configId
+    const conflict = captureConflict(state, 'rename')
+    const operationVersion = beginConfigOperation(state)
+    try {
+      const record = await requestConfig(this, state, 'renaming', () =>
+        state.configService.renameConfig(CONFIG_SCOPE, configId, target.version, name),
+      )
+      if (!isCurrentPageState(this, state) || !sameConfig(state, target)) return
+      if (record.configId !== configId || record.scope !== CONFIG_SCOPE)
+        throw new FleetConfigError('network', '改名回應與配置不符，請重新核對')
+      clearConflict(this, state)
+      state.configName = record.name
+      state.configVersion = record.version
+      syncConfigRecordToList(this, state, record)
+      this.setData({ configName: record.name })
+      if (await refreshConfigList(state, this)) showError('已重命名')
     } catch (e) {
-      if (!isCurrentConfigOperation(state, operationVersion)) return
-      handleConfigError(this, e, conflict)
+      if (isCurrentConfigOperation(state, operationVersion)) handleConfigError(this, e, conflict)
     }
   },
 
   onConfigModalCancel() {
-    const state = getState(this)
-    state.pendingAction = null
-    this.setData({
-      showNameModal: false,
-      pendingAction: null,
-      showUnsavedGuard: false,
-    })
+    dismissPrompt(this, getState(this))
   },
 
-  // ── 未保存守卫 ──
-
-  onUnsavedGuardSave() {
+  async onUnsavedGuardSave() {
     const state = getState(this)
-    void (async () => {
-      const conflict = state.activeConfigId ? captureConflict(state, 'update') : undefined
-      const operationVersion = beginConfigOperation(state)
-      try {
-        if (state.activeConfigId) {
-          const record = await state.configService.updateConfig({
-            scope: CONFIG_SCOPE,
-            configId: state.activeConfigId,
-            expectedVersion: state.configVersion,
-            fleetState: state.fleet,
-            force: false,
-          })
-          if (!isCurrentConfigOperation(state, operationVersion)) return
-          clearConflict(this, state)
-          applySavedConfig(this, state, record)
-        } else {
-          const shouldClearPending = state.pendingAction?.type === 'saveAs'
-          if (shouldClearPending) {
-            state.pendingAction = null
-          }
-          this.setData({
-            pendingAction: shouldClearPending ? null : this.data.pendingAction,
-            showUnsavedGuard: false,
-          })
-          openNameModal(this, 'saveAs')
-          return
-        }
-        showError('已保存')
-        resolvePendingAction(this)
-      } catch (e) {
-        if (!isCurrentConfigOperation(state, operationVersion)) return
-        handleConfigError(this, e, conflict)
-      }
-    })()
+    if (!state.pendingAction || !this.data.showUnsavedGuard || !matchesTarget(this, state)) return
+    if (!state.activeConfigId) {
+      if (state.pendingAction.type === 'saveAs') state.pendingAction = null
+      this.setData({ pendingAction: state.pendingAction, showUnsavedGuard: false })
+      openNameModal(this, 'saveAs')
+      return
+    }
+    const conflict = captureConflict(state, 'update')
+    const pending = state.pendingAction
+    try {
+      const version = await saveChanges(this, state, { type: 'update' })
+      if (!version || state.pendingAction !== pending || !isCurrentConfigOperation(state, version))
+        return
+      clearConflict(this, state)
+      state.prompt = undefined
+      showError('已保存')
+      await resolvePendingAction(this)
+    } catch (e) {
+      dismissPrompt(this, state)
+      handleConfigError(this, e, conflict)
+    }
   },
 
   onUnsavedGuardDiscard() {
     const state = getState(this)
     const pending = state.pendingAction
-    if (!pending) return
-    if (pending.type !== 'share' && !restoreSavedFleetState(this, state)) return
-    resolvePendingAction(this)
+    if (!pending || !this.data.showUnsavedGuard || !matchesTarget(this, state)) return
+    // 雲端已改版或結果不明時，不以舊基線清除草稿。新配置載入成功才清除。
+    if (state.saveUnconfirmed && (pending.type === 'delete' || pending.type === 'rename')) {
+      showError('請先重新載入原配置，核對版本後再操作')
+      return
+    }
+    const waitForLoad = state.saveUnconfirmed && pending.type === 'load'
+    if (pending.type !== 'share' && !waitForLoad && !restoreSavedFleetState(this, state)) return
+    state.prompt = undefined
+    void resolvePendingAction(this)
   },
 
   onUnsavedGuardCancel() {
-    const state = getState(this)
-    state.pendingAction = null
-    this.setData({ pendingAction: null, showUnsavedGuard: false })
+    dismissPrompt(this, getState(this))
   },
-
-  // ── 冲突弹窗 ──
 
   onConflictReload() {
     handleConflictReload(this).catch(() => {})
   },
 
   onConflictForceOverwrite() {
-    handleConflictForceOverwrite(this).catch(() => {})
+    return handleConflictForceOverwrite(this)
   },
 
   updateOwnership() {
@@ -2118,6 +2169,8 @@ Page({
   onHide() {
     const state = getState(this)
     state.hidden = true
+    dismissPrompt(this, state)
+    if (state.shareIsCurrent) clearSharePreview(this, state)
     state.exitGuard.setVisible(false)
     cancelCalculation(this, state, '已離開頁面，目前編隊未變更')
   },

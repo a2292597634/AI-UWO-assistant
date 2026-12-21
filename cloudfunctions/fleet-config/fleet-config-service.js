@@ -94,6 +94,18 @@ function isSchemaCompatible(version) {
   return version === SCHEMA_VERSION
 }
 
+const ALLOWED_CONFIG_KEYS = new Set([
+  'configId',
+  'name',
+  'normalizedName',
+  'scope',
+  'fleetState',
+  'schemaVersion',
+  'version',
+  'createdAt',
+  'updatedAt',
+  'lastUsedAt',
+])
 const ALLOWED_STATE_KEYS = new Set(['ships', 'bannedOfficerIds'])
 const ALLOWED_SHIP_KEYS = new Set([
   'id',
@@ -337,6 +349,37 @@ function toClientRecord(record) {
   return { ...rest, scope: getStoredScope(record) }
 }
 
+function isValidTimestamp(value) {
+  return typeof value === 'string' && !Number.isNaN(Date.parse(value))
+}
+
+// 摘要只檢查客戶端列表需要的欄位，正文異常仍可顯示名稱及改選其他配置。
+function isDisplayableSummary(record) {
+  return (
+    isValidIdentifier(record.configId) &&
+    typeof record.name === 'string' &&
+    record.name.length > 0 &&
+    [...record.name].length <= MAX_CONFIG_NAME_LENGTH &&
+    Number.isInteger(record.version) &&
+    record.version >= 1 &&
+    isValidTimestamp(record.updatedAt) &&
+    isValidTimestamp(record.lastUsedAt)
+  )
+}
+
+// 通過完整載入契約後才能更新最近使用時間。
+function isLoadableConfig(record) {
+  return (
+    hasOnlyAllowedKeys(record, ALLOWED_CONFIG_KEYS) &&
+    isDisplayableSummary(record) &&
+    record.name.trim().length > 0 &&
+    (record.normalizedName === undefined || record.normalizedName === record.name.trim()) &&
+    Number.isSafeInteger(record.version) &&
+    isValidTimestamp(record.createdAt) &&
+    isValidFleetState(record.fleetState, getMaxTargetsPerShip(record.scope))
+  )
+}
+
 // ── Service factory ──
 
 /**
@@ -366,11 +409,12 @@ function createFleetConfigService(repo) {
       case 'listMyConfigs':
         return handleListMyConfigs(ownerUid, payload)
       case 'listUnclassifiedConfigs':
-        return handleListUnclassifiedConfigs(ownerUid)
+        return listSummaries(ownerUid, 'unclassified')
       case 'classifyConfig':
         return handleClassifyConfig(ownerUid, payload)
       case 'loadConfig':
-        return handleLoadConfig(ownerUid, payload)
+      case 'setLastUsedConfig':
+        return handleUseConfig(ownerUid, payload, action)
       case 'createConfig':
         return handleCreateConfig(ownerUid, payload)
       case 'updateConfig':
@@ -381,8 +425,6 @@ function createFleetConfigService(repo) {
         return handleRenameConfig(ownerUid, payload)
       case 'deleteConfig':
         return handleDeleteConfig(ownerUid, payload)
-      case 'setLastUsedConfig':
-        return handleSetLastUsedConfig(ownerUid, payload)
       default:
         return fail('unknown-action', `未知配置操作：${action}`)
     }
@@ -397,17 +439,23 @@ function createFleetConfigService(repo) {
   async function handleListMyConfigs(ownerUid, payload) {
     const scopeResult = validateClassifiedScope(payload?.scope)
     if (!scopeResult.ok) return fail(scopeResult.code, scopeResult.message)
-
-    const records = await repo.listByOwner(ownerUid, scopeResult.scope)
-    console.log(
-      `[fleet-config] listMyConfigs: owner=${ownerUid.slice(0, 8)}... scope=${scopeResult.scope} count=${records.length}`,
-    )
-    return ok(records.map(toSummary))
+    return listSummaries(ownerUid, scopeResult.scope)
   }
 
-  async function handleListUnclassifiedConfigs(ownerUid) {
-    const records = await repo.listByOwner(ownerUid, 'unclassified')
-    return ok(records.map(toSummary))
+  async function listSummaries(ownerUid, scope) {
+    const records = await repo.listByOwner(ownerUid)
+    const matching = records.filter((record) => getStoredScope(record) === scope)
+    const visible = matching.filter(isDisplayableSummary).map(toSummary)
+    const skipped = matching.length - visible.length
+    if (skipped) console.warn('[fleet-config] invalid-summary', { scope, skipped })
+
+    // 兩頁都會一起讀取所在分類與待分類列表。任一方仍有可用記錄時，另一方不可中斷整頁。
+    if (scope !== 'unclassified' && !visible.length) {
+      const legacy = records.filter((record) => getStoredScope(record) === 'unclassified')
+      if ((skipped || legacy.length) && !legacy.some(isDisplayableSummary))
+        return fail('invalid-state', '配置摘要異常，暫時無法顯示列表')
+    }
+    return ok(visible)
   }
 
   async function handleClassifyConfig(ownerUid, payload) {
@@ -456,7 +504,7 @@ function createFleetConfigService(repo) {
     return fail('not-found', '找不到配置')
   }
 
-  async function handleLoadConfig(ownerUid, payload) {
+  async function handleUseConfig(ownerUid, payload, action) {
     const configId = payload?.configId
     const scopeResult = validateClassifiedScope(payload?.scope)
     if (!configId || typeof configId !== 'string') {
@@ -467,18 +515,24 @@ function createFleetConfigService(repo) {
     if (!record) return fail('not-found', '找不到配置')
     if (getStoredScope(record) !== scopeResult.scope) return fail('not-found', '找不到配置')
 
-    // 更新最近使用時間，回傳相同值讓頁面同步列表摘要。
-    const lastUsedAt = new Date().toISOString()
-    await repo.touchLastUsed(ownerUid, configId, lastUsedAt, scopeResult.scope)
-
     if (!isSchemaCompatible(record.schemaVersion)) {
       return fail('invalid-state', `不支援的配置版本：${record.schemaVersion}`)
     }
-    if (!isValidFleetState(record.fleetState, getMaxTargetsPerShip(scopeResult.scope))) {
+    const data = toClientRecord(record)
+    if (!isLoadableConfig(data)) {
       return fail('invalid-state', '配置資料無效，請重新檢查')
     }
 
-    return ok(toClientRecord({ ...record, lastUsedAt }))
+    const lastUsedAt = new Date().toISOString()
+    const updated = await repo.touchLastUsed(
+      ownerUid,
+      configId,
+      lastUsedAt,
+      scopeResult.scope,
+      record.version,
+    )
+    if (!updated) return fail('conflict', '配置已變更或刪除，請重新載入')
+    return ok(action === 'loadConfig' ? { ...data, lastUsedAt } : { updated: true })
   }
 
   async function handleCreateConfig(ownerUid, payload) {
@@ -685,22 +739,6 @@ function createFleetConfigService(repo) {
     }
 
     return ok({ deleted: true })
-  }
-
-  async function handleSetLastUsedConfig(ownerUid, payload) {
-    const scopeResult = validateClassifiedScope(payload?.scope)
-    const configId = payload?.configId
-    if (!scopeResult.ok) return fail(scopeResult.code, scopeResult.message)
-    if (!configId || typeof configId !== 'string') {
-      return fail('not-found', '需要配置 ID')
-    }
-
-    const existing = await repo.findByOwnerAndId(ownerUid, configId)
-    if (!existing) return fail('not-found', '找不到配置')
-    if (getStoredScope(existing) !== scopeResult.scope) return fail('not-found', '找不到配置')
-
-    await repo.touchLastUsed(ownerUid, configId, new Date().toISOString(), scopeResult.scope)
-    return ok({ updated: true })
   }
 
   return { dispatch }
