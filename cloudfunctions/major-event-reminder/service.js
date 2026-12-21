@@ -18,8 +18,10 @@ const publicSubscription = (sub, now) => ({
         : status,
   })),
 })
+// 只允許本站明確拒絕的業務錯誤離開交易。SDK 的 code 不能證明交易未提交。
+class ReminderRejection extends Error {}
 function reject(code, message) {
-  throw Object.assign(new Error(message), { code })
+  throw Object.assign(new ReminderRejection(message), { code })
 }
 const fieldsByAction = {
   getConfig: [],
@@ -27,7 +29,7 @@ const fieldsByAction = {
   subscribeBatch: ['occurrence', 'templateIds', 'expectedVersion', 'requestId'],
   prepareBatch: ['occurrence', 'requestId'],
   authorizeBatch: ['sessionId', 'templateIds', 'requestId'],
-  list: [],
+  list: ['key', 'coverage'],
   prepare: ['occurrence', 'requestId'],
   authorize: ['sessionId', 'leadSeconds', 'requestId'],
   completeAd: ['sessionId', 'requestId'],
@@ -76,31 +78,31 @@ function createService(
     if (session.epoch !== sub.epoch) reject('stale-session', '提醒流程已更新，請重新打開本場操作')
     if (sub.occurrence.triggerAtUnixSeconds <= time) reject('expired', '本場大流行已開始')
   }
+  const occupiesPlace = (sub, time) =>
+    sub &&
+    sub.occurrence.triggerAtUnixSeconds > time &&
+    sub.slots.some((slot) =>
+      ['unsubscribed', 'authorized', 'pending', 'sending', 'unknown'].includes(slot.status),
+    )
   /** prepare 與恢復共用 owner 鎖；被修剪的場次須重新取得名額才可變回有效待辦。 */
   async function ensureOwnerActive(tx, owner, id, time, pruneOnlyWhenFull = false) {
     const index = (await tx.get('owners', hash(owner))) || {
       ownerUid: owner,
       active: [],
       recent: [],
+      historyComplete: true,
     }
     // 單次開通仍在交易內鎖定名額。尚有空位時可延後清理，滿額才逐場核對。
     if (!pruneOnlyWhenFull || index.active.length >= 20) {
       const stillActive = []
       for (const existingId of index.active) {
         const existing = await tx.get('subscriptions', existingId)
-        if (
-          existing &&
-          existing.occurrence.triggerAtUnixSeconds > time &&
-          existing.slots.some((slot) =>
-            ['unsubscribed', 'authorized', 'pending', 'sending', 'unknown'].includes(slot.status),
-          )
-        )
-          stillActive.push(existingId)
-        else
-          index.recent = [existingId, ...index.recent.filter((item) => item !== existingId)].slice(
-            0,
-            20,
-          )
+        if (occupiesPlace(existing, time)) stillActive.push(existingId)
+        else {
+          const recent = [existingId, ...index.recent.filter((item) => item !== existingId)]
+          if (recent.length > 20) index.historyComplete = false
+          index.recent = recent.slice(0, 20)
+        }
       }
       index.active = stillActive
     }
@@ -222,14 +224,50 @@ function createService(
         reject('unauthorized', '請從微信小程序操作提醒')
       const time = now()
       if (action === 'list') {
+        if (input.coverage !== undefined && input.coverage !== true)
+          reject('invalid-input', '提醒查詢參數無效')
+        if (
+          input.key !== undefined &&
+          (typeof input.key !== 'string' || !input.key || input.key.length > 200)
+        )
+          reject('invalid-input', '提醒場次無效')
         const data = await repo.transaction(async (tx) => {
-          const index = await tx.get('owners', hash(owner))
-          if (!index) return { subscriptions: [] }
-          const subscriptions = []
-          for (const id of [...new Set([...index.active, ...index.recent])]) {
-            const sub = await tx.get('subscriptions', id)
-            if (sub?.ownerUid === owner) subscriptions.push(publicSubscription(sub, time))
+          if (input.key && !input.coverage) {
+            const sub = await tx.get('subscriptions', subIdFor(owner, input.key))
+            return {
+              subscriptions:
+                sub?.ownerUid === owner && sub.key === input.key
+                  ? [publicSubscription(sub, time)]
+                  : [],
+            }
           }
+          const index = await tx.get('owners', hash(owner))
+          const active = index?.active ?? []
+          const target = input.key ? subIdFor(owner, input.key) : null
+          // 先保留全部活躍項與指定場次，最近歷史不能把目標擠出清單。
+          const ids = [
+            ...new Set([...active, ...(target ? [target] : []), ...(index?.recent ?? [])]),
+          ]
+          const subscriptions = []
+          let used = 0
+          let ownsPlace = false
+          for (const id of ids.slice(0, 40)) {
+            const sub = await tx.get('subscriptions', id)
+            if (sub?.ownerUid !== owner) continue
+            if (active.includes(id) && occupiesPlace(sub, time)) {
+              used++
+              if (target === id) ownsPlace = true
+            }
+            subscriptions.push(publicSubscription(sub, time))
+          }
+          if (input.coverage)
+            return {
+              subscriptions,
+              coverage: {
+                historyComplete: (!index || index.historyComplete === true) && ids.length <= 40,
+                available: ownsPlace || used < 20,
+              },
+            }
           return { subscriptions }
         })
         return { ok: true, data }
@@ -419,10 +457,12 @@ function createService(
         return response
       })
     } catch (error) {
+      if (error instanceof ReminderRejection)
+        return { ok: false, code: error.code, message: error.message }
       return {
         ok: false,
-        code: error.code || 'network',
-        message: error.code ? error.message : '伺服器暫時無法確認提醒狀態，請稍後查詢',
+        code: 'network',
+        message: '伺服器暫時無法確認提醒狀態，請稍後查詢',
       }
     }
   }

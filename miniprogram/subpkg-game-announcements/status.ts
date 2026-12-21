@@ -1,6 +1,7 @@
 import { localReadOptions, foreground, inVisit, isRecent } from '../runtime/foreground'
 import {
   getAnnouncementReminder,
+  awaitingConfirmation,
   type AnnouncementReminderStatus,
 } from '../runtime/game-announcement-subscription-service'
 import { round, deliveryEnd } from './time'
@@ -45,6 +46,7 @@ export function readStatus(force = false): Promise<Confirmed> {
   const now = Date.now()
   const last = state.last
   if (
+    !awaitingConfirmation() &&
     localReadOptions.newsStatus &&
     !force &&
     last &&

@@ -50,7 +50,7 @@ const run = (condition: unknown, overrides: Partial<ReviewAdapter> = {}, timeout
 afterEach(() => vi.useRealTimers())
 
 describe('waitUntil 相容性與有界等待', () => {
-  it('既有 32 份條件等待場景、冒險有限搜尋與兩種配隊改選皆可載入', () => {
+  it('既有 32 份條件等待場景、冒險有限搜尋、配隊改選及兩種提醒恢復皆可載入', () => {
     const directory = resolve('tools/miniprogram-review/scenarios')
     const disabledDirectory = resolve('tools/miniprogram-review/disabled-scenarios/message-board')
     const scenarios = [directory, disabledDirectory].flatMap((scenarioDirectory) =>
@@ -67,7 +67,19 @@ describe('waitUntil 相容性與有界等待', () => {
       '/pages/adventure-fleet/index',
       '/subpkg-fleet/pages/index/index',
     ])
-    expect(waits.filter((s) => s.name !== adventure.name && !configs.includes(s))).toHaveLength(32)
+    const reminders = waits.filter(
+      (s) =>
+        s.fixture === 'major-reminder-conflict' || s.fixture === 'announcement-reminder-recovery',
+    )
+    expect(reminders.map((s) => [s.fixture, s.entry]).sort()).toEqual([
+      ['announcement-reminder-recovery', '/subpkg-game-announcements/pages/list/index'],
+      ['major-reminder-conflict', '/subpkg-trade/pages/popularity/index'],
+    ])
+    expect(
+      waits.filter(
+        (s) => s.name !== adventure.name && !configs.includes(s) && !reminders.includes(s),
+      ),
+    ).toHaveLength(32)
     expect(waits.filter((s) => s.name === adventure.name)).toHaveLength(1)
     expect(
       adventure.steps.filter(

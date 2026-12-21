@@ -43,6 +43,14 @@ function createRepository(db) {
         .get()
       return data
     },
+    async expiredSending(cutoff, limit) {
+      const { data } = await collection
+        .where({ state: 'sending', attemptedAt: db.command.lte(cutoff) })
+        .field({ _id: true, attemptId: true, attemptedAt: true, revision: true })
+        .limit(limit)
+        .get()
+      return data
+    },
     async pending(templateId, cutoff, limit) {
       const { data } = await collection
         .where({ state: 'pending', templateId, grantedAt: db.command.lt(cutoff) })

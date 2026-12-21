@@ -30,6 +30,64 @@ const runtime = () => {
 }
 
 describe('固定 UI fixture 安全邊界', () => {
+  it.each(['major-reminder-conflict', 'announcement-reminder-recovery'] as const)(
+    '提醒場景 %s 不觸達真雲、授權或廣告，恢復所有原生入口',
+    async (name) => {
+      const state = runtime()
+      const original = state.wx.cloud
+      const spy = vi.fn(() => {
+        throw Error('禁止原生呼叫')
+      })
+      Object.assign(original, { init: vi.fn() })
+      const wx = Object.assign(state.wx, {
+        getAccountInfoSync: () => ({ miniProgram: { appId: 'wxd0bc7afdc9cd334a' } }),
+        requestSubscribeMessage: spy,
+        createRewardedVideoAd: spy,
+      })
+      expect(await state.evaluate(fixtureInstallSource(name))).toBe('uwo-review-fixture:' + name)
+      const invoke = wx.cloud.callFunction as unknown as (arg: unknown) => Promise<{
+        result: {
+          ok: boolean
+          code: string
+          data: {
+            state: string
+            subscription: { version: number }
+            subscriptions: { version: number }[]
+          }
+        }
+      }>
+      const call = async (service: string, action: string, input: object = {}) =>
+        (await invoke({ name: service, data: { action, ...input } })).result
+      const notice = 'game-announcement-subscriptions',
+        major = 'major-event-reminder'
+      expect((await call(major, 'subscribeBatch')).ok).toBe(false)
+      expect((await call(notice, 'subscribe')).ok).toBe(false)
+      if (name === 'announcement-reminder-recovery') {
+        expect((await call(notice, 'status')).data.state).toBe('pending')
+        expect((await call(notice, 'cancel', { revision: 1 })).data.state).toBe('idle')
+        const fail = vi.fn()
+        ;(wx.requestSubscribeMessage as unknown as (o: object) => void)({ fail })
+        expect(fail).toHaveBeenCalledOnce()
+      } else {
+        const key = 'zone_1:pop1:2000000000'
+        expect((await call(major, 'list', { key })).data.subscriptions[0]!.version).toBe(5)
+        expect((await call(major, 'cancel', { key, expectedVersion: 5 })).code).toBe(
+          'version-conflict',
+        )
+        expect((await call(major, 'list', { key })).data.subscriptions[0]!.version).toBe(7)
+        expect(
+          (await call(major, 'cancel', { key, expectedVersion: 7 })).data.subscription.version,
+        ).toBe(8)
+      }
+      await state.evaluate(fixtureRestoreSource)
+      expect(wx.cloud).toBe(original)
+      expect(wx.requestSubscribeMessage).toBe(spy)
+      expect(wx.createRewardedVideoAd).toBe(spy)
+      expect(spy).not.toHaveBeenCalled()
+      expect(state.realCloud).not.toHaveBeenCalled()
+      expect(state.realWrite).not.toHaveBeenCalled()
+    },
+  )
   it.each(['battle', 'adventure'])('%s 壞檔及備用配置均在內存執行，禁止寫雲端', async (scope) => {
     const state = runtime()
     Object.assign(state.wx, {

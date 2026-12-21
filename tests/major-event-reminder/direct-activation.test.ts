@@ -380,6 +380,43 @@ describe('無廣告任務端到端發送與授權隔離', () => {
     f.setTime(event.triggerAtUnixSeconds - 10800)
     return { ...f, sessionId }
   }
+  it('微信等待期間文件內的 id 遭破壞，結果只收於原文件鍵，不能覆寫其他時點', async () => {
+    const f = await opened()
+    const [key, original] = rows(f, 'jobs').find(([, j]) => j.leadSeconds === 10800)!
+    const [laterKey, later] = rows(f, 'jobs').find(([, j]) => j.leadSeconds === 600)!
+    await f
+      .worker(async () => {
+        await f.repo.transaction(async (tx) => {
+          const current = await tx.get('jobs', String(original.id))
+          await tx.put('jobs', String(original.id), { ...current, id: later.id })
+        })
+        return { errcode: 0 }
+      })
+      .run()
+    expect(await f.repo.get('jobs', laterKey.split('/')[1]!)).toEqual(later)
+    expect(await f.repo.get('jobs', key.split('/')[1]!)).toMatchObject({ status: 'unknown' })
+    expect((await f.call('list')).data.subscriptions[0].slots[2].status).toBe('pending')
+  })
+  it('損壞任務不能把另一個健康提前量的槽位改為失敗', async () => {
+    const f = await opened()
+    const [key, job] = rows(f, 'jobs').find(([, j]) => j.leadSeconds === 10800)!
+    await f.repo.transaction((tx) =>
+      tx.put('jobs', key.split('/')[1]!, { ...job, leadSeconds: 600 }),
+    )
+    const sent: string[] = []
+    const worker = f.worker(async (p: unknown) => {
+      sent.push((p as { templateId: string }).templateId)
+      return { errcode: 0 }
+    })
+    await worker.run()
+    const state = (await f.call('list')).data.subscriptions[0]
+    expect(state.slots.find((s: { leadSeconds: number }) => s.leadSeconds === 600).status).toBe(
+      'pending',
+    )
+    f.setTime(event.triggerAtUnixSeconds - 600)
+    await worker.run()
+    expect(sent).toEqual([templates[2]!.templateId])
+  })
   it('真service開通後T-3h由worker實際送出一次，保持廣告未完成', async () => {
     const f = await opened()
     const sent: unknown[] = []

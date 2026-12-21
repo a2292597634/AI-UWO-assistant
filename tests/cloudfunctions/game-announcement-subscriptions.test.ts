@@ -22,6 +22,7 @@ interface Row {
 function memoryStore() {
   let record: Row | undefined
   return {
+    expiredSending: async () => [],
     read: async () => record,
     transaction: async (_key: string, update: (row?: Row) => Row | undefined) => {
       const next = update(record)
@@ -32,6 +33,73 @@ function memoryStore() {
 }
 
 describe('遊戲公告一次性訂閱', () => {
+  it('模板 A 切至 B 仍可取消 A，恢復 A 排程不可發送，新授權不受舊修訂影響', async () => {
+    const store = memoryStore()
+    const a = subs().createSubscriptions(store, config, () => grantTime)
+    const other = { ...config, templateId: 'fixture-template-00000002' }
+    const b = subs().createSubscriptions(store, other, () => grantTime)
+    await a({ action: 'subscribe', templateId, revision: 0 }, 'user')
+    expect((await b({ action: 'status' }, 'user')).data).toMatchObject({
+      state: 'pending',
+      templateId: '',
+      revision: 1,
+    })
+    expect((await b({ action: 'cancel', revision: 1 }, 'user')).data).toMatchObject({
+      state: 'idle',
+      revision: 2,
+    })
+    expect(await store.read()).toMatchObject({ state: 'cancelled', openid: '', templateId })
+    let sent = 0
+    const deliver = worker().createDelivery(
+      {
+        ...store,
+        announcements: async () => [
+          { _id: id, title: '公告', firstSeenAt: grantTime + 5, publishedAt: grantTime },
+        ],
+        pending: async () => [{ ...(await store.read()), _id: 'k' }],
+      },
+      config,
+      async () => {
+        sent++
+        return { errCode: 0 }
+      },
+      () => grantTime + 10,
+    )
+    await deliver(grantTime + 60_000)
+    expect(sent).toBe(0)
+    await b({ action: 'subscribe', revision: 2, templateId: other.templateId }, 'user')
+    expect(await a({ action: 'cancel', revision: 1 }, 'user')).toEqual({
+      ok: false,
+      code: 'REVISION_CONFLICT',
+    })
+    expect(await store.read()).toMatchObject({
+      state: 'pending',
+      revision: 3,
+      templateId: other.templateId,
+    })
+  })
+  it('舊模板正在發送時不得宣稱已取消，也不能改成另一個模板領取', async () => {
+    const store = memoryStore()
+    const b = subs().createSubscriptions(
+      store,
+      { ...config, templateId: 'fixture-template-00000002' },
+      () => grantTime + 20,
+    )
+    await store.transaction('k', () => ({
+      state: 'sending',
+      openid: 'user',
+      revision: 2,
+      attemptedAt: grantTime,
+      grantedAt: grantTime - 1,
+      templateId,
+    }))
+    expect((await b({ action: 'status' }, 'user')).data.state).toBe('sending')
+    expect(await b({ action: 'cancel', revision: 2 }, 'user')).toEqual({
+      ok: false,
+      code: 'ALREADY_SENDING',
+    })
+    expect(await store.read()).toMatchObject({ state: 'sending', revision: 2, openid: 'user' })
+  })
   it('配接新端 78825 的公告名稱與發布時間', () => {
     const profile = require('../../cloudfunctions/game-announcement-subscriptions/template-config.example.json')
     expect(profile).toMatchObject({
@@ -166,6 +234,21 @@ describe('公告提醒微信 Timer 入口', () => {
     Time: '2026-12-11T03:00:00Z',
   }
 
+  it.each(['60000', NaN, Infinity])('不接受無效計時預算 %s', async (limit) => {
+    const handler = subs().createSubscriptionHandler({
+      getContext: () => platform,
+      hasApiToken: () => true,
+      deliver: async () => {
+        throw new Error('禁止領取')
+      },
+      log: { warn: () => {} },
+    })
+    expect(await handler(event, { ...context, time_limit_in_ms: limit })).toEqual({
+      ok: false,
+      code: 'FORBIDDEN',
+    })
+  })
+
   it('可信微信 Timer 有平台票據才開始領取，記錄固定原因', async () => {
     const warnings: string[] = []
     const handler = subs().createSubscriptionHandler({
@@ -218,6 +301,7 @@ it('公告單輪有足夠時間時繼續消化超過 24 人的訂閱，不必等
     })
   const recipients: string[] = []
   const store = {
+    expiredSending: async () => [],
     announcements: async () => [
       { _id: id, title: '更新', firstSeenAt: grantTime + 30000, publishedAt: grantTime },
     ],

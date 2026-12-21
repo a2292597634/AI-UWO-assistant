@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 const load = createRequire(import.meta.url)
 const source = load('../../cloudfunctions/game-announcements-sync/source.js')
@@ -18,6 +18,78 @@ const article = (id: string, body: string) => `<section>
 </section>`
 
 describe('官方公告採集', () => {
+  it.each([
+    [true, false, [2]],
+    [false, true, [1]],
+    [false, false, [1, 2]],
+    [true, true, []],
+  ] as const)(
+    '首頁 %s、次頁 %s 時保留可信首頁並在下輪復原，不用孤立次頁消耗授權',
+    async (firstOK, secondOK, missing) => {
+      const records = new Map<
+        string,
+        { checkedAt: number; firstSeenAt: number; publishedAt: number; title: string }
+      >()
+      const baseline = Date.parse('2026-12-09T06:45:00Z')
+      let recovered = false
+      const fetch = vi.fn(async (url: string) => {
+        if (url.includes('bbsCmn/detail/')) {
+          const id = url.split('/').pop()!
+          const html = article(id, '<p>公告正文</p>')
+          return new Response(id === olderId ? html.replace('12.09', '12.01') : html, {
+            headers: { 'content-type': 'text/html' },
+          })
+        }
+        const first = url.endsWith('/1')
+        const ok = recovered || (first ? firstOK : secondOK)
+        return new Response(
+          ok
+            ? first
+              ? articleLink(recentId)
+              : articleLink(recentId) + articleLink(olderId)
+            : 'server unavailable',
+          { status: ok ? 200 : 503, headers: { 'content-type': 'text/html' } },
+        )
+      })
+      vi.stubGlobal('fetch', fetch)
+      const log = { warn: vi.fn() }
+      const run = (now: number) =>
+        sync().syncAnnouncements({
+          now,
+          readList: source.readOfficialList,
+          readArticle: source.readOfficialArticle,
+          log,
+          readFreshness: async () => new Map([...records].map(([id, v]) => [id, v.checkedAt])),
+          upsert: async ({ id, ...content }: { id: string }, time: number) => {
+            records.set(id, sync().articleRecord(content, time, records.get(id)))
+            return true
+          },
+        })
+      try {
+        const partial = await run(baseline)
+        expect(partial.missingPages).toEqual(missing)
+        expect(partial.saved).toBe(firstOK ? (secondOK ? 2 : 1) : 0)
+        expect(records.has(recentId)).toBe(firstOK)
+        expect(log.warn).toHaveBeenCalledTimes(missing.length)
+        if (!firstOK)
+          expect(fetch.mock.calls.some(([url]) => url.includes('bbsCmn/detail/'))).toBe(false)
+        recovered = true
+        const next = await run(baseline + 7200_000)
+        expect(next.missingPages).toEqual([])
+        expect(records.size).toBe(2)
+        expect(next.saved + partial.saved).toBe(2)
+        expect(records.get(recentId)?.firstSeenAt).toBe(firstOK ? baseline : baseline + 7200_000)
+        const { selectAnnouncement } = load(
+          '../../cloudfunctions/game-announcement-subscriptions/worker.js',
+        )
+        expect(selectAnnouncement([records.get(olderId)], baseline - 600000)).toBeUndefined()
+        await run(baseline + 16_200_000)
+        expect(records.get(recentId)?.firstSeenAt).toBe(firstOK ? baseline : baseline + 7200_000)
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    },
+  )
   it('只採用繁中公告欄的有效 ID，置頂和列表重複只保留一筆', () => {
     const list = articleLink(olderId) + articleLink(recentId) + articleLink(olderId)
     expect(source.parseList(list + articleLink('1796021559246014623', 'originnote_tw'))).toEqual([

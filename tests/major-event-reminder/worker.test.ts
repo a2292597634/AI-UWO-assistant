@@ -5,7 +5,8 @@ import { configured, event, load, memoryRepository, reference, require } from '.
 const module = existsSync('cloudfunctions/major-event-reminder-worker/worker.js')
   ? require('../../cloudfunctions/major-event-reminder-worker/worker.js')
   : {}
-const { createService } = load('service')
+const { createService, jobIdFor } = load('service')
+const secondJobId = jobIdFor('second-sub', 600)
 async function fixture(leads = [600]) {
   expect(typeof module.createWorker).toBe('function')
   let now = event.triggerAtUnixSeconds - 12000
@@ -61,6 +62,70 @@ async function fixture(leads = [600]) {
   }
 }
 describe('排程原子領取及未知結果', () => {
+  it('租約掃描已標 unknown 後，晚到限流回覆不得把舊嘗試轉回 pending', async () => {
+    const f = await fixture()
+    let resolve!: (v: { errcode: number }) => void
+    const running = f
+      .worker(
+        () =>
+          new Promise((r) => {
+            resolve = r
+          }),
+      )
+      .run()
+    await vi.waitFor(() => expect(resolve).toBeDefined())
+    f.setNow(event.triggerAtUnixSeconds - 479)
+    await f.worker().run()
+    expect(f.jobs()[0]?.status).toBe('unknown')
+    resolve({ errcode: 45009 })
+    await running
+    f.setNow(event.triggerAtUnixSeconds - 440)
+    await f.worker().run()
+    expect(f.deliveries).toHaveLength(0)
+    expect(f.jobs()[0]?.status).toBe('unknown')
+  })
+  // 5.0.1-beta.1 的通用解析器把非零 errcode 轉為具名例外，傳輸錯誤也可能為 -1。
+  it.each([
+    [43101, 'failed'],
+    [45009, 'pending'],
+    [-1, 'unknown'],
+  ] as const)('SDK 例外 %s 依已確認的回應決定終態', async (code, status) => {
+    class CloudSDKError extends Error {
+      errCode = code
+      errMsg = '不可輸出的模擬回覆'
+    }
+    const f = await fixture()
+    const due = event.triggerAtUnixSeconds - 600
+    const send = vi.fn(async () => {
+      throw new CloudSDKError()
+    })
+    const worker = f.worker(send)
+    await worker.run()
+    expect(f.jobs()[0]).toMatchObject({ status, attempts: 1 })
+    expect(JSON.stringify(f.jobs())).not.toContain('不可輸出')
+    f.setNow(due + 29)
+    await worker.run()
+    expect(send).toHaveBeenCalledOnce()
+    for (const delta of [30, 60, 90]) {
+      f.setNow(due + delta)
+      await worker.run()
+    }
+    expect(send).toHaveBeenCalledTimes(code === 45009 ? 3 : 1)
+    expect(f.jobs()[0]?.status).toBe(code === -1 ? 'unknown' : 'failed')
+  })
+  it.each([
+    Object.assign(new Error('45009'), { code: 'ETIMEDOUT', errCode: 45009 }),
+    { errCode: 45009 },
+    new Error('errCode: 43101'),
+  ])('傳輸錯誤、殘缺碼或錯誤文字不當成微信明確拒絕', async (error) => {
+    const f = await fixture()
+    await f
+      .worker(async () => {
+        throw error
+      })
+      .run()
+    expect(f.jobs()[0]?.status).toBe('unknown')
+  })
   it.each([20, 25, 60])('%s 秒配置可領取並為寫回預留時間', async (seconds) => {
     const f = await fixture()
     const due = event.triggerAtUnixSeconds - 600
@@ -353,9 +418,9 @@ describe('排程原子領取及未知結果', () => {
           status: slot.leadSeconds === 600 ? 'pending' : slot.status,
         })),
       })
-      await tx.put('jobs', 'second-job', {
+      await tx.put('jobs', secondJobId, {
         ...original,
-        id: 'second-job',
+        id: secondJobId,
         subId: 'second-sub',
         status: 'pending',
         nextRunAt: original.dueAt,
@@ -369,7 +434,7 @@ describe('排程原子領取及未知結果', () => {
     await f.worker().run()
     expect(f.deliveries).toHaveLength(1)
     expect(f.jobs().find((job) => job.id === original.id)?.status).toBe('unknown')
-    expect(f.jobs().find((job) => job.id === 'second-job')?.status).toBe('sent')
+    expect(f.jobs().find((job) => job.id === secondJobId)?.status).toBe('sent')
   })
   it('明確未受理的系統繁忙才在窗口內有限退避，43101 寫回失敗', async () => {
     const f = await fixture()
@@ -408,7 +473,7 @@ describe('排程原子領取及未知結果', () => {
     await f.repo.transaction(async (tx) => {
       const sub = await tx.get('subscriptions', String(firstJob.subId))
       await tx.put('subscriptions', 'second-sub', { ...sub, id: 'second-sub' })
-      await tx.put('jobs', 'second-job', { ...firstJob, id: 'second-job', subId: 'second-sub' })
+      await tx.put('jobs', secondJobId, { ...firstJob, id: secondJobId, subId: 'second-sub' })
     })
     let finish!: (value: { errcode: number }) => void
     let started!: () => void

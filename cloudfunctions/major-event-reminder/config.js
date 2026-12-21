@@ -18,6 +18,7 @@ function validFields(fields) {
               (field) =>
                 field?.source === source &&
                 field.type === type &&
+                typeof field.key === 'string' &&
                 new RegExp(`^${type}[1-9][0-9]*$`).test(field.key),
             ).length === 1,
         ) &&
@@ -125,15 +126,21 @@ function validateBatchConfig(config = {}) {
       const item = templates[i]
       return (
         item?.leadSeconds === lead &&
+        Object.keys(item).length === 4 &&
+        ['leadSeconds', 'templateId', 'fields', 'title'].every((key) => Object.hasOwn(item, key)) &&
         typeof item.title === 'string' &&
         item.title.trim().length > 0 &&
         item.title.length <= 100 &&
-        validateConfig({ ...config, ...item }).enabled &&
+        validateConfig({
+          templateId: item.templateId,
+          fields: item.fields,
+          miniprogramState: config.miniprogramState,
+        }).enabled &&
         (item.templateId !== config.templateId || sameFields(item.fields, config.fields))
       )
     }) &&
     new Set(templates.map((t) => t.templateId)).size === 3 &&
-    new Set(templates.map((t) => t.title)).size === 3
+    new Set(templates.map((t) => t.title.trim())).size === 3
   return {
     enabled: !!valid,
     reason: valid ? null : '尚未配置完整且相容的三個微信訂閱消息模板',
@@ -172,7 +179,7 @@ function resolveJobConfig(config, templateId, owner) {
   if (templateId === config.templateId && validateConfig(config).enabled) return config
   if (!validateBatchConfig(config).enabled) return null
   const template = config.batchTemplates.find((t) => t.templateId === templateId)
-  return template ? { ...config, ...template } : null
+  return template ? { ...config, templateId: template.templateId, fields: template.fields } : null
 }
 module.exports = {
   AD_UNIT_ID,

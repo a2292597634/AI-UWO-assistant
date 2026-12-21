@@ -27,6 +27,27 @@ const keys = (v: Record<string, unknown>, expected: string[]): boolean =>
   expected.every((k) => Object.prototype.hasOwnProperty.call(v, k))
 const boundedText = (v: unknown): v is string => typeof v === 'string' && v.length <= 200
 const text = (v: unknown): v is string => boundedText(v) && v.length > 0
+// 舊服務可能傳回資料庫或網路的錯誤碼。只有已知業務拒絕才可結束待確認操作。
+const rejectionCodes = new Set([
+  'ad-required',
+  'authorization-required',
+  'data-changed',
+  'disabled',
+  'expired',
+  'forbidden',
+  'invalid-action',
+  'invalid-input',
+  'invalid-occurrence',
+  'invalid-session',
+  'invalid-template',
+  'limit',
+  'missed',
+  'not-found',
+  'request-conflict',
+  'stale-session',
+  'unauthorized',
+  'version-conflict',
+])
 const statuses = [
   'unsubscribed',
   'authorized',
@@ -105,8 +126,14 @@ const validData = (action: ReminderAction, v: unknown): boolean => {
     )
   if (action === 'list')
     return (
-      keys(v, ['subscriptions']) &&
+      (keys(v, ['subscriptions']) ||
+        (keys(v, ['subscriptions', 'coverage']) &&
+          record(v.coverage) &&
+          keys(v.coverage, ['historyComplete', 'available']) &&
+          typeof v.coverage.historyComplete === 'boolean' &&
+          typeof v.coverage.available === 'boolean')) &&
       Array.isArray(v.subscriptions) &&
+      v.subscriptions.length <= 40 &&
       v.subscriptions.every(subscription) &&
       new Set(v.subscriptions.map((s) => (s as { key: string }).key)).size ===
         v.subscriptions.length
@@ -182,7 +209,12 @@ function readDisplay(service: MajorEventReminderService, force = false) {
             adUnitId: '',
           }
         }),
-    service.invoke('list', {}),
+    service.invoke('list', { coverage: true }).catch((error) => {
+      // 舊版不認識 coverage 時仍可讀本人的清單並取消。歷史缺口需待精確查詢恢復。
+      if (error instanceof ReminderServiceError && error.code === 'invalid-input')
+        return service.invoke('list', {})
+      throw error
+    }),
   ])
     .then(([config, list]) => {
       if (!inVisit(visit) || state.pending !== pending) throw unconfirmed()
@@ -234,6 +266,7 @@ export const createMajorEventReminderService = (timeoutMs = 12_000): MajorEventR
       result.ok === false &&
       keys(result, ['ok', 'code', 'message']) &&
       text(result.code) &&
+      rejectionCodes.has(result.code) &&
       text(result.message)
     )
       throw new ReminderServiceError(result.code, result.message)

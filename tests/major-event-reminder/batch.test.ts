@@ -15,6 +15,29 @@ const templates = leads.map((leadSeconds, index) => ({
   ],
 }))
 const batchConfig = { ...configured, batchTemplates: templates }
+
+it.each(['templateId', 'fields', 'miniprogramState', 'extra', 'key-type', 'title'])(
+  '批次子模板 %s 不可缺項、借用 primary 或覆蓋跳轉版本，舊主模板仍可投遞',
+  (kind) => {
+    const children = structuredClone(templates)
+    const item = children[1]! as Record<string, unknown>
+    if (kind === 'templateId' || kind === 'fields') delete item[kind]
+    if (kind === 'miniprogramState') item.miniprogramState = 'developer'
+    if (kind === 'extra') item.disableAds = true
+    if (kind === 'key-type') children[1]!.fields[0]!.key = ['time2'] as never
+    if (kind === 'title') item.title = ' ' + templates[0]!.title + ' '
+    const config = { ...batchConfig, miniprogramState: 'formal', batchTemplates: children }
+    expect(configModule.validateBatchConfig(config)).toMatchObject({
+      enabled: false,
+      templates: [],
+    })
+    expect(configModule.resolveJobConfig(config, templates[1]!.templateId)).toBeNull()
+    expect(configModule.resolveJobConfig(config, configured.templateId)).toMatchObject({
+      miniprogramState: 'formal',
+      templateId: configured.templateId,
+    })
+  },
+)
 const occurrence = {
   zoneId: event.zoneId,
   eventTypeId: event.eventTypeId,

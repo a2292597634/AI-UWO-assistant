@@ -10,6 +10,8 @@ export const REVIEW_FIXTURE_NAMES = [
   'coupon-known-failure',
   'coupon-unknown',
   'major-event-reminder-unconfigured',
+  'major-reminder-conflict',
+  'announcement-reminder-recovery',
 ] as const
 export type ReviewFixtureName = (typeof REVIEW_FIXTURE_NAMES)[number]
 export interface ReviewFixtureSession {
@@ -64,6 +66,46 @@ const fleetLoadFixture = `
     });
     return 'uwo-review-fixture:'+name;`
 
+// 兩個提醒場景只操作記憶體中的版本。錯誤授權、清單及廣告全部隔離，禁止回退到真實呼叫。
+const reminderVerification = `
+    if(!nativeApp)throw new Error('提醒驗收必須隔離新端');
+    var selected='', revision=5, cancelled=false;
+    var leads=[10800,3600,600];
+    function subscription(){
+      var trigger=Number(selected.split(':')[2]);
+      return {key:selected,version:revision,adCompleted:false,slots:leads.map(function(lead,i){
+        return {leadSeconds:lead,dueAtUnixSeconds:trigger-lead,status:revision===5?'pending':i===0?'sent':revision===7?'pending':'cancelled'};
+      })};
+    }
+    if(typeof wx.requestSubscribeMessage==='function')isolate('requestSubscribeMessage',function(input){input.fail({errMsg:'模擬授權失敗'});});
+    if(typeof wx.createRewardedVideoAd==='function')isolate('createRewardedVideoAd',function(){
+      return {onError:function(){},offError:function(){},onClose:function(){},offClose:function(){},destroy:function(){},load:function(){return Promise.resolve();},show:function(){return Promise.reject(new Error('禁止播放廣告'));}};
+    });
+    replace(wx.cloud,'callFunction',function(input){
+      var data=input.data||{}, action=data.action;
+      var response=failure();
+      if(name==='major-reminder-conflict' && input.name==='major-event-reminder'){
+        if(action==='getBatchConfig') response=success({enabled:true,reason:null,adUnitId:'',templates:leads.map(function(lead){return {leadSeconds:lead,templateId:'fixture-'+lead,title:'模擬時點'+lead};})});
+        if(action==='list'){
+          if(data.key&&!selected)selected=data.key;
+          response=success({subscriptions:selected?[subscription()]:[],coverage:{historyComplete:false,available:true}});
+        }
+        if(action==='cancel' && selected && data.key===selected && data.expectedVersion===revision){
+          if(revision===5){revision=7;response=failure('version-conflict');}
+          else if(revision===7){revision=8;response=success({subscription:subscription()});}
+        }
+      }
+      if(name==='announcement-reminder-recovery'){
+        if(input.name==='game-announcements' && action==='list')response=success({items:[{id:'1796885370428028800',title:'維護公告',publishedAt:1796798400000}],nextCursor:null});
+        if(input.name==='game-announcement-subscriptions'){
+          if(action==='cancel'&&data.revision===1&&!cancelled)cancelled=true;
+          if(action==='status'||action==='cancel'&&cancelled)response=success(cancelled?{templateId:'fixture-template-00000001',state:'idle',revision:2}:{templateId:'',state:'pending',revision:1});
+        }
+      }
+      return Promise.resolve(response);
+    });
+    return 'uwo-review-fixture:'+name;`
+
 // 僅固定工具源碼可送入 evaluate；場景不得提供腳本或檔案路徑。
 export const fixtureInstallSource = (name: ReviewFixtureName): string => {
   parseReviewFixtureName(name)
@@ -103,6 +145,7 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
       if(typeof wx.requestSubscribeMessage==='function')isolate('requestSubscribeMessage',function(){throw new Error('禁止真實授權');});
       if(typeof wx.createRewardedVideoAd==='function')isolate('createRewardedVideoAd',function(){throw new Error('禁止真實廣告');});
     }
+    ${name === 'major-reminder-conflict' || name === 'announcement-reminder-recovery' ? reminderVerification : ''}
     ${name === 'fleet-config-load' ? fleetLoadFixture : ''}if(name==='ownership'){
       var ids=${name === 'ownership' ? JSON.stringify(Object.keys(rules)) : '[]'}, value={key:'review',version:1,known:ids,owned:ids,regularExcluded:[]}, memo=null;
       var get=wx.getStorageSync, set=wx.setStorageSync;

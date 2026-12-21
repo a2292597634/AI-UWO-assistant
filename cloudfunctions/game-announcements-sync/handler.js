@@ -36,7 +36,7 @@ function createHandler(cloud, run, env = process.env) {
       return { ok: false, code: 'FORBIDDEN' }
     }
     const result = await run()
-    return { ok: result.failed.length === 0, ...result }
+    return { ok: result.failed.length === 0 && !result.missingPages?.length, ...result }
   }
 }
 
