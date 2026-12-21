@@ -26,6 +26,8 @@
     "data:schema:check": "vitest run tests/data-contract",
     "data:check": "npm run data:audit:check && npm run data:schema:check && tsx tools/data-audit/check-master-dataset.ts",
     "check:runtime-network": "tsx tools/quality/check-runtime-network.ts",
+    "check:cloud-contracts": "tsx tools/release/check-cloud-contracts.ts",
+    "check:fleet-inventory": "tsx tools/release/check-fleet-inventory.ts",
     "check:miniprogram-size": "tsx tools/quality/check-miniprogram-package-size.ts",
     "check:architecture": "vitest run tests/architecture",
     "check:runtime-contract": "vitest run tests/runtime-contract",

@@ -1,5 +1,7 @@
 # Fleet Configuration CloudBase Deployment
 
+> 新端 `fleet_configs` 的目標環境、完整盤點、唯一鍵切換及回退條件見[新端資料與索引核對](../development/cloud-data-guards.md)。下方舊環境及部署範例僅供歷史回溯，勿據此變更新端或共享舊端資源。
+
 ## Environment
 
 | Setting             | Value                                                   |

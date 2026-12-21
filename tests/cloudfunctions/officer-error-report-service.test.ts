@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { localReferences } from '../../tools/release/officer-references'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { createErrorReportService } =
@@ -86,6 +87,39 @@ const draft = {
 }
 
 describe('錯誤回報服務', () => {
+  it('名冊全部航海士可提交回報，未知 ID 在入庫前拒絕', async () => {
+    const { catalog, maintenance } = localReferences()
+    const records = createMemoryRepo()
+    const reports = createErrorReportService(records, {
+      adminOpenIds: new Set(),
+      officerIds: new Set(maintenance.officerIds),
+    })
+    expect(catalog).toEqual(
+      expect.arrayContaining([
+        'officer_chast089',
+        'officer_wo_offline_cyriacus_ancona',
+        'officer_wo_offline_marietta',
+        'officer_wo_offline_vivian',
+      ]),
+    )
+    for (const [i, officerId] of catalog.entries()) {
+      const outcome = await reports.dispatch(
+        'createReport',
+        { ...draft, officerId, operationId: 'check-' + i },
+        'fixture',
+      )
+      expect(outcome, officerId).toMatchObject({ ok: true, data: { officerId } })
+    }
+    expect(
+      await reports.dispatch(
+        'createReport',
+        { ...draft, officerId: 'officer_not_in_master', operationId: 'unknown-id' },
+        'fixture',
+      ),
+    ).toMatchObject({ ok: false, code: 'invalid-data' })
+    expect(records.records).toHaveLength(catalog.length)
+  })
+
   let repo: ReturnType<typeof createMemoryRepo>
   let service: ReturnType<typeof createErrorReportService>
 
