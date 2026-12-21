@@ -3,6 +3,7 @@ import type {
   ReminderBatchConfig,
   ReminderInputs,
   ReminderOccurrence,
+  ReminderOutputs,
   ReminderSubscription,
 } from '../../contracts/major-event-reminder'
 import type { MajorEventReminderService } from '../../runtime/major-event-reminder-service'
@@ -54,6 +55,8 @@ class ReminderReceiptStorageError extends Error {
   }
 }
 export interface ReminderLocalOperation {
+  /** 服務回退且歷史被截斷時，只留原場與請求號供核對，不再據此發起寫入。 */
+  verification?: { key: string; requestId: string }
   version: 1
   mode?: 'batch'
   occurrence: ReminderOccurrence
@@ -109,6 +112,16 @@ export const readReminderLocalOperation = (value: unknown): ReminderLocalOperati
   )
     return null
   if (op.mode !== undefined && op.mode !== 'batch') return null
+  if (
+    op.verification !== undefined &&
+    (!op.verification ||
+      typeof op.verification.key !== 'string' ||
+      !op.verification.key ||
+      op.verification.key.length > 200 ||
+      typeof op.verification.requestId !== 'string' ||
+      !op.verification.requestId)
+  )
+    return null
   if (
     op.receipts !== undefined &&
     (!Array.isArray(op.receipts) ||
@@ -235,7 +248,8 @@ export const createMajorEventReminderController = (options: Options) => {
   const watched = new Map<
     string,
     {
-      marker: NonNullable<ReturnType<typeof markLocalOperation>>
+      marker: ReturnType<typeof markLocalOperation>
+      visit: Visit
       version: number
       templates: string
     }
@@ -245,11 +259,59 @@ export const createMajorEventReminderController = (options: Options) => {
     watched.delete(key)
     delete state.rewards[key]
     if (watchedItem && ![...watched.values()].some((item) => item.marker === watchedItem.marker))
-      watchedItem.marker.release()
+      watchedItem.marker?.release()
   }
   const templateIds = (config: ReminderBatchConfig | null) =>
     config?.templates.map((t) => t.templateId).join('|') ?? ''
   let reusedTemplates = false
+  let historyComplete = false
+  let hasCapacity = true
+  let checkedTarget: { key: string; at: number } | undefined
+  const countActive = () =>
+    Object.values(state.subscriptions).filter(
+      (item) =>
+        Number(item.key.split(':')[2]) > now() &&
+        item.slots.some((slot) =>
+          ['pending', 'sending', 'unknown', 'authorized', 'unsubscribed'].includes(slot.status),
+        ),
+    ).length
+  const reconcileCredit = (
+    key: string,
+    config: ReminderBatchConfig,
+    exact: boolean,
+    unavailable = false,
+  ) => {
+    const credit = watched.get(key)
+    const retained = state.rewards[key]
+    delete state.rewards[key]
+    if (!credit || !(credit.marker ? credit.marker.matches() : inVisit(credit.visit))) return
+    if (!exact && !historyComplete && !state.subscriptions[key]) return
+    if ((state.subscriptions[key]?.version ?? 0) !== credit.version || controller.isChecked(key)) {
+      discard(key)
+      return
+    }
+    if (unavailable) return
+    if (
+      !config.enabled ||
+      templateIds(config) !== credit.templates ||
+      !config.templates.some((t) => Number(key.split(':')[2]) - t.leadSeconds > now())
+    ) {
+      discard(key)
+      return
+    }
+    state.rewards[key] = true
+    if (!retained) notice('本場影片已完成，請再次點按確認提醒。')
+  }
+  const applyList = (list: ReminderOutputs['list'], target?: string) => {
+    state.subscriptions = Object.fromEntries(list.subscriptions.map((sub) => [sub.key, sub]))
+    historyComplete = list.coverage?.historyComplete ?? list.subscriptions.length < 20
+    hasCapacity =
+      list.coverage?.available ?? (countActive() < 20 || (!!target && controller.isChecked(target)))
+    if (target && state.config)
+      for (const key of watched.keys())
+        reconcileCredit(key, state.config, key === target && !!list.coverage)
+    checkedTarget = undefined
+  }
   let templateTime = 0
   let observed: string | undefined
   const sameOperation = () => {
@@ -275,7 +337,7 @@ export const createMajorEventReminderController = (options: Options) => {
       operation = decoded
       operationVisit = visit
       state.occurrence = decoded && { ...decoded.occurrence }
-      state.unconfirmed = !!(decoded?.pending || decoded?.adFinished)
+      state.unconfirmed = !!(decoded?.pending || decoded?.adFinished || decoded?.verification)
     } catch {
       // 只允許重新核對雲端清單。不能走一般業務錯誤的清理分支。
     }
@@ -298,17 +360,132 @@ export const createMajorEventReminderController = (options: Options) => {
     state.subscriptions = { ...state.subscriptions, [sub.key]: sub }
     state.subscription = sub
   }
-  const replay = async () => {
+  const disableRegistration = () => {
+    // 已知模板失效時只留下既有的取消權，不再用上一份模板發起授權。
+    state.config = {
+      enabled: false,
+      templates: [],
+      reason: '提醒設定已變更，請下拉更新後再試。',
+      adUnitId: '',
+    }
+    for (const k of watched.keys()) discard(k)
+    state.rewards = {}
+    reusedTemplates = true
+  }
+  const listForTarget = async (key: string) =>
+    service.invoke('list', { key, coverage: true }).catch((error) => {
+      if (error instanceof ReminderServiceError && error.code === 'invalid-input')
+        return service.invoke('list', {})
+      throw error
+    })
+  const verificationMessage = '原場提醒結果待確認，目前仍可取消清單內的其他提醒。'
+  const currentSubscription = async (key: string, minimumVersion: number, allowAbsent = false) => {
+    let targeted = true
+    const result = await service.invoke('list', { key }).catch((error) => {
+      targeted = false
+      if (error instanceof ReminderServiceError && error.code === 'invalid-input')
+        return service.invoke('list', {}).catch(() => null)
+      return null
+    })
+    const current = result?.subscriptions.find((item) => item.key === key)
+    if (
+      !targeted &&
+      result &&
+      !current &&
+      result.subscriptions.length >= 20 &&
+      sameOperation() &&
+      active()
+    ) {
+      // 舊清單可確認其餘場次，但不能證明原場從未登記。不能因此鎖住其他取消操作。
+      applyList(result)
+      return undefined
+    }
+    if (
+      allowAbsent &&
+      !current &&
+      result &&
+      (targeted ? result.subscriptions.length === 0 : result.subscriptions.length < 20) &&
+      sameOperation()
+    )
+      return null
+    if (!current || current.version < minimumVersion || !sameOperation())
+      throw new ReminderServiceError('unconfirmed', '本場提醒結果待確認，請下拉重新核對。')
+    return current
+  }
+  const replay = async (recovering = true) => {
     const op = operation
     if (!op?.pending) return
     const pending = op.pending
+    const parkVerification = () => {
+      const verification = op.verification ?? {
+        key: reminderKey(op.occurrence),
+        requestId: pending.input.requestId,
+      }
+      const next = { ...op, pending: null, verification }
+      persist(next)
+      operation = next
+      state.subscription = null
+      state.unconfirmed = true
+      disableRegistration()
+      notice(verificationMessage)
+      return false
+    }
     if (pending.action === 'subscribeBatch') {
       state.subscribingKey = reminderKey(op.occurrence)
       emit()
     }
-    const result = await service.invoke(pending.action, pending.input)
+    let result: ReminderOutputs[Mutation]
+    try {
+      result = await service.invoke(pending.action, pending.input)
+    } catch (error) {
+      if (!active()) return false
+      if (
+        !(error instanceof ReminderServiceError) ||
+        !(
+          (pending.action === 'cancel' && error.code === 'version-conflict') ||
+          (pending.action === 'subscribeBatch' &&
+            (error.code === 'stale-session' || (recovering && error.code === 'disabled')))
+        )
+      )
+        throw error
+      // 衝突後只查原場，不拿最新版本自動覆蓋其他裝置的選擇。
+      const key = reminderKey(op.occurrence)
+      if (error.code === 'disabled') disableRegistration()
+      const disabled = error.code === 'disabled'
+      const current = await currentSubscription(
+        key,
+        pending.input.expectedVersion + (disabled ? 0 : 1),
+        disabled && pending.input.expectedVersion === 0,
+      )
+      if (!active()) return false
+      if (current === undefined) return parkVerification()
+      if (current) updateSubscription(current)
+      else {
+        delete state.subscriptions[key]
+        state.subscription = null
+      }
+      op.pending = null
+      discard(key)
+      save()
+      state.unconfirmed = !!op.verification
+      const remaining = current?.slots.filter((s) => s.status === 'pending').length
+      notice(
+        remaining
+          ? `本場狀態已更新，尚有 ${remaining} 次待發提醒。請重新確認後再操作。`
+          : '本場狀態已更新，已無待發提醒。',
+      )
+      return false
+    }
     if (!active()) return
-    updateSubscription(result.subscription)
+    // 同號重播只能證明原操作曾完成。未核對到當前記錄前保留原編號。
+    const sub =
+      recovering && (pending.action === 'subscribeBatch' || pending.action === 'cancel')
+        ? await currentSubscription(reminderKey(op.occurrence), result.subscription.version)
+        : result.subscription
+    if (!active()) return
+    if (sub === undefined) return parkVerification()
+    if (!sub) throw new ReminderServiceError('unconfirmed', '本場提醒結果待確認。')
+    updateSubscription(sub)
     if ('sessionId' in result) op.sessionId = result.sessionId
     op.pending = null
     if (pending.action === 'completeAd' || pending.action === 'activate') {
@@ -326,15 +503,16 @@ export const createMajorEventReminderController = (options: Options) => {
       discard(result.subscription.key)
     }
     if (pending.action === 'cancel') op.sessionId = null
-    state.unconfirmed = op.adFinished
+    state.unconfirmed = op.adFinished || !!op.verification
     save()
+    return true
   }
   const mutate = async (pending: PendingOperation) => {
     if (!active() || !operation) return
     operation.pending = pending
     state.unconfirmed = true
     save()
-    await replay()
+    return replay(false)
   }
   const retire = (error: unknown): boolean => {
     if (
@@ -402,6 +580,10 @@ export const createMajorEventReminderController = (options: Options) => {
   }
   const failure = (error: unknown) => {
     if (!active()) return
+    if (error instanceof ReminderServiceError && error.code === 'limit') {
+      hasCapacity = false
+      checkedTarget = undefined
+    }
     if (error instanceof ReminderReceiptStorageError) {
       state.ready = false
       storageFailure(error)
@@ -419,16 +601,7 @@ export const createMajorEventReminderController = (options: Options) => {
         'unauthorized',
       ].includes(error.code)
     ) {
-      // 已知模板失效時只留下既有的取消權，不再用上一份模板發起授權。
-      state.config = {
-        enabled: false,
-        templates: [],
-        reason: '提醒設定已變更，請下拉更新後再試。',
-        adUnitId: '',
-      }
-      for (const k of watched.keys()) discard(k)
-      state.rewards = {}
-      reusedTemplates = true
+      disableRegistration()
     }
     try {
       if (retire(error)) return
@@ -545,16 +718,17 @@ export const createMajorEventReminderController = (options: Options) => {
     // 恢復操作完成後，兩個唯讀請求互不依賴；全部確認後才開放操作。
     const result = service.readDisplay
       ? await service.readDisplay(force || recovering)
-      : await Promise.all([service.invoke('getBatchConfig', {}), service.invoke('list', {})]).then(
-          ([config, list]) => ({ config, list, checkedAt: Date.now(), reused: false }),
-        )
+      : await Promise.all([
+          service.invoke('getBatchConfig', {}),
+          service.invoke('list', { coverage: true }),
+        ]).then(([config, list]) => ({ config, list, checkedAt: Date.now(), reused: false }))
     if (destroyed || !inVisit(visit)) return
     const { config, list } = result
     reusedTemplates = result.reused
     templateTime = result.checkedAt
     readVisit = visit
     state.config = config
-    state.subscriptions = Object.fromEntries(list.subscriptions.map((sub) => [sub.key, sub]))
+    applyList(list)
     for (const key of Object.keys(state.rewards)) {
       if (controller.isChecked(key) || Number(key.split(':')[2]) <= now()) delete state.rewards[key]
     }
@@ -565,29 +739,46 @@ export const createMajorEventReminderController = (options: Options) => {
       notice('暫時無法核對提醒紀錄，請下拉重試。')
       return
     }
+    if (operation?.verification) {
+      const key = operation.verification.key
+      let confirmed = !!state.subscriptions[key]
+      if (!confirmed && list.coverage) {
+        const exact = await service.invoke('list', { key }).catch(() => null)
+        if (!active() || !sameOperation()) return
+        const matched = exact?.subscriptions.find((item) => item.key === key)
+        if (matched) state.subscriptions[key] = matched
+        confirmed = !!matched || exact?.subscriptions.length === 0
+      }
+      if (confirmed) {
+        const next = { ...operation }
+        delete next.verification
+        persist(next)
+        operation = next
+        state.unconfirmed = false
+      } else {
+        state.unconfirmed = true
+        disableRegistration()
+        notice(verificationMessage)
+        state.ready = true
+        return
+      }
+    }
     for (const [key, credit] of watched) {
-      const retained = state.rewards[key]
-      delete state.rewards[key]
-      if (!credit.marker.matches()) continue
-      if (
-        (state.subscriptions[key]?.version ?? 0) !== credit.version ||
-        controller.isChecked(key)
-      ) {
-        discard(key)
-        continue
+      // 被裁切的歷史不能當成版本 0。只有仍屬於這個帳戶的完整觀看才重新查對。
+      let exact = false
+      if (!historyComplete && !state.subscriptions[key] && credit.marker?.matches()) {
+        const match = await service.invoke('list', { key }).catch(() => null)
+        if (!active() || !sameOperation()) return
+        const found = match?.subscriptions.find((sub) => sub.key === key)
+        if (found) state.subscriptions[key] = found
+        exact = !!match
       }
-      // 無法取得模板時仍可取消訂閱。暫時中斷不足以判定觀看失效。
-      if ('configUnavailable' in result && result.configUnavailable) continue
-      if (
-        !config.enabled ||
-        templateIds(config) !== credit.templates ||
-        !config.templates.some((t) => Number(key.split(':')[2]) - t.leadSeconds > now())
-      ) {
-        discard(key)
-        continue
-      }
-      state.rewards[key] = true
-      if (!retained) notice('本場影片已完成，請再次點按確認提醒。')
+      reconcileCredit(
+        key,
+        config,
+        exact,
+        'configUnavailable' in result && result.configUnavailable === true,
+      )
     }
     state.ready = true
     if (config.enabled && config.templates.length && subscriptionAdUnits.majorEvent)
@@ -596,14 +787,18 @@ export const createMajorEventReminderController = (options: Options) => {
   const notifySubscribed = () => {
     const leads =
       state.subscription?.slots
-        .filter((s) => ['pending', 'sending', 'unknown'].includes(s.status))
+        .filter((s) => s.status === 'pending')
         .map((s) =>
           s.leadSeconds === 10800 ? '3 小時' : s.leadSeconds === 3600 ? '1 小時' : '10 分鐘',
         ) ?? []
     notice(
       leads.length
         ? `本場已開通 ${leads.length} 次提醒：開始前 ${leads.join('、')}。`
-        : '本場提醒時點已過，不補發通知。',
+        : state.subscription?.slots.some((s) => s.status === 'sending' || s.status === 'unknown')
+          ? '本場無待發提醒，已開始發送的通知可能仍會收到。'
+          : state.subscription?.slots.some((s) => s.status === 'cancelled')
+            ? '本場提醒已取消。'
+            : '本場提醒時點已過，不補發通知。',
     )
   }
   const controller = {
@@ -638,10 +833,8 @@ export const createMajorEventReminderController = (options: Options) => {
         operation?.pending?.action === 'subscribeBatch' &&
         reminderKey(operation.occurrence) === reminderKey(occurrence)
       ) {
-        const pending = operation.pending
         return change(async () => {
-          await mutate(pending)
-          if (active()) notifySubscribed()
+          if ((await replay()) && active()) notifySubscribed()
         })
       }
       if (operation?.pending || operation?.adFinished) {
@@ -659,6 +852,7 @@ export const createMajorEventReminderController = (options: Options) => {
       const key = reminderKey(snapshot)
       const sub = state.subscriptions[key]
       const cancel = controller.isChecked(key)
+      if (!cancel && operation?.verification) return run(() => load(true))
       if (!cancel && service.readDisplay && !isRecent(templateTime, 300_000)) {
         return run(async () => {
           await load(true)
@@ -681,6 +875,37 @@ export const createMajorEventReminderController = (options: Options) => {
         notice('本場所有提醒時點均已錯過。')
         return Promise.resolve()
       }
+      // 歷史清單截斷或名額可能用盡時，先核對本人本場。下一次點擊才可同步發起原生授權。
+      const verified = checkedTarget?.key === key && isRecent(checkedTarget.at, 30_000)
+      const activeCount = countActive()
+      if (
+        !cancel &&
+        !verified &&
+        (!hasCapacity || activeCount >= 20 || (!sub && !historyComplete))
+      ) {
+        return change(async () => {
+          const list = await listForTarget(key)
+          if (!active() || !sameOperation()) return
+          applyList(list, key)
+          state.occurrence = snapshot
+          state.subscription = state.subscriptions[key] ?? null
+          if (controller.isChecked(key)) {
+            notifySubscribed()
+            return
+          }
+          if (!list.coverage && !state.subscription && !historyComplete) {
+            notice('目前版本暫時無法核對清單外的場次，請更新提醒服務後再試。')
+            return
+          }
+          if (!hasCapacity) {
+            notice('最多可辦理20場尚未完成的大流行提醒。')
+            return
+          }
+          checkedTarget = { key, at: Date.now() }
+          notice('已核對本場提醒，請再點一次開始授權。')
+        })
+      }
+      checkedTarget = undefined
       const receipts = operation?.receipts ?? []
       state.occurrence = snapshot
       state.subscription = sub ?? null
@@ -689,6 +914,7 @@ export const createMajorEventReminderController = (options: Options) => {
           operation = {
             version: 1,
             mode: 'batch',
+            ...(operation?.verification ? { verification: operation.verification } : {}),
             receipts,
             occurrence: snapshot,
             prepareRequestId: requestId(),
@@ -696,11 +922,11 @@ export const createMajorEventReminderController = (options: Options) => {
             adFinished: false,
             pending: null,
           }
-          await mutate({
+          const cancelled = await mutate({
             action: 'cancel',
             input: { key, expectedVersion: sub!.version, requestId: requestId() },
           })
-          if (!active()) return
+          if (!active() || !cancelled) return
           notice(
             state.subscription?.slots.some((s) => ['sending', 'unknown'].includes(s.status))
               ? '已取消尚未發送的提醒；已開始發送的項目可能仍會收到。'
@@ -717,8 +943,39 @@ export const createMajorEventReminderController = (options: Options) => {
           return
         }
         if (!authorized.every((t) => results[t.templateId] === 'accept')) {
-          notice('提醒未開通，請至右上角「…」→設置→訂閱消息開啟。')
+          notice(
+            authorized.some((t) => results[t.templateId] === 'error')
+              ? '微信授權未完成，請點按重試。'
+              : '提醒未開通，請至右上角「…」→設置→訂閱消息開啟。',
+          )
           return
+        }
+        // 名額接近用盡時，授權期間可能已有另一部裝置辦理。廣告前再查，不自動改用新版本。
+        if (activeCount >= 19) {
+          const latest = await listForTarget(key)
+          if (!active() || !sameOperation()) return
+          applyList(latest, key)
+          state.subscription = state.subscriptions[key] ?? null
+          if (!latest.coverage && !state.subscription && !historyComplete) {
+            notice('暫時無法核對本場名額，請下拉更新。')
+            return
+          }
+          if (!hasCapacity) {
+            notice('最多可辦理20場尚未完成的大流行提醒。')
+            return
+          }
+          if (
+            (state.subscription?.version ?? 0) !== (sub?.version ?? 0) ||
+            controller.isChecked(key)
+          ) {
+            discard(key)
+            notice('本場狀態已更新，請重新確認。')
+            return
+          }
+          if (!validTemplates().length) {
+            notice('本場所有提醒時點均已錯過。')
+            return
+          }
         }
         // 原生授權必須由點擊同步觸發。沿用的模板在觀看影片前再與雲端核對。
         if (service.readDisplay && (reusedTemplates || !isRecent(templateTime, 300_000))) {
@@ -752,14 +1009,19 @@ export const createMajorEventReminderController = (options: Options) => {
           }
         }
         if (!state.rewards[key]) {
-          const existing = [...watched.values()].find((entry) => entry.marker.matches())?.marker
+          const existing = [...watched.values()].find((entry) => entry.marker?.matches())?.marker
           const marker = existing ?? markLocalOperation('event-ad')
           const result = await watchSubscriptionAd(platform, 'majorEvent').catch((error) => {
             if (!existing) marker?.release()
             throw error
           })
-          if (!destroyed && result.completed && marker) {
-            watched.set(key, { marker, version: sub?.version ?? 0, templates: templateIds(config) })
+          if (!destroyed && result.completed && (marker || active())) {
+            watched.set(key, {
+              marker,
+              visit: runningVisit,
+              version: sub?.version ?? 0,
+              templates: templateIds(config),
+            })
           } else if (!existing) marker?.release()
           if (!active()) {
             if (!destroyed && result.completed && !marker) unverifiedAd = key
@@ -790,7 +1052,7 @@ export const createMajorEventReminderController = (options: Options) => {
           adFinished: false,
           pending: null,
         }
-        await mutate({
+        const subscribed = await mutate({
           action: 'subscribeBatch',
           input: {
             occurrence: snapshot,
@@ -799,7 +1061,7 @@ export const createMajorEventReminderController = (options: Options) => {
             expectedVersion: sub?.version ?? 0,
           },
         })
-        if (!active()) return
+        if (!active() || !subscribed) return
         notifySubscribed()
       })
     },

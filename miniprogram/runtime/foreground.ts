@@ -58,7 +58,9 @@ export function isRecent(checkedAt: number, ms: number, now = Date.now()) {
 
 // 只核對這次操作能否在原本的微信本機儲存區接續。記號不含身分、票據或業務內容，
 // 不能用於登入或直接送出操作。跨前台還必須由對應雲端業務重新驗證當前資料。
-export function markLocalOperation(kind: 'news-ad' | 'event-ad' | 'report-edit' | 'report-new') {
+export function markLocalOperation(
+  kind: 'news-ad' | 'news-write' | 'event-ad' | 'report-edit' | 'report-new',
+) {
   const key = 'uwo-operation-marker-v1-' + kind
   const marker = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)
   try {

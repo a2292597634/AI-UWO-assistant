@@ -19,21 +19,34 @@ export interface MajorEventReminderPlatform {
 export const createMajorEventReminderPlatform = (): MajorEventReminderPlatform => {
   let ad: WechatMiniprogram.RewardedVideoAd | null = null
   let preload: Promise<void> | null = null
+  let endPreload: (() => void) | undefined
+  let closeHandler: ((value: { isEnded?: boolean }) => void) | undefined
+  let errorHandler: ((value?: unknown) => void) | undefined
+  let watchTimer: ReturnType<typeof setTimeout> | undefined
   let disposed = false
+  let cancelPrompt: (() => void) | undefined
   let currentAdUnitId = ''
   let phase: ReminderAdPhase = 'create'
   let failures: ReminderAdDiagnostic[] = []
   let errorTimer: ReturnType<typeof setTimeout> | undefined
   let active: { resolve(value: boolean): void; reject(error: Error): void } | null = null
+  const detachWatch = () => {
+    if (watchTimer !== undefined) clearTimeout(watchTimer)
+    watchTimer = undefined
+    try {
+      if (closeHandler) ad?.offClose(closeHandler)
+    } catch {
+      /* 舊回調仍受操作代次保護。 */
+    }
+    closeHandler = undefined
+  }
   const finish = (value: boolean) => {
     if (errorTimer !== undefined) clearTimeout(errorTimer)
     errorTimer = undefined
     const pending = active
     active = null
+    detachWatch()
     pending?.resolve(value)
-  }
-  const onClose = (value: { isEnded?: boolean }) => {
-    if (errorTimer === undefined) finish(value?.isEnded === true)
   }
   const recordFailure = (error: unknown, source: ReminderAdErrorSource) => {
     const diagnostic = createReminderAdDiagnostic(currentAdUnitId, phase, source, error)
@@ -49,7 +62,11 @@ export const createMajorEventReminderPlatform = (): MajorEventReminderPlatform =
   const onError = (error?: unknown) => {
     if (disposed) return
     const diagnostic = recordFailure(error, 'event')
-    if (preload || !active) return
+    if (endPreload) {
+      endPreload()
+      return
+    }
+    if (!active) return
     rememberFailure(diagnostic)
     if (errorTimer !== undefined) return
     const pending = active
@@ -58,16 +75,41 @@ export const createMajorEventReminderPlatform = (): MajorEventReminderPlatform =
       errorTimer = undefined
       if (active !== pending) return
       active = null
+      detachWatch()
       pending.reject(new ReminderAdError(failures))
     }, 0)
+  }
+  const releaseAd = () => {
+    const previous = ad
+    const handler = errorHandler
+    ad = null
+    errorHandler = undefined
+    try {
+      if (handler) previous?.offError(handler)
+    } catch {
+      /* 不影響結算。 */
+    }
+    try {
+      previous?.destroy()
+    } catch {
+      /* 個別 SDK 銷毀失敗也須釋放操作。 */
+    }
   }
   const ensureAd = (adUnitId: string) => {
     if (!ad) {
       currentAdUnitId = adUnitId
       phase = 'create'
       ad = wx.createRewardedVideoAd({ adUnitId, disableFallbackSharePage: true })
-      ad.onClose(onClose)
-      ad.onError(onError)
+      const handler = (error?: unknown) => {
+        if (errorHandler === handler) onError(error)
+      }
+      errorHandler = handler
+      try {
+        ad.onError(handler)
+      } catch (error) {
+        releaseAd()
+        throw error
+      }
     }
     return ad
   }
@@ -78,23 +120,35 @@ export const createMajorEventReminderPlatform = (): MajorEventReminderPlatform =
       try {
         const current = ensureAd(adUnitId)
         phase = 'preload'
-        preload = current
-          .load()
-          .catch((error: unknown) => {
-            if (!disposed) recordFailure(error, 'promise')
-          })
-          .then(() => {
-            preload = null
-          })
+        let release!: () => void
+        preload = new Promise<void>((resolve) => {
+          release = resolve
+        })
+        const done = () => {
+          if (endPreload !== done) return
+          clearTimeout(timer)
+          endPreload = undefined
+          preload = null
+          release()
+        }
+        endPreload = done
+        const timer = setTimeout(done, 10_000)
+        void current.load().then(done, (error: unknown) => {
+          if (endPreload !== done) return
+          recordFailure(error, 'promise')
+          done()
+        })
       } catch (error) {
         // 不支援廣告的環境留待使用者操作時顯示既有錯誤。
         recordFailure(error, 'throw')
+        endPreload?.()
       }
     },
     subscribeBatch(templateIds) {
       const fallback = () => Object.fromEntries(templateIds.map((id) => [id, 'error' as const]))
       if (
         disposed ||
+        cancelPrompt ||
         !templateIds.length ||
         templateIds.length > 3 ||
         new Set(templateIds).size !== templateIds.length ||
@@ -102,11 +156,20 @@ export const createMajorEventReminderPlatform = (): MajorEventReminderPlatform =
       )
         return Promise.resolve(fallback())
       return new Promise((resolve) => {
+        const settle = (result: Record<string, ReminderNativeStatus>) => {
+          if (cancelPrompt !== cancel) return
+          cancelPrompt = undefined
+          clearTimeout(timer)
+          resolve(result)
+        }
+        const cancel = () => settle(fallback())
+        const timer = setTimeout(cancel, 60_000)
+        cancelPrompt = cancel
         try {
           wx.requestSubscribeMessage({
             tmplIds: [...templateIds],
             success: (result) =>
-              resolve(
+              settle(
                 Object.fromEntries(
                   templateIds.map((id) => {
                     const status = result[id]
@@ -119,26 +182,15 @@ export const createMajorEventReminderPlatform = (): MajorEventReminderPlatform =
                   }),
                 ),
               ),
-            fail: () => resolve(fallback()),
+            fail: cancel,
           })
         } catch {
-          resolve(fallback())
+          cancel()
         }
       })
     },
-    subscribe(templateId) {
-      if (disposed || !templateId) return Promise.resolve(false)
-      return new Promise<boolean>((resolve) => {
-        try {
-          wx.requestSubscribeMessage({
-            tmplIds: [templateId],
-            success: (result) => resolve(result[templateId] === 'accept'),
-            fail: () => resolve(false),
-          })
-        } catch {
-          resolve(false)
-        }
-      })
+    async subscribe(templateId) {
+      return (await this.subscribeBatch([templateId]))[templateId] === 'accept'
     },
     watchAd(adUnitId) {
       if (disposed || active || !adUnitId) return Promise.reject(new Error('廣告目前無法開啟。'))
@@ -152,8 +204,34 @@ export const createMajorEventReminderPlatform = (): MajorEventReminderPlatform =
         failures = []
         active = { resolve, reject }
         const operation = active
+        // 預載和重載期間不能領取觀看資格。舊關閉回調只屬於原來那次展示。
+        let showStarted = false
+        closeHandler = (value) => {
+          if (
+            showStarted &&
+            active === operation &&
+            errorTimer === undefined &&
+            (phase === 'show' || phase === 'retry-show')
+          )
+            finish(value?.isEnded === true)
+        }
+        try {
+          current.onClose(closeHandler)
+        } catch (error) {
+          active = null
+          detachWatch()
+          releaseAd()
+          reject(new ReminderAdError([recordFailure(error, 'throw')]))
+          return
+        }
+        watchTimer = setTimeout(() => {
+          if (active !== operation) return
+          finish(false)
+          releaseAd()
+        }, 300_000)
         const attempt = (nextPhase: ReminderAdPhase, work: () => Promise<void>) => {
           phase = nextPhase
+          showStarted = phase === 'show' || phase === 'retry-show'
           try {
             return work().catch((error: unknown) => {
               if (active === operation) rememberFailure(recordFailure(error, 'promise'))
@@ -174,6 +252,7 @@ export const createMajorEventReminderPlatform = (): MajorEventReminderPlatform =
           } catch {
             if (active === operation && errorTimer === undefined) {
               active = null
+              detachWatch()
               reject(new ReminderAdError(failures))
             }
           }
@@ -188,13 +267,10 @@ export const createMajorEventReminderPlatform = (): MajorEventReminderPlatform =
     },
     destroy() {
       disposed = true
+      cancelPrompt?.()
+      endPreload?.()
       finish(false)
-      if (ad) {
-        ad.offClose(onClose)
-        ad.offError(onError)
-        ad.destroy()
-        ad = null
-      }
+      releaseAd()
     },
   }
 }

@@ -13,6 +13,7 @@ import {
   load,
   memoryRepository,
   reference,
+  require as requireCloud,
 } from '../major-event-reminder/helpers'
 const nextEvent = (now: number) =>
   forecastMajorEvents(reference as RuntimeMajorEventReference, {
@@ -128,6 +129,487 @@ function setup(offset = 12000) {
   }
 }
 describe('單開關前後端真本地交易整合', () => {
+  it.each([false, true])(
+    '舊雲清單滿20項無法確認缺席的 A，保留原編號只讀核對，仍可取消 B，曾提交=%s',
+    async (committed) => {
+      const e = setup(),
+        c = e.create()
+      const events = forecastMajorEvents(reference as RuntimeMajorEventReference, {
+        nowUnixSeconds: event.triggerAtUnixSeconds - 12000,
+        horizonHours: 168,
+      })
+        .filter((v) => v.triggerAtUnixSeconds >= event.triggerAtUnixSeconds)
+        .slice(0, 21)
+      const register = (i: number) =>
+        e.backend.dispatch(
+          'subscribeBatch',
+          {
+            occurrence: events[i],
+            requestId: 'other-' + i,
+            templateIds: templates.map((t) => t.templateId),
+            expectedVersion: 0,
+          },
+          'client-owner',
+        )
+      for (let i = 0; i < 19; i++) expect((await register(i)).ok).toBe(true)
+      await c.refresh(true)
+      if (committed) e.lose()
+      else e.drop()
+      await c.toggle(events[20]!)
+      const original = e.storage.read()!.pending!.input.requestId
+      if (committed)
+        expect(
+          (
+            await e.backend.dispatch(
+              'cancel',
+              { key: events[20]!.key, requestId: 'alt-cancel', expectedVersion: 5 },
+              'client-owner',
+            )
+          ).ok,
+        ).toBe(true)
+      expect((await register(19)).ok).toBe(true)
+      const oldEndpoint = e.wxStub.cloud.callFunction
+      let attempts = 0
+      e.wxStub.cloud.callFunction = async (arg) => {
+        if (arg.data.action === 'subscribeBatch') {
+          attempts++
+          if (!committed) return { result: { ok: false, code: 'disabled', message: '停用' } }
+        }
+        if (arg.data.action === 'list' && Object.keys(arg.data).length > 1)
+          return { result: { ok: false, code: 'invalid-input', message: '舊版' } }
+        const response = await oldEndpoint(arg)
+        // 模擬歷史超過可回傳範圍，活躍場次仍在清單中。
+        if (arg.data.action === 'list')
+          response.result.data.subscriptions = response.result.data.subscriptions.filter(
+            (item: { key: string }) => item.key !== events[20]!.key,
+          )
+        return response
+      }
+      await c.toggle(events[20]!)
+      await c.refresh(true)
+      expect(c.state.ready).toBe(true)
+      expect(c.state.unconfirmed).toBe(true)
+      expect(c.state.message).toContain('待確認')
+      expect(c.isChecked(events[0]!.key)).toBe(true)
+      await c.toggle(events[0]!)
+      expect(c.isChecked(events[0]!.key)).toBe(false)
+      expect(JSON.stringify(e.storage.read())).toContain(original)
+      e.wxStub.cloud.callFunction = oldEndpoint
+      await c.refresh(true)
+      expect(c.state.unconfirmed).toBe(false)
+      expect(attempts).toBe(1)
+      expect(e.ad).toHaveBeenCalledOnce()
+    },
+  )
+  it.each([
+    [false, false],
+    [true, false],
+    [false, true],
+    [true, true],
+  ])(
+    '原請求未抵達便停用，讀到空或原版本後仍可取消另一場，已有歷史=%s、回退舊版=%s',
+    async (old, legacy) => {
+      const e = setup(),
+        c = e.create()
+      const other = nextEvent(event.triggerAtUnixSeconds - 12000)
+      await c.refresh(true)
+      await c.toggle(other)
+      if (old) {
+        await c.toggle(event)
+        await c.toggle(event)
+      }
+      e.drop()
+      await c.toggle(event)
+      expect(c.state.unconfirmed).toBe(true)
+      const raw = e.wxStub.cloud.callFunction
+      e.wxStub.cloud.callFunction = async (arg) =>
+        arg.data.action === 'subscribeBatch'
+          ? { result: { ok: false, code: 'disabled', message: '停用' } }
+          : legacy && arg.data.action === 'list' && arg.data.key
+            ? { result: { ok: false, code: 'invalid-input', message: '舊版' } }
+            : raw(arg)
+      await c.toggle(event)
+      expect(c.state.unconfirmed).toBe(false)
+      expect(c.state.config?.enabled).toBe(false)
+      expect(c.isChecked(event.key)).toBe(false)
+      expect(c.isChecked(other.key)).toBe(true)
+      await c.toggle(other)
+      expect(c.isChecked(other.key)).toBe(false)
+      expect(e.jobs().filter((j) => j.status === 'pending')).toHaveLength(0)
+    },
+  )
+  it('舊端點僅有19個待發時仍可訂第20場，不因不支援新參數而重複授權', async () => {
+    const e = setup(),
+      c = e.create()
+    const events = forecastMajorEvents(reference as RuntimeMajorEventReference, {
+      nowUnixSeconds: event.triggerAtUnixSeconds - 12000,
+      horizonHours: 168,
+    })
+      .filter((v) => v.triggerAtUnixSeconds >= event.triggerAtUnixSeconds)
+      .slice(0, 20)
+    for (let i = 0; i < 19; i++)
+      expect(
+        (
+          await e.backend.dispatch(
+            'subscribeBatch',
+            {
+              occurrence: events[i],
+              requestId: 'old-' + i,
+              templateIds: templates.map((t) => t.templateId),
+              expectedVersion: 0,
+            },
+            'client-owner',
+          )
+        ).ok,
+      ).toBe(true)
+    const raw = e.wxStub.cloud.callFunction
+    e.wxStub.cloud.callFunction = async (arg) =>
+      arg.data.action === 'list' && Object.keys(arg.data).length > 1
+        ? { result: { ok: false, code: 'invalid-input', message: '舊版不支援參數' } }
+        : raw(arg)
+    await c.refresh(true)
+    await c.toggle(events[19]!)
+    expect(e.wxStub.requestSubscribeMessage).toHaveBeenCalledOnce()
+    expect(c.isChecked(events[19]!.key)).toBe(true)
+  })
+  it('廣告完成後其他裝置先佔滿名額，再開通並取消原場，已失效觀看紀錄不能沿用', async () => {
+    const e = setup(),
+      c = e.create()
+    await c.refresh(true)
+    const raw = e.wxStub.cloud.callFunction
+    let limit = true
+    e.wxStub.cloud.callFunction = async (arg) =>
+      arg.data.action === 'subscribeBatch' && limit
+        ? { result: { ok: false, code: 'limit', message: '名額已滿' } }
+        : raw(arg)
+    await c.toggle(event)
+    expect(c.state.rewards[event.key]).toBe(true)
+    limit = false
+    const first = await e.backend.dispatch(
+      'subscribeBatch',
+      {
+        occurrence: event,
+        requestId: 'alt-s',
+        templateIds: templates.map((t) => t.templateId),
+        expectedVersion: 0,
+      },
+      'client-owner',
+    )
+    await e.backend.dispatch(
+      'cancel',
+      { key: event.key, requestId: 'alt-c', expectedVersion: first.data.subscription.version },
+      'client-owner',
+    )
+    await c.toggle(event)
+    expect(c.state.rewards[event.key]).toBeUndefined()
+    await c.toggle(event)
+    expect(e.ad).toHaveBeenCalledTimes(2)
+    expect(c.isChecked(event.key)).toBe(true)
+  })
+  it.each([false, true])('同號重試前服務停用時只查本人當前場次，回查失敗=%s', async (failRead) => {
+    const e = setup(),
+      c = e.create()
+    await c.refresh(true)
+    e.lose()
+    await c.toggle(event)
+    const before = e.storage.read()
+    const previous = e.wxStub.cloud.callFunction
+    e.wxStub.cloud.callFunction = async (arg) => {
+      if (arg.data.action === 'subscribeBatch')
+        return { result: { ok: false, code: 'disabled', message: '暫停登記' } }
+      if (failRead && arg.data.action === 'list') throw Error('中斷')
+      return previous(arg)
+    }
+    await c.toggle(event)
+    expect(c.state.unconfirmed).toBe(failRead)
+    if (failRead) expect(e.storage.read()).toEqual(before)
+    else {
+      expect(c.isChecked(event.key)).toBe(true)
+      await c.toggle(event)
+      expect(c.isChecked(event.key)).toBe(false)
+      expect(e.jobs().every((j) => j.status === 'cancelled')).toBe(true)
+    }
+    expect(e.ad).toHaveBeenCalledOnce()
+  })
+  it('舊端點拒絕查單場時以原清單核對版本，已取消者不會被同號重播復活', async () => {
+    const e = setup()
+    const raw = e.wxStub.cloud.callFunction
+    e.wxStub.cloud.callFunction = async (arg) =>
+      arg.data.action === 'list' && Object.keys(arg.data).length > 1
+        ? { result: { ok: false, code: 'invalid-input', message: '舊版不支援參數' } }
+        : raw(arg)
+    const c = e.create()
+    await c.refresh(true)
+    e.lose()
+    await c.toggle(event)
+    const first = (await e.backend.dispatch('list', {}, 'client-owner')).data.subscriptions[0]
+    await e.backend.dispatch(
+      'cancel',
+      { key: event.key, expectedVersion: first.version, requestId: 'other' },
+      'client-owner',
+    )
+    await c.toggle(event)
+    expect(c.state.unconfirmed).toBe(false)
+    expect(c.isChecked(event.key)).toBe(false)
+    expect(e.storage.read()?.pending).toBeNull()
+    expect(e.ad).toHaveBeenCalledOnce()
+  })
+  it('跨裝置搶佔最後一個名額時，完整授權後不播放廣告，隨後改選別場也先核對', async () => {
+    const e = setup(),
+      c = e.create()
+    const events = forecastMajorEvents(reference as RuntimeMajorEventReference, {
+      nowUnixSeconds: event.triggerAtUnixSeconds - 12000,
+      horizonHours: 168,
+    })
+      .filter((v) => v.triggerAtUnixSeconds >= event.triggerAtUnixSeconds)
+      .slice(0, 22)
+    const register = (i: number) =>
+      e.backend.dispatch(
+        'subscribeBatch',
+        {
+          occurrence: events[i],
+          requestId: 'other-' + i,
+          templateIds: templates.map((t) => t.templateId),
+          expectedVersion: 0,
+        },
+        'client-owner',
+      )
+    for (let i = 0; i < 19; i++) expect((await register(i)).ok).toBe(true)
+    await c.refresh(true)
+    expect((await register(19)).ok).toBe(true)
+    await c.toggle(events[20]!)
+    await c.toggle(events[21]!)
+    expect(e.ad).not.toHaveBeenCalled()
+    expect(e.wxStub.requestSubscribeMessage).toHaveBeenCalledTimes(1)
+    expect(c.state.message).toContain('20')
+  })
+  it.each([false, true])(
+    '近期清單截斷後先查歷史版本，舊場可重訂且觀看不丟失，切前台=%s',
+    async (resume) => {
+      const e = setup()
+      const marker = new Map<string, string>()
+      let hide = () => {},
+        show = () => {}
+      Object.assign(e.wxStub, {
+        onAppHide: (fn: () => void) => {
+          hide = fn
+        },
+        onAppShow: (fn: () => void) => {
+          show = fn
+        },
+        getStorageSync: (k: string) => marker.get(k),
+        setStorageSync: (k: string, v: string) => marker.set(k, v),
+        removeStorageSync: (k: string) => marker.delete(k),
+      })
+      const events = forecastMajorEvents(reference as RuntimeMajorEventReference, {
+        nowUnixSeconds: event.triggerAtUnixSeconds - 12000,
+        horizonHours: 168,
+      })
+        .filter((v) => v.triggerAtUnixSeconds >= event.triggerAtUnixSeconds)
+        .slice(0, 41)
+      expect(events).toHaveLength(41)
+      for (const [i, occurrence] of events.entries()) {
+        const result = await e.backend.dispatch(
+          'subscribeBatch',
+          {
+            occurrence,
+            requestId: 'sub-' + i,
+            templateIds: templates.map((t) => t.templateId),
+            expectedVersion: 0,
+          },
+          'client-owner',
+        )
+        expect(result.ok).toBe(true)
+        const cancelled = await e.backend.dispatch(
+          'cancel',
+          {
+            key: occurrence.key,
+            expectedVersion: result.data.subscription.version,
+            requestId: 'cancel-' + i,
+          },
+          'client-owner',
+        )
+        expect(cancelled.ok).toBe(true)
+      }
+      const c = e.create(),
+        target = events[0]!
+      await c.refresh(true)
+      expect(c.state.subscriptions[target.key]).toBeUndefined()
+      const before = e.repository.snapshot()
+      await c.toggle(target)
+      expect(e.repository.snapshot()).toEqual(before)
+      expect(e.ad).not.toHaveBeenCalled()
+      expect(e.wxStub.requestSubscribeMessage).not.toHaveBeenCalled()
+      expect(c.state.subscriptions[target.key]?.version).toBe(6)
+      let close!: (done: boolean) => void
+      if (resume)
+        e.ad.mockImplementationOnce(
+          () =>
+            new Promise<boolean>((resolve) => {
+              close = resolve
+            }),
+        )
+      const operation = c.toggle(target)
+      expect(e.wxStub.requestSubscribeMessage).toHaveBeenCalledOnce()
+      if (resume) {
+        await vi.waitFor(() => expect(close).toBeDefined())
+        hide()
+        show()
+        const refresh = c.refresh()
+        close(true)
+        await refresh
+        expect(c.state.rewards[target.key]).toBe(true)
+        await c.toggle(target)
+      }
+      await operation
+      expect(c.isChecked(target.key)).toBe(true)
+      expect(e.ad).toHaveBeenCalledOnce()
+    },
+  )
+  it('第20場可開通，確知第21場滿額不授權不播廣告，其他裝置釋出後可再辦', async () => {
+    const e = setup()
+    const events = forecastMajorEvents(reference as RuntimeMajorEventReference, {
+      nowUnixSeconds: event.triggerAtUnixSeconds - 12000,
+      horizonHours: 168,
+    })
+      .filter((v) => v.triggerAtUnixSeconds >= event.triggerAtUnixSeconds)
+      .slice(0, 21)
+    for (const [i, occurrence] of events.slice(0, 19).entries()) {
+      expect(
+        (
+          await e.backend.dispatch(
+            'subscribeBatch',
+            {
+              occurrence,
+              requestId: 'n-' + i,
+              templateIds: templates.map((t) => t.templateId),
+              expectedVersion: 0,
+            },
+            'client-owner',
+          )
+        ).ok,
+      ).toBe(true)
+    }
+    const c = e.create()
+    await c.refresh(true)
+    await c.toggle(events[19]!)
+    expect(c.isChecked(events[19]!.key)).toBe(true)
+    await c.toggle(events[20]!)
+    expect(c.state.message).toContain('20')
+    expect(e.ad).toHaveBeenCalledOnce()
+    expect(e.wxStub.requestSubscribeMessage).toHaveBeenCalledOnce()
+    await e.backend.dispatch(
+      'cancel',
+      {
+        key: events[0]!.key,
+        expectedVersion: c.state.subscriptions[events[0]!.key]!.version,
+        requestId: 'free',
+      },
+      'client-owner',
+    )
+    await c.toggle(events[20]!)
+    expect(e.ad).toHaveBeenCalledOnce()
+    await c.toggle(events[20]!)
+    expect(c.isChecked(events[20]!.key)).toBe(true)
+    expect(e.ad).toHaveBeenCalledTimes(2)
+  })
+  it('首條發出後取消衝突先回查，重新點擊才取消剩餘兩條', async () => {
+    const e = setup(),
+      c = e.create()
+    await c.refresh()
+    await c.toggle(event)
+    const previous = c.state.subscription!.version
+    const at = event.triggerAtUnixSeconds - 10800
+    e.setTime(at)
+    const { createWorker } = requireCloud(
+      '../../cloudfunctions/major-event-reminder-worker/worker.js',
+    )
+    const worker = createWorker(e.repository, {
+      reference,
+      config: { ...configured, batchTemplates: templates },
+      fingerprint: 'client-local',
+      now: () => at,
+      send: async () => ({ errCode: 0 }),
+    })
+    await worker.run()
+    await c.toggle(event)
+    expect(c.state.subscription!.version).toBeGreaterThan(previous)
+    expect(c.state.message).toContain('2')
+    expect(e.jobs().filter((j) => j.status === 'pending')).toHaveLength(2)
+    expect(e.order.filter((x) => x === 'cancel')).toHaveLength(1)
+    await c.toggle(event)
+    expect(c.isChecked(event.key)).toBe(false)
+    expect(e.jobs().filter((j) => j.status === 'cancelled')).toHaveLength(2)
+    expect(e.ad).toHaveBeenCalledOnce()
+  })
+  it('同號重播成功但回查失敗時保留操作，下一次只核對原編號', async () => {
+    const e = setup(),
+      c = e.create()
+    await c.refresh()
+    e.lose()
+    await c.toggle(event)
+    const prior = e.storage.read()
+    const call = e.wxStub.cloud.callFunction
+    e.wxStub.cloud.callFunction = async (arg) => {
+      if (arg.data.action === 'list') throw Error('網路中斷')
+      return call(arg)
+    }
+    await c.toggle(event)
+    expect(c.state.unconfirmed).toBe(true)
+    expect(c.state.message).toContain('待確認')
+    expect(e.storage.read()).toEqual(prior)
+    e.wxStub.cloud.callFunction = call
+    await c.toggle(event)
+    expect(e.ids).toEqual([e.ids[0], e.ids[0], e.ids[0]])
+    expect(c.isChecked(event.key)).toBe(true)
+    expect(e.ad).toHaveBeenCalledOnce()
+  })
+  it('同號重播後以異端取消的最新版本為準，不顯示歷史開通成功', async () => {
+    const e = setup(),
+      c = e.create()
+    await c.refresh()
+    e.lose()
+    await c.toggle(event)
+    const before = (await e.backend.dispatch('list', {}, 'client-owner')).data.subscriptions[0]
+    const other = await e.backend.dispatch(
+      'cancel',
+      { key: event.key, requestId: 'other', expectedVersion: before.version },
+      'client-owner',
+    )
+    await c.toggle(event)
+    expect(e.ids).toEqual([e.ids[0], e.ids[0]])
+    expect(c.isChecked(event.key)).toBe(false)
+    expect(c.state.subscription).toEqual(other.data.subscription)
+    expect(c.state.message).not.toContain('已開通')
+    expect(e.ad).toHaveBeenCalledOnce()
+    expect(e.wxStub.requestSubscribeMessage).toHaveBeenCalledOnce()
+    expect(e.jobs().every((j) => j.status === 'cancelled')).toBe(true)
+  })
+  it('登記提交後拋出底層逾時，保留原操作編號且不暴露錯誤，重查不再授權或看廣告', async () => {
+    const e = setup()
+    const c = e.create()
+    await c.refresh()
+    const original = e.repository.transaction
+    let lose = true
+    e.repository.transaction = async (work) => {
+      const result = await original(work)
+      if (lose) {
+        lose = false
+        throw Object.assign(new Error('private-transport'), { code: 'ETIMEDOUT' })
+      }
+      return result
+    }
+    await c.toggle(event)
+    expect(e.jobs()).toHaveLength(3)
+    expect(c.state.message).not.toContain('private-transport')
+    expect(c.state.unconfirmed).toBe(true)
+    expect(e.storage.read()?.pending?.input.requestId).toBe(e.ids[0])
+    await c.toggle(event)
+    expect(e.ids).toEqual([e.ids[0], e.ids[0]])
+    expect(e.ad).toHaveBeenCalledOnce()
+    expect(e.wxStub.requestSubscribeMessage).toHaveBeenCalledOnce()
+    expect(c.isChecked(event.key)).toBe(true)
+  })
   it.each([
     ['legacy', true],
     ['legacy', false],

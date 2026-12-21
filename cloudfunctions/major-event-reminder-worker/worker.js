@@ -13,7 +13,57 @@ const lockIdFor = (owner, template) =>
     .update(JSON.stringify([owner, template]))
     .digest('hex')
 const PROTECTED = ['pending', 'sending', 'unknown']
+// 與登記端 jobIdFor 使用同一持久化鍵。傳入資料裡的 subId 和提前量都可能已損壞。
+const matchesJobId = (job, lead) =>
+  job.id ===
+  createHash('sha256')
+    .update(JSON.stringify([job.subId, lead]))
+    .digest('hex')
 const TERMINAL = ['sent', 'failed', 'missed', 'cancelled']
+const documentId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 200
+const validSlots = (sub) =>
+  Array.isArray(sub?.slots) &&
+  sub.slots.length === 3 &&
+  [10800, 3600, 600].every(
+    (lead) =>
+      sub.slots.filter(
+        (slot) =>
+          slot?.leadSeconds === lead &&
+          Number.isSafeInteger(slot.generation) &&
+          typeof slot.status === 'string' &&
+          Number.isSafeInteger(slot.dueAtUnixSeconds),
+      ).length === 1,
+  )
+function validJob(job, id) {
+  return (
+    job.id === id &&
+    documentId(job.subId) &&
+    documentId(job.ownerUid) &&
+    documentId(job.templateId) &&
+    Number.isSafeInteger(job.generation) &&
+    job.generation >= 0 &&
+    Number.isSafeInteger(job.attempts) &&
+    job.attempts >= 0 &&
+    job.attempts < 3 &&
+    Number.isSafeInteger(job.nextRunAt) &&
+    Number.isSafeInteger(job.dueAt) &&
+    [600, 3600, 10800].includes(job.leadSeconds) &&
+    matchesJobId(job, job.leadSeconds) &&
+    Number.isSafeInteger(job.occurrence?.triggerAtUnixSeconds) &&
+    job.occurrence.triggerAtUnixSeconds === job.dueAt + job.leadSeconds
+  )
+}
+// 5.0.1-beta.1 將微信明確的非零回覆拋為 CloudSDKError。-1 也可能來自傳輸層。
+function confirmedRejection(error) {
+  return error instanceof Error &&
+    error.constructor?.name === 'CloudSDKError' &&
+    typeof error.errMsg === 'string' &&
+    error.code === undefined &&
+    error.errcode === undefined &&
+    (error.errCode === 43101 || error.errCode === 45009)
+    ? { errCode: error.errCode }
+    : null
+}
 function safeDeliveryDiagnostic(error) {
   const value = error && typeof error === 'object' ? error : {}
   const code = value.errCode ?? value.errcode
@@ -61,11 +111,18 @@ function createWorker(
     timeoutMilliseconds = 20000,
   },
 ) {
-  async function updateSlot(tx, job, status) {
+  async function updateSlot(tx, job, status, expected) {
+    if (!documentId(job.subId)) return
     const sub = await tx.get('subscriptions', job.subId)
-    if (!sub) return
-    const slot = sub.slots.find((item) => item.leadSeconds === job.leadSeconds)
-    if (slot && slot.generation === job.generation) {
+    if (
+      !validSlots(sub) ||
+      sub.ownerUid !== job.ownerUid ||
+      sub.id !== job.subId ||
+      !Number.isSafeInteger(sub.version)
+    )
+      return
+    const slot = sub.slots.find((item) => matchesJobId(job, item.leadSeconds))
+    if (slot && slot.generation === job.generation && (!expected || slot.status === expected)) {
       slot.status = status
       sub.version += 1
       sub.cleanupEligible = !sub.slots.some((item) => PROTECTED.includes(item.status))
@@ -91,8 +148,31 @@ function createWorker(
     return repo.transaction(async (tx) => {
       const job = await tx.get('jobs', id)
       const time = now()
-      if (!job || job.status !== 'pending' || job.nextRunAt > time) return null
+      if (!job || job.status !== 'pending') return null
+      if (Number.isSafeInteger(job.nextRunAt) && job.nextRunAt > time) return null
+      // 僅隔離交易內確實讀到的異常資料。讀寫失敗一律向外傳遞，不批量結案。
+      const isolate = async (reason) => {
+        await tx.put('jobs', id, { ...job, status: 'failed', resultCode: reason, updatedAt: time })
+        if (
+          reason === 'invalid-job' &&
+          job.id === id &&
+          documentId(job.ownerUid) &&
+          Number.isSafeInteger(job.generation)
+        )
+          await updateSlot(tx, job, 'failed', 'pending')
+        return 'isolated'
+      }
+      if (!validJob(job, id)) return isolate('invalid-job')
+      if (time < job.dueAt) {
+        await tx.put('jobs', id, { ...job, nextRunAt: job.dueAt, updatedAt: time })
+        return null
+      }
       const sub = await tx.get('subscriptions', job.subId)
+      if (
+        sub &&
+        (!validSlots(sub) || !Number.isSafeInteger(sub.version) || !Number.isSafeInteger(sub.epoch))
+      )
+        return isolate('invalid-subscription')
       const slot = sub?.slots.find((item) => item.leadSeconds === job.leadSeconds)
       // 免廣告資格只取服務端開通時寫入的任務標記，並綁定當次授權、模板及取消代數。
       const entitled =
@@ -110,10 +190,18 @@ function createWorker(
             sub.occurrence?.zoneId === job.occurrence?.zoneId &&
             sub.occurrence?.eventTypeId === job.occurrence?.eventTypeId &&
             sub.occurrence?.triggerAtUnixSeconds === job.occurrence?.triggerAtUnixSeconds
-          : !!sub?.adCompleted
+          : job.activationMode === undefined &&
+            sub?.adCompleted === true &&
+            slot?.authorized === true &&
+            (slot.templateId === undefined || slot.templateId === job.templateId) &&
+            slot.dueAtUnixSeconds === job.dueAt &&
+            sub.occurrence?.zoneId === job.occurrence.zoneId &&
+            sub.occurrence?.eventTypeId === job.occurrence.eventTypeId &&
+            sub.occurrence?.triggerAtUnixSeconds === job.occurrence.triggerAtUnixSeconds
       let excluded = null
       if (
         !sub ||
+        sub.id !== job.subId ||
         !entitled ||
         slot?.status !== 'pending' ||
         slot.generation !== job.generation ||
@@ -135,7 +223,7 @@ function createWorker(
         await tx.put('jobs', id, job)
         // 掃描後槽可能已被另一交易更新；不能用舊pending任務覆寫其在途／終態。
         if (slot?.status === 'pending') await updateSlot(tx, job, excluded)
-        return null
+        return excluded
       }
       // 缺registry仍先核對狀態及窗口，保留有效pending並讓出全域掃描首批。
       if (!resolveJobConfig(config, job.templateId, job.ownerUid)) {
@@ -150,9 +238,24 @@ function createWorker(
       // 部署必須限制函數最長執行60秒；120秒隔離期後只准不同 job 繼續。
       // 原 unknown 永不回 pending；這不是利用租約重試原來的微信請求。
       if (lock) {
-        if (!Number.isFinite(lock.blockedUntil) || lock.blockedUntil > time) return null
+        if (
+          !documentId(lock.jobId) ||
+          !Number.isFinite(lock.blockedUntil) ||
+          lock.blockedUntil > time
+        )
+          return null
         const previous = await tx.get('jobs', lock.jobId)
         if (previous?.status === 'sending') {
+          if (
+            previous.id !== lock.jobId ||
+            previous.ownerUid !== job.ownerUid ||
+            previous.templateId !== job.templateId ||
+            !documentId(lock.attemptId) ||
+            previous.attemptId !== lock.attemptId ||
+            !Number.isSafeInteger(previous.leaseUntil) ||
+            previous.leaseUntil > time
+          )
+            return null
           previous.status = 'unknown'
           previous.resultCode = 'lease-expired'
           previous.updatedAt = time
@@ -187,15 +290,22 @@ function createWorker(
   async function staleSending(id) {
     return repo.transaction(async (tx) => {
       const job = await tx.get('jobs', id)
-      if (!job || job.status !== 'sending' || job.leaseUntil > now()) return
+      if (
+        !job ||
+        job.status !== 'sending' ||
+        !Number.isFinite(job.leaseUntil) ||
+        job.leaseUntil > now()
+      )
+        return
       job.status = 'unknown'
       job.resultCode = 'lease-expired'
       job.updatedAt = now()
       await tx.put('jobs', id, job)
-      await updateSlot(tx, job, 'unknown')
+      if (job.id === id) await updateSlot(tx, job, 'unknown')
+      if (!documentId(job.ownerUid) || !documentId(job.templateId)) return
       const lockId = lockIdFor(job.ownerUid, job.templateId)
       const lock = await tx.get('locks', lockId)
-      if (!lock || lock.jobId === id)
+      if (!lock || (lock.jobId === id && lock.attemptId === job.attemptId))
         await tx.put('locks', lockId, {
           ...(lock || {}),
           jobId: id,
@@ -203,19 +313,41 @@ function createWorker(
           status: 'unknown',
           blockedUntil: job.leaseUntil,
         })
+      return 'unknown'
     })
   }
   async function finish(job, response, internalStatus = null, diagnostic = null) {
-    await repo.transaction(async (tx) => {
+    return repo.transaction(async (tx) => {
       const current = await tx.get('jobs', job.id)
-      if (
-        !current ||
-        current.attemptId !== job.attemptId ||
-        !['sending', 'unknown'].includes(current.status)
-      )
-        return
+      if (!current || current.attemptId !== job.attemptId || current.status !== 'sending') return
       const time = now()
-      const code = response?.errcode ?? response?.errCode
+      if (
+        [
+          'id',
+          'subId',
+          'leadSeconds',
+          'ownerUid',
+          'templateId',
+          'generation',
+          'attempts',
+          'leaseUntil',
+          'claimEpoch',
+          'dueAt',
+        ].some((k) => current[k] !== job[k]) ||
+        current.occurrence?.triggerAtUnixSeconds !== job.occurrence.triggerAtUnixSeconds
+      ) {
+        // 在途資料失配時只記錄原文件鍵的未知結果。不得拿異常 id、代次或槽位去覆寫其他工作。
+        await tx.put('jobs', job.id, {
+          ...current,
+          status: 'unknown',
+          resultCode: 'identity-changed',
+          updatedAt: time,
+        })
+        await updateSlot(tx, job, 'unknown', 'sending')
+        return 'unknown'
+      }
+      const rawCode = response?.errcode ?? response?.errCode
+      const code = Number.isSafeInteger(rawCode) ? rawCode : undefined
       const sub = await tx.get('subscriptions', current.subId)
       const cancelledDuringSend = !sub || sub.epoch !== current.claimEpoch
       let status =
@@ -227,6 +359,7 @@ function createWorker(
           : 'unknown')
       if (
         !cancelledDuringSend &&
+        time < current.leaseUntil &&
         [-1, 45009].includes(code) &&
         current.attempts < 3 &&
         time + 30 <= current.dueAt + 300 &&
@@ -250,32 +383,37 @@ function createWorker(
         current.nextRunAt = time
         if (cancelledDuringSend) status = 'cancelled'
       }
+      const expired = !internalStatus && time >= current.leaseUntil
+      if (expired) status = 'unknown'
       current.status = status
-      current.resultCode = internalStatus ? response.reason : (code ?? 'network-unknown')
+      current.resultCode = expired
+        ? 'lease-expired'
+        : internalStatus
+          ? response.reason
+          : (code ?? 'network-unknown')
       current.updatedAt = time
       if (diagnostic) current.deliveryDiagnostic = diagnostic
-      await tx.put('jobs', current.id, current)
+      await tx.put('jobs', job.id, current)
       await updateSlot(tx, current, status)
       const lock = await tx.get('locks', job.lockId)
       if (lock?.attemptId === job.attemptId) {
         if (status === 'unknown') await tx.put('locks', job.lockId, { ...lock, status: 'unknown' })
         else await tx.remove('locks', job.lockId)
       }
+      return status
     })
   }
-  async function deliver(job, budget) {
+  async function deliver(job, budget, result, stopped) {
     // 領取後進程暫停超過租約／窗口時不再進入外部 API。
     if (
       now() >= job.leaseUntil ||
       now() > job.dueAt + 300 ||
       now() >= job.occurrence.triggerAtUnixSeconds
     ) {
-      await finish(job, { reason: 'window-expired-before-send' }, 'missed')
-      return
+      return finish(job, { reason: 'window-expired-before-send' }, 'missed')
     }
-    if (!budget.canSend()) {
-      await finish(job, { reason: 'deferred-before-send' }, 'pending')
-      return
+    if (stopped() || !budget.canSend()) {
+      return finish(job, { reason: 'deferred-before-send' }, 'pending')
     }
     const profile = resolveOwnerProfile(config, job.ownerUid)
     const jobConfig = resolveJobConfig(config, job.templateId, job.ownerUid)
@@ -284,12 +422,12 @@ function createWorker(
       if (!profile || !jobConfig) throw new Error('提醒來源設定不可用')
       data = notificationData(jobConfig, reference, job.occurrence, job.leadSeconds)
     } catch {
-      await finish(job, { reason: 'invalid-template-data' }, 'failed')
-      return
+      return finish(job, { reason: 'invalid-template-data' }, 'failed')
     }
     let timer
     let response
     let diagnostic = null
+    const started = Date.now()
     try {
       const payload = {
         touser: profile.openId,
@@ -302,17 +440,22 @@ function createWorker(
       response = await Promise.race([
         profile.appId === 'wx8f961bcd8b26996a' ? send(payload) : send(payload, profile.appId),
         new Promise((resolve) => {
-          timer = setTimeout(() => resolve(null), budget.sendTimeout)
+          timer = setTimeout(() => {
+            // 本地等待結束不會取消底層呼叫；本輪不再開新通道。
+            result.timedOut = true
+            resolve(null)
+          }, budget.sendTimeout)
         }),
       ])
     } catch (error) {
-      // 拋出例外不能證明微信未受理，不解析錯誤字串來推測是否可重送。
-      response = null
+      response = confirmedRejection(error)
       diagnostic = safeDeliveryDiagnostic(error)
     } finally {
       clearTimeout(timer)
+      result.maxSendMs = Math.max(result.maxSendMs, Date.now() - started)
     }
-    await finish(job, response, null, diagnostic)
+    if ((response?.errcode ?? response?.errCode) === 45009) result.limited = true
+    return finish(job, response, null, diagnostic)
   }
   async function cleanup(deadline = Infinity) {
     const time = now()
@@ -347,7 +490,7 @@ function createWorker(
           if (collection === 'jobs' && !TERMINAL.includes(record.status)) return
           if (
             collection === 'subscriptions' &&
-            record.slots.some((slot) => PROTECTED.includes(slot.status))
+            (!validSlots(record) || record.slots.some((slot) => PROTECTED.includes(slot.status)))
           )
             return
           if (collection === 'locks' && record.blockedUntil > time) return
@@ -368,6 +511,18 @@ function createWorker(
     const result = {
       enabled,
       claimed: 0,
+      isolated: 0,
+      observedDue: 0,
+      oldestDueAt: null,
+      leastRemainingSeconds: null,
+      maxSendMs: 0,
+      sent: 0,
+      failed: 0,
+      missed: 0,
+      cancelled: 0,
+      unknown: 0,
+      pending: 0,
+      limited: false,
       ...(budget.insufficient ? { budgetInsufficient: true } : {}),
     }
     if (!enabled || !budget.canMaintain()) return result
@@ -385,8 +540,15 @@ function createWorker(
     const candidates = new Map()
     const maintenance = new Map()
     const addCandidate = (row) => {
+      if (!documentId(row?._id)) {
+        result.isolated++
+        return
+      }
       // 過期或缺模板的任務仍須推進狀態，但不能擠佔有效投遞的前 50 筆。
-      const outsideWindow = time > row.dueAt + 300 || time >= row.occurrence?.triggerAtUnixSeconds
+      const outsideWindow =
+        !validJob(row, row._id) ||
+        time > row.dueAt + 300 ||
+        time >= row.occurrence.triggerAtUnixSeconds
       const queue =
         !outsideWindow && resolveJobConfig(config, row.templateId, row.ownerUid)
           ? candidates
@@ -406,27 +568,68 @@ function createWorker(
       for (const row of rows) addCandidate(row)
     }
 
-    const seen = new Set()
-    const ready = [...candidates.values()].sort((a, b) => a.nextRunAt - b.nextRunAt).slice(0, 50)
-    for (const row of ready) {
-      if (!budget.canSend()) break
-      const identity = lockIdFor(row.ownerUid, row.templateId)
-      if (seen.has(identity)) continue
-      const job = await claim(row._id, false, budget)
-      if (!job) continue
-      seen.add(identity)
-      result.claimed += 1
-      await deliver(job, budget)
+    // 僅報告本輪有界查詢看到的積壓，不另作全庫計數，也不輸出收件身分。
+    const observed = [...candidates.values(), ...maintenance.values()]
+    result.observedDue = observed.length
+    const valid = observed.filter((row) => validJob(row, row._id))
+    if (valid.length) {
+      result.oldestDueAt = Math.min(...valid.map((row) => row.dueAt))
+      result.leastRemainingSeconds = Math.max(
+        0,
+        Math.min(
+          ...valid.map(
+            (row) => Math.min(row.dueAt + 300, row.occurrence.triggerAtUnixSeconds) - time,
+          ),
+        ),
+      )
     }
+    const record = (status) => {
+      if (
+        ['sent', 'failed', 'missed', 'cancelled', 'unknown', 'pending', 'isolated'].includes(status)
+      )
+        result[status]++
+    }
+    const seen = new Set(),
+      busy = new Set()
+    const ready = [...candidates.values()].sort((a, b) => a.nextRunAt - b.nextRunAt).slice(0, 50)
+    let aborted = false
+    const stopped = () => aborted || result.limited || result.timedOut
+    // 同一使用者不並行，跨實例仍以交易內的使用者／模板鎖為準。限流或庫故障後收束在途工作。
+    const runLane = async () => {
+      while (!stopped() && budget.canSend()) {
+        const index = ready.findIndex((row) => !busy.has(row.ownerUid))
+        if (index === -1) return
+        const [row] = ready.splice(index, 1)
+        const identity = lockIdFor(row.ownerUid, row.templateId)
+        if (seen.has(identity)) continue
+        busy.add(row.ownerUid)
+        try {
+          const job = await claim(row._id, false, budget)
+          if (!job || typeof job === 'string') {
+            record(job)
+            continue
+          }
+          seen.add(identity)
+          result.claimed++
+          record(await deliver(job, budget, result, stopped))
+        } catch {
+          aborted = true
+        } finally {
+          busy.delete(row.ownerUid)
+        }
+      }
+    }
+    await Promise.all([runLane(), runLane()])
+    if (aborted) throw new Error('提醒交易未完成，已停止本輪領取')
 
     // 領取停下後還有收尾預留，交錯處理延期與過期租約，兩類各最多 50 筆。
     if (!budget.canMaintain()) return result
     const deferred = [...maintenance.values()].slice(0, 50)
     for (let i = 0; i < Math.max(deferred.length, stale.length); i++) {
       if (!budget.canMaintain()) break
-      if (deferred[i]) await claim(deferred[i]._id, true, budget)
+      if (deferred[i]) record(await claim(deferred[i]._id, true, budget))
       if (!budget.canMaintain()) break
-      if (stale[i]) await staleSending(stale[i]._id)
+      if (documentId(stale[i]?._id)) record(await staleSending(stale[i]._id))
     }
     return result
   }

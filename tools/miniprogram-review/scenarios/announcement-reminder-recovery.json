@@ -1,0 +1,73 @@
+{
+  "name": "公告舊模板取消及授權失敗提示",
+  "fixture": "announcement-reminder-recovery",
+  "entry": "/subpkg-game-announcements/pages/list/index",
+  "watchPaths": [
+    "miniprogram/subpkg-game-announcements/reminder/index.ts",
+    "miniprogram/subpkg-game-announcements/status.ts",
+    "miniprogram/runtime/game-announcement-subscription-service.ts",
+    "miniprogram/runtime/major-event-reminder-platform.ts",
+    "tools/miniprogram-review/fixtures.ts"
+  ],
+  "steps": [
+    {
+      "action": "waitFor",
+      "selector": "#notice-reminder-action",
+      "timeoutMs": 12000
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".notice-reminder__message",
+        "contains": "舊模板"
+      },
+      "timeoutMs": 12000
+    },
+    {
+      "action": "screenshot",
+      "name": "old-subscription"
+    },
+    {
+      "action": "tap",
+      "selector": "#notice-reminder-action"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".notice-reminder__message",
+        "contains": "已取消"
+      },
+      "timeoutMs": 12000
+    },
+    {
+      "action": "screenshot",
+      "name": "cancelled"
+    },
+    {
+      "action": "tap",
+      "selector": "#notice-reminder-action"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".notice-reminder__message",
+        "contains": "微信授權未完成"
+      },
+      "timeoutMs": 12000
+    },
+    {
+      "action": "assertText",
+      "selector": "#notice-reminder-action",
+      "contains": "需看廣告"
+    },
+    {
+      "action": "screenshot",
+      "name": "authorization-retry"
+    }
+  ],
+  "state": "normal",
+  "devices": ["iphone-standard"]
+}

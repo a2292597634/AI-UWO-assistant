@@ -31,7 +31,11 @@ async function syncAnnouncements({
   upsert,
   log = console,
 }) {
-  const ids = [...new Set(await readList())]
+  const list = await readList()
+  const { ids: found, missingPages } = Array.isArray(list) ? { ids: list, missingPages: [] } : list
+  for (const page of missingPages) log.warn('公告索引缺頁，下一輪排程再檢查', page)
+  if (missingPages.includes(1)) return { saved: 0, failed: [], skipped: 0, missingPages }
+  const ids = [...new Set(found)]
   if (ids.length > 100) throw new Error('官網公告索引超出預期')
   const existing = await readFreshness(ids)
   const missing = ids.filter((id) => !existing.has(id))
@@ -55,7 +59,7 @@ async function syncAnnouncements({
 
   const skipped = ids.length - pending.length
   await Promise.all(Array.from({ length: Math.min(maxWorkers, pending.length) }, processNext))
-  return { saved, failed: failed.sort(), skipped }
+  return { saved, failed: failed.sort(), skipped, missingPages }
 }
 
 module.exports = { syncAnnouncements, articleRecord }

@@ -50,7 +50,7 @@ export interface ReminderInputs {
   prepareBatch: { occurrence: ReminderOccurrence; requestId: string }
   authorizeBatch: { sessionId: string; templateIds: string[]; requestId: string }
   getConfig: Record<string, never>
-  list: Record<string, never>
+  list: { key?: string; coverage?: true }
   prepare: { occurrence: ReminderOccurrence; requestId: string }
   authorize: { sessionId: string; leadSeconds: ReminderLeadSeconds; requestId: string }
   completeAd: { sessionId: string; requestId: string }
@@ -64,7 +64,10 @@ export interface ReminderOutputs {
   prepareBatch: { sessionId: string; subscription: ReminderSubscription }
   authorizeBatch: { subscription: ReminderSubscription }
   getConfig: ReminderConfig
-  list: { subscriptions: ReminderSubscription[] }
+  list: {
+    subscriptions: ReminderSubscription[]
+    coverage?: { historyComplete: boolean; available: boolean }
+  }
   prepare: { sessionId: string; subscription: ReminderSubscription }
   authorize: { subscription: ReminderSubscription }
   completeAd: { subscription: ReminderSubscription }

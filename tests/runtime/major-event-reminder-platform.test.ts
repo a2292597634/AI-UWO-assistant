@@ -35,6 +35,141 @@ const setup = () => {
   }
 }
 describe('提醒原生平台生命週期', () => {
+  it('重用廣告實例時同步回放的前次關閉不算本次觀看', async () => {
+    const e = setup(),
+      p = createMajorEventReminderPlatform()
+    const first = p.watchAd('ad')
+    e.close({ isEnded: false })
+    await first
+    let close!: (input: { isEnded: boolean }) => void
+    e.ad.onClose.mockImplementationOnce((fn) => {
+      close = fn
+      fn({ isEnded: true })
+    })
+    const pending = p.watchAd('ad')
+    expect(e.ad.show).toHaveBeenCalledTimes(2)
+    close({ isEnded: false })
+    expect(await pending).toBe(false)
+    p.destroy()
+  })
+  it('前次逾時後已排隊的錯誤不會終止下一次展示', async () => {
+    vi.useFakeTimers()
+    const e = setup(),
+      p = createMajorEventReminderPlatform()
+    try {
+      const oldWatch = p.watchAd('ad')
+      const lateError = e.ad.onError.mock.calls[0]![0]
+      await vi.advanceTimersByTimeAsync(300_001)
+      expect(await oldWatch).toBe(false)
+      const next = p.watchAd('ad').catch(() => false)
+      lateError({ errCode: 1006 })
+      e.close({ isEnded: true })
+      await vi.advanceTimersByTimeAsync(1)
+      expect(await next).toBe(true)
+    } finally {
+      p.destroy()
+      vi.useRealTimers()
+    }
+  })
+  it('回調掛接失敗可重試，解綁和銷毀拋錯仍能結束', async () => {
+    const e = setup(),
+      p = createMajorEventReminderPlatform()
+    e.ad.onClose.mockImplementationOnce(() => {
+      throw Error('註冊失敗')
+    })
+    await expect(p.watchAd('ad')).rejects.toThrow()
+    e.ad.offClose.mockImplementation(() => {
+      throw Error('解綁失敗')
+    })
+    e.ad.destroy.mockImplementation(() => {
+      throw Error('釋放失敗')
+    })
+    const next = p.watchAd('ad')
+    expect(() => e.close({ isEnded: true })).not.toThrow()
+    await expect(next).resolves.toBe(true)
+    expect(() => p.destroy()).not.toThrow()
+  })
+  it.each(['error', 'timeout'])(
+    '預載只有 %s 而 load 不結束時仍可觀看，展示前關閉不能發獎',
+    async (mode) => {
+      const e = setup()
+      vi.useFakeTimers()
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const p = createMajorEventReminderPlatform()
+      try {
+        e.ad.load.mockImplementationOnce(() => new Promise<void>(() => {}))
+        p.preloadAd?.('ad')
+        const done = vi.fn()
+        const watching = p.watchAd('ad').then(done)
+        e.close({ isEnded: true })
+        if (mode === 'error') e.error({ errCode: 1004 })
+        await vi.advanceTimersByTimeAsync(mode === 'error' ? 1 : 10_001)
+        expect(done).not.toHaveBeenCalled()
+        expect(e.ad.show).toHaveBeenCalledOnce()
+        await vi.advanceTimersByTimeAsync(120_000)
+        expect(done).not.toHaveBeenCalled()
+        e.close({ isEnded: true })
+        await watching
+        expect(done).toHaveBeenCalledWith(true)
+        expect(vi.getTimerCount()).toBe(0)
+      } finally {
+        p.destroy()
+        vi.useRealTimers()
+      }
+    },
+  )
+  it('展示丟失回調逾時不發獎，晚到或重複的舊關閉不得結算下一次', async () => {
+    const e = setup(),
+      p = createMajorEventReminderPlatform()
+    vi.useFakeTimers()
+    try {
+      const done = vi.fn()
+      const pending = p.watchAd('ad').then(done)
+      const old = e.ad.onClose.mock.calls[0]![0]
+      await vi.advanceTimersByTimeAsync(300_001)
+      expect(done).toHaveBeenCalledWith(false)
+      await pending
+      const next = p.watchAd('ad').then(done)
+      old({ isEnded: true })
+      await Promise.resolve()
+      expect(done).toHaveBeenCalledTimes(1)
+      e.close({ isEnded: false })
+      e.close({ isEnded: true })
+      await next
+      expect(done.mock.calls).toEqual([[false], [false]])
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      p.destroy()
+      vi.useRealTimers()
+    }
+  })
+  it('原生授權丟失回調有界結束，銷毀立即釋放，舊回調不能同意新請求', async () => {
+    vi.useFakeTimers()
+    try {
+      const prompts: Array<(r: Record<string, string>) => void> = []
+      vi.stubGlobal('wx', {
+        requestSubscribeMessage: ({ success }: { success: (r: Record<string, string>) => void }) =>
+          prompts.push(success),
+      })
+      const p = createMajorEventReminderPlatform()
+      const done = vi.fn()
+      const first = p.subscribeBatch(['a']).then(done)
+      await vi.advanceTimersByTimeAsync(60_001)
+      expect(done).toHaveBeenCalledWith({ a: 'error' })
+      await first
+      const next = p.subscribeBatch(['a']).then(done)
+      prompts[0]!({ a: 'accept' })
+      await Promise.resolve()
+      expect(done).toHaveBeenCalledTimes(1)
+      p.destroy()
+      await Promise.resolve()
+      expect(done).toHaveBeenLastCalledWith({ a: 'error' })
+      await next
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
   it('新端公告與大流行使用各自已開啟的激勵廣告位', () => {
     expect(subscriptionAdUnits).toEqual({
       announcement: 'adunit-32c4d12ff2748431',

@@ -6,6 +6,27 @@ afterEach(() => {
   vi.useRealTimers()
 })
 describe('大流行提醒傳輸邊界', () => {
+  it.each(['ETIMEDOUT', 'ECONNRESET', 'network', 'unknown-code'])(
+    '舊雲端的 %s 視為結果不明，不透傳技術細節',
+    async (code) => {
+      vi.stubGlobal('wx', {
+        cloud: {
+          init: vi.fn(),
+          callFunction: async () => ({ result: { ok: false, code, message: 'private-transport' } }),
+        },
+      })
+      await expect(
+        createMajorEventReminderService().invoke('cancel', {
+          key: 'zone:pop:1000',
+          requestId: 'r',
+          expectedVersion: 3,
+        }),
+      ).rejects.toMatchObject({
+        code: 'unconfirmed',
+        message: expect.not.stringContaining('private-transport'),
+      })
+    },
+  )
   it.each(['getConfig', 'getBatchConfig'] as const)(
     '無廣告配置允許空廣告位但不允許其他型別：%s',
     async (action) => {

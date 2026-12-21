@@ -156,9 +156,20 @@ async function fetchHtml(path) {
 }
 
 async function readOfficialList() {
-  const firstPage = parseList(await fetchHtml('/tw/bbs/notice/notice_tw/1'))
-  const secondPage = parseList(await fetchHtml('/tw/bbs/notice/notice_tw/2'))
-  return [...new Set([...firstPage, ...secondPage])]
+  const pages = await Promise.allSettled(
+    [1, 2].map(async (page) => {
+      const ids = parseList(await fetchHtml('/tw/bbs/notice/notice_tw/' + page))
+      if (ids.length > 100) throw new Error('官網公告索引超出預期')
+      return ids
+    }),
+  )
+  const missingPages = pages.flatMap((result, i) => (result.status === 'rejected' ? [i + 1] : []))
+  // 首頁不可信時，單靠次頁無法確認哪一篇是下一則公告。保留原資料等候下輪。
+  if (pages[0].status === 'rejected') return { ids: [], missingPages }
+  const first = pages[0].value
+  if (pages[1].status === 'rejected') return { ids: first, missingPages }
+  const ids = [...new Set([...first, ...pages[1].value])]
+  return ids.length > 100 ? { ids: first, missingPages: [2] } : { ids, missingPages }
 }
 
 async function readOfficialArticle(id) {

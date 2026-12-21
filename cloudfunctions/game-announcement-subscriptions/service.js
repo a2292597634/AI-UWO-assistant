@@ -26,18 +26,33 @@ function readConfig(env) {
 }
 
 function currentState(row, config, now) {
-  if (!row || (config && row.templateId !== config.templateId)) return 'idle'
-  if (row.state === 'cancelled') return 'idle'
-  if (row.state === 'sending' && row.attemptedAt <= now - sendingLeaseMs) return 'unknown'
+  if (!row || row.state === 'cancelled') return 'idle'
+  if (
+    row.state === 'unknown' ||
+    (row.state === 'sending' && row.attemptedAt <= now - sendingLeaseMs)
+  )
+    return 'unknown'
+  // 更換模板不等於撤回舊授權；舊待辦仍可取消，已開始的投遞不能撤回。
+  if (
+    row.state !== 'pending' &&
+    row.state !== 'sending' &&
+    config &&
+    row.templateId !== config.templateId
+  )
+    return 'idle'
   return row.state
 }
 
 function statusOf(row, config, now) {
+  const state = currentState(row, config, now)
   return {
     ok: true,
     data: {
-      templateId: config?.templateId || '',
-      state: currentState(row, config, now),
+      templateId:
+        ['pending', 'sending'].includes(state) && row.templateId !== config?.templateId
+          ? ''
+          : config?.templateId || '',
+      state,
       revision: row?.revision || 0,
     },
   }
@@ -65,7 +80,7 @@ function createSubscriptions(repository, config, now = Date.now) {
       const time = now()
       const state = currentState(row, config, time)
       if (action === 'cancel') {
-        if (state !== 'pending') return
+        if (row?.state !== 'pending' || row.openid !== openid) return
         return { ...row, openid: '', state: 'cancelled', revision: event.revision + 1 }
       }
       if (state === 'pending' || state === 'sending') return
@@ -77,6 +92,11 @@ function createSubscriptions(repository, config, now = Date.now) {
         grantedAt: time,
       }
     })
+    if (action === 'cancel') {
+      if (result?.state === 'sending') return { ok: false, code: 'ALREADY_SENDING' }
+      if (result?.state !== 'cancelled' || result.revision !== event.revision + 1)
+        return { ok: false, code: 'REVISION_CONFLICT' }
+    }
     return statusOf(result, config, now())
   }
 }
@@ -118,6 +138,7 @@ function createSubscriptionHandler({
       platform.OPENID ||
       context?.function_name !== functionName ||
       !(context.request_id || context.requestId) ||
+      !Number.isFinite(context.time_limit_in_ms) ||
       !(context.time_limit_in_ms > 0 && context.time_limit_in_ms <= 60_000) ||
       event?.TriggerName !== triggerName ||
       !['timer', 'Timer'].includes(event.Type) ||
@@ -130,8 +151,9 @@ function createSubscriptionHandler({
 
     const data = await deliver(now() + context.time_limit_in_ms)
     log.info('game-announcement-reminders-tick', data)
+    if (data.stopped) return { ok: false, code: 'DELIVERY_INCOMPLETE', data }
     return { ok: true, data }
   }
 }
 
-module.exports = { createSubscriptions, readConfig, createSubscriptionHandler }
+module.exports = { createSubscriptions, readConfig, createSubscriptionHandler, sendingLeaseMs }

@@ -6,6 +6,8 @@ import {
 } from '../../runtime/major-event-reminder-platform'
 import {
   cancelAnnouncementReminder,
+  AnnouncementAuthorizationError,
+  awaitingConfirmation,
   requestAnnouncementReminder,
   type AnnouncementReminderStatus,
 } from '../../runtime/game-announcement-subscription-service'
@@ -38,6 +40,7 @@ interface ReminderPage {
   reminderVisit?: Visit
   watched?: {
     marker: NonNullable<ReturnType<typeof markLocalOperation>>
+    state: AnnouncementReminderStatus['state']
     templateId: string
     revision: number
   }
@@ -119,14 +122,18 @@ export const announcementReminder = {
         reminder,
         reminderChecking: false,
         reminderFailed: false,
-        reminderMessage: '',
+        reminderMessage:
+          reminder.state === 'pending' && !reminder.templateId
+            ? '舊模板仍有待發提醒，可點按取消。'
+            : '',
         ...(reset ? { reminderRewarded: false } : {}),
       })
       if (this.watched?.marker.matches()) {
         if (
           this.watched.templateId === reminder.templateId &&
           this.watched.revision === reminder.revision &&
-          !['pending', 'sending', 'unknown'].includes(reminder.state)
+          this.watched.state === reminder.state &&
+          !['pending', 'sending'].includes(reminder.state)
         ) {
           this.setData({
             reminderRewarded: true,
@@ -138,6 +145,8 @@ export const announcementReminder = {
           this.setData({ reminderRewarded: false })
         }
       }
+      if (awaitingConfirmation())
+        this.setData({ reminderMessage: '上次操作結果待確認，請點按重新查詢。' })
       if (
         reminder.templateId &&
         reminder.state !== 'pending' &&
@@ -162,7 +171,7 @@ export const announcementReminder = {
 
   async onReminderTap(this: ReminderPage) {
     if (this.data.reminderChecking) return
-    if (this.data.reminderFailed) {
+    if (this.data.reminderFailed || (!this.data.reminderBusy && awaitingConfirmation())) {
       await this.loadReminder()
       return
     }
@@ -205,49 +214,87 @@ export const announcementReminder = {
       let message = '未開啟公告提醒'
       const next = await (reminder.state === 'pending'
         ? cancelAnnouncementReminder(reminder.revision)
-        : requestAnnouncementReminder(reminder, async () => {
-            if (version !== this.reminderVersion || !inVisit(visit)) return false
-            if (this.data.reminderRewarded) return true
-            this.adPlatform ??= createMajorEventReminderPlatform()
-            const marker = markLocalOperation('news-ad')
-            this.watchingAd = true
-            const result = await watchSubscriptionAd(this.adPlatform, 'announcement').catch(
-              (error) => {
-                this.watchingAd = false
-                marker?.release()
-                throw error
-              },
-            )
-            this.watchingAd = false
-            if (version === this.reminderVersion && result.completed && marker) {
-              this.watched = {
-                marker,
-                templateId: reminder.templateId,
-                revision: reminder.revision,
+        : requestAnnouncementReminder(
+            reminder,
+            async () => {
+              if (version !== this.reminderVersion || !inVisit(visit)) return false
+              if (this.data.reminderRewarded) return true
+              this.adPlatform ??= createMajorEventReminderPlatform()
+              const marker = markLocalOperation('news-ad')
+              this.watchingAd = true
+              const result = await watchSubscriptionAd(this.adPlatform, 'announcement').catch(
+                (error) => {
+                  this.watchingAd = false
+                  marker?.release()
+                  throw error
+                },
+              )
+              this.watchingAd = false
+              if (version === this.reminderVersion && result.completed && marker) {
+                this.watched = {
+                  marker,
+                  state: reminder.state,
+                  templateId: reminder.templateId,
+                  revision: reminder.revision,
+                }
+              } else marker?.release()
+              if (version !== this.reminderVersion || !inVisit(visit)) {
+                if (version === this.reminderVersion && result.completed && !marker)
+                  this.unverifiedAd = true
+                return false
               }
-            } else marker?.release()
-            if (version !== this.reminderVersion || !inVisit(visit)) {
-              if (version === this.reminderVersion && result.completed && !marker)
-                this.unverifiedAd = true
-              return false
-            }
-            message = result.message
-            if (result.completed) this.setData({ reminderRewarded: true })
-            return result.completed
-          }))
+              message = result.message
+              if (result.completed) this.setData({ reminderRewarded: true })
+              return result.completed
+            },
+            (this.adPlatform ??= createMajorEventReminderPlatform()),
+          ))
       if (version !== this.reminderVersion || !inVisit(visit)) return
       if (next) {
         this.watched?.marker.release()
         this.watched = undefined
         this.reminderAt = Date.now()
         this.reminderVisit = visit
-        this.setData({ reminder: next, reminderRewarded: false })
+        this.setData({
+          reminder: next,
+          reminderRewarded: false,
+          reminderMessage:
+            reminder.state === 'pending'
+              ? '已取消公告提醒。'
+              : next.state === 'pending'
+                ? ''
+                : '訂閱狀態已更新，請重新確認。',
+        })
       } else this.setData({ reminderMessage: message })
-    } catch {
-      if (version === this.reminderVersion) {
-        this.setData({ reminderBusy: false, reminderMessage: '暫時無法確認訂閱，請再試一次' })
+    } catch (error) {
+      if (version === this.reminderVersion && inVisit(visit)) {
+        const message =
+          error instanceof AnnouncementAuthorizationError
+            ? error.message
+            : '暫時無法確認訂閱，請再試一次'
+        this.setData({ reminderBusy: false, reminderMessage: message })
         end()
         await this.loadReminder()
+        // 查詢成功僅更新開關，不能抹掉剛才未啟動的微信授權。新修訂及新請求優先。
+        if (version + 1 === this.reminderVersion && inVisit(visit) && !this.data.reminderFailed) {
+          const latest = this.data.reminder
+          if (reminder.state === 'pending') {
+            this.setData({
+              reminderMessage:
+                latest.state === 'sending'
+                  ? '提醒已開始發送，無法撤回。'
+                  : latest.revision !== reminder.revision
+                    ? '訂閱狀態已更新，請重新確認。'
+                    : '尚未確認取消結果，請下拉更新。',
+            })
+          } else if (
+            error instanceof AnnouncementAuthorizationError &&
+            latest.revision === reminder.revision &&
+            latest.templateId === reminder.templateId &&
+            !['sending', 'pending'].includes(latest.state)
+          )
+            this.setData({ reminderMessage: message })
+        }
       }
     } finally {
       end()
