@@ -50,7 +50,7 @@ const run = (condition: unknown, overrides: Partial<ReviewAdapter> = {}, timeout
 afterEach(() => vi.useRealTimers())
 
 describe('waitUntil 相容性與有界等待', () => {
-  it('既有 32 份條件等待場景及新增冒險有限搜尋皆可載入', () => {
+  it('既有 32 份條件等待場景、冒險有限搜尋與兩種配隊改選皆可載入', () => {
     const directory = resolve('tools/miniprogram-review/scenarios')
     const disabledDirectory = resolve('tools/miniprogram-review/disabled-scenarios/message-board')
     const scenarios = [directory, disabledDirectory].flatMap((scenarioDirectory) =>
@@ -62,7 +62,12 @@ describe('waitUntil 相容性與有界等待', () => {
       scenario.steps.some((step) => step.action === 'waitUntil'),
     )
     const adventure = loadScenario(resolve(directory, 'adventure-limited.json'))
-    expect(waits.filter((s) => s.name !== adventure.name)).toHaveLength(32)
+    const configs = waits.filter((s) => s.fixture === 'fleet-config-load')
+    expect(configs.map((s) => s.entry).sort()).toEqual([
+      '/pages/adventure-fleet/index',
+      '/subpkg-fleet/pages/index/index',
+    ])
+    expect(waits.filter((s) => s.name !== adventure.name && !configs.includes(s))).toHaveLength(32)
     expect(waits.filter((s) => s.name === adventure.name)).toHaveLength(1)
     expect(
       adventure.steps.filter(

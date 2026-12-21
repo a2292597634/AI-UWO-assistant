@@ -86,6 +86,7 @@
   color: var(--uwo-color-success);
 }
 
+.config-bar__status--unconfirmed,
 .config-bar__status--unsaved,
 .config-bar__status--new {
   color: var(--uwo-color-warning);
@@ -280,6 +281,10 @@
   color: var(--uwo-color-danger);
 }
 
+.config-bar__busy {
+  flex: 1 1 auto;
+}
+
 .config-bar__button {
   display: flex;
   align-items: center;
@@ -363,6 +368,9 @@
 }
 
 .config-bar__button[disabled] {
+  border-color: var(--uwo-color-border-subtle);
+  background: var(--uwo-color-surface-muted);
+  color: var(--uwo-color-text-secondary);
   transform: none;
   opacity: 1;
 }
@@ -536,6 +544,7 @@
   color: var(--uwo-color-success);
 }
 
+.config-bar--prominent-share .config-bar__status--unconfirmed,
 .config-bar--prominent-share .config-bar__status--unsaved,
 .config-bar--prominent-share .config-bar__status--new {
   border-color: var(--uwo-color-border-subtle);

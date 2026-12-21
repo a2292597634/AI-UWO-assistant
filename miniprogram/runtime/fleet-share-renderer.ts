@@ -1201,8 +1201,11 @@ export const drawFleetShareImage = async (
   canvas: WechatMiniprogram.Canvas,
   view: FleetShareViewModel,
   layout: FleetShareLayout,
+  isCurrent: () => boolean = () => true,
 ): Promise<ShareRenderReport> => {
   const report = await preloadAssets(canvas, view)
+  // 舊任務的圖片可能更晚載入，連調整尺寸都會清空新任務已畫好的內容。
+  if (!isCurrent()) return report
   const dimensions = getShareCanvasDimensions(layout)
   canvas.width = dimensions.width
   canvas.height = dimensions.height

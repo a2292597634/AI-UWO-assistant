@@ -1,0 +1,114 @@
+{
+  "name": "戰鬥配隊載入失敗可改選其他配置",
+  "entry": "/subpkg-fleet/pages/index/index",
+  "watchPaths": [
+    "miniprogram/runtime/fleet-config-editor.ts",
+    "miniprogram/components/config-bar/",
+    "miniprogram/subpkg-fleet/pages/index/",
+    "tools/miniprogram-review/fixtures.ts"
+  ],
+  "fixture": "fleet-config-load",
+  "state": "normal",
+  "devices": ["iphone-small", "iphone-standard", "android-large"],
+  "steps": [
+    {
+      "action": "waitFor",
+      "selector": ".config-bar__config-toggle"
+    },
+    {
+      "action": "tap",
+      "selector": ".config-bar__config-toggle"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".config-bar__action-row .ui-button--primary"
+    },
+    {
+      "action": "tap",
+      "selector": ".config-bar__action-row .ui-button--primary"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".config-bar__busy"
+    },
+    {
+      "action": "assertExists",
+      "selector": ".config-bar__management-actions",
+      "exists": false
+    },
+    {
+      "action": "assertText",
+      "selector": ".config-bar__status-label",
+      "contains": "載入中"
+    },
+    {
+      "action": "screenshot",
+      "name": "battle-loading"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".config-bar__message--error",
+      "timeoutMs": 12000
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 2000
+    },
+    {
+      "action": "assertVisible",
+      "selector": ".config-bar__load"
+    },
+    {
+      "action": "screenshot",
+      "name": "battle-load-error"
+    },
+    {
+      "action": "tap",
+      "selector": ".config-bar__load"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".config-bar__name",
+        "contains": "備用艦隊"
+      },
+      "timeoutMs": 15000
+    },
+    {
+      "action": "assertExists",
+      "selector": ".config-bar__message--error",
+      "exists": false
+    },
+    {
+      "action": "assertText",
+      "selector": ".config-bar__name",
+      "equals": "備用艦隊"
+    },
+    {
+      "action": "screenshot",
+      "name": "battle-loaded"
+    },
+    {
+      "action": "tap",
+      "selector": ".config-bar__share--prominent"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".fleet-share-preview__image",
+      "timeoutMs": 25000
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 1000
+    },
+    {
+      "action": "assertVisible",
+      "selector": ".fleet-share-preview__image"
+    },
+    {
+      "action": "screenshot",
+      "name": "battle-share-populated"
+    }
+  ]
+}

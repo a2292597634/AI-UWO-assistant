@@ -128,6 +128,21 @@ afterEach(() => {
 })
 
 describe('配隊分享圖素材載入', () => {
+  it('素材預載期間任務失效，不再清空或繪製共用畫布', async () => {
+    const canvas = createCanvas(true)
+    let current = true
+    const drawing = drawFleetShareImage(
+      canvas,
+      view,
+      measureAdventureFleetShare(view),
+      () => current,
+    )
+    current = false
+    await drawing
+    expect(canvas.width).toBe(0)
+    expect(canvas.getContext('2d').clearRect).not.toHaveBeenCalled()
+  })
+
   it('只載入當前資料集登記的頭像與技能，拒絕同域未登記圖片、參數及舊端路徑', async () => {
     const { getCatalog, getSkills } = await import('../../miniprogram/runtime/main-data-store')
     const portrait = getCatalog()[0]!.portraitPath

@@ -40,6 +40,10 @@ Component({
       type: String,
       value: '',
     },
+    busy: {
+      type: String,
+      value: '',
+    },
     expanded: {
       type: Boolean,
       value: false,
@@ -58,55 +62,66 @@ Component({
     },
   },
 
+  data: {
+    busyLabels: {
+      loading: '載入中',
+      saving: '保存中',
+      deleting: '刪除中',
+      renaming: '改名中',
+    },
+  },
+
   methods: {
     onToggle() {
       this.triggerEvent('toggle')
     },
 
     onShare() {
-      this.triggerEvent('share')
+      if (!this.data.busy) this.triggerEvent('share')
     },
 
     onLogin() {
-      this.triggerEvent('login')
+      if (!this.data.busy) this.triggerEvent('login')
     },
 
     onSave() {
-      this.triggerEvent('save')
+      if (!this.data.busy) this.triggerEvent('save')
     },
 
     onSaveAs() {
-      this.triggerEvent('save-as')
+      if (!this.data.busy) this.triggerEvent('save-as')
     },
 
     onRename() {
-      this.triggerEvent('rename')
+      if (!this.data.busy) this.triggerEvent('rename')
     },
 
     onDelete() {
-      this.triggerEvent('delete')
+      if (!this.data.busy) this.triggerEvent('delete')
     },
 
     onNew() {
-      this.triggerEvent('new')
+      if (!this.data.busy) this.triggerEvent('new')
     },
 
     onExit() {
-      this.triggerEvent('exit')
+      if (!this.data.busy) this.triggerEvent('exit')
     },
 
     onLoad(event: WechatMiniprogram.BaseEvent) {
+      if (this.data.busy && this.data.busy !== 'loading') return
       const id = event.currentTarget.dataset.id
       this.triggerEvent('load', { id })
     },
 
     onClassify(event: WechatMiniprogram.BaseEvent) {
+      if (this.data.busy) return
       const { id, scope } = event.currentTarget.dataset
       this.triggerEvent('classify', { id, scope })
     },
 
     onRetry() {
-      this.triggerEvent('retry')
+      if (!this.data.busy) this.triggerEvent('retry')
     },
   },
 })

@@ -30,6 +30,59 @@ const runtime = () => {
 }
 
 describe('固定 UI fixture 安全邊界', () => {
+  it.each(['battle', 'adventure'])('%s 壞檔及備用配置均在內存執行，禁止寫雲端', async (scope) => {
+    const state = runtime()
+    Object.assign(state.wx, {
+      getAccountInfoSync: () => ({ miniProgram: { appId: 'wxd0bc7afdc9cd334a' } }),
+    })
+    const original = state.wx.cloud
+    Object.assign(original, { init: vi.fn() })
+    const run = (source: string) =>
+      runInNewContext('(' + source + ')()', {
+        wx: state.wx,
+        Promise,
+        setTimeout: (f: () => void) => f(),
+      })
+    expect(run(fixtureInstallSource('fleet-config-load'))).toBe(
+      'uwo-review-fixture:fleet-config-load',
+    )
+    const invoke = state.wx.cloud.callFunction as unknown as (
+      i: object,
+    ) => Promise<{ result: { ok: boolean; data: unknown } }>
+    const call = (action: string, configId?: string) =>
+      invoke({ name: 'fleet-config', data: { action, scope, configId } })
+    expect((await call('listMyConfigs')).result.data).toMatchObject([
+      { configId: 'available', scope },
+      { configId: 'invalid', scope },
+    ])
+    expect((await call('loadConfig', 'invalid')).result).toMatchObject({
+      ok: false,
+      code: 'invalid-state',
+    })
+    expect(structuredClone((await call('loadConfig', 'available')).result.data)).toMatchObject({
+      configId: 'available',
+      scope,
+      fleetState: {
+        ships: expect.arrayContaining([
+          expect.objectContaining({
+            officerIds: ['officer_chast089', 'officer_chast093', 'officer_chast095'],
+            targets:
+              scope === 'adventure'
+                ? expect.arrayContaining([
+                    expect.objectContaining({ skillId: 'skill_skill200921' }),
+                  ])
+                : [],
+          }),
+        ]),
+      },
+    })
+    expect((await call('deleteConfig', 'available')).result.ok).toBe(false)
+    state.wx.setStorageSync('fleet-exit-draft-v1-' + scope, '測試')
+    run(fixtureRestoreSource)
+    expect(state.wx.cloud).toBe(original)
+    expect(state.realWrite).not.toHaveBeenCalled()
+    expect(state.realCloud).not.toHaveBeenCalled()
+  })
   it('共享 AppID 的實例通道未被攔截前拒絕安裝原生 fixture', async () => {
     const state = runtime()
     Object.assign(state.wx, {
