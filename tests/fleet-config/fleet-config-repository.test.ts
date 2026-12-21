@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createFleetState } from '../../miniprogram/domain/battle-fleet'
+import { fleetNameKey, inspectFleetInventory } from '../../tools/release/fleet-index'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { createFleetConfigService } =
@@ -112,6 +113,7 @@ function createFakeDatabase(
     transactionOnly?: boolean
     createCollectionError?: unknown
     documentUpdateNoop?: boolean
+    uniqueKeys?: readonly (readonly string[])[]
   } = {},
 ): FakeDatabase {
   const collections = new Map<string, Map<string, StoredRecord>>()
@@ -128,6 +130,16 @@ function createFakeDatabase(
 
   const createCollection = (name: string, inTransaction = false): FakeCollection => {
     const collectionData = getCollectionData(name)
+    // 僅模擬這次遷移涉及的新增、改名與分類。交易內的業務判重仍由真實倉儲處理。
+    const checkKeys = (candidate: StoredRecord, exceptId?: string) => {
+      if (name !== 'fleet_configs') return
+      for (const fields of options.uniqueKeys ?? []) {
+        for (const [id, record] of collectionData) {
+          if (id !== exceptId && fields.every((k) => record[k] === candidate[k]))
+            throw Error('唯一鍵衝突')
+        }
+      }
+    }
     const makeQuery = (filter: Record<string, unknown>, maxResults?: number): FakeQuery => ({
       limit(count) {
         return makeQuery(filter, count)
@@ -188,6 +200,7 @@ function createFakeDatabase(
             const record = collectionData.get(id)
             if (!record) return { stats: { updated: 0 } }
             if (options.documentUpdateNoop) return { stats: { updated: 0 } }
+            checkKeys({ ...record, ...patch }, id)
             Object.assign(record, patch)
             return { stats: { updated: 1 } }
           },
@@ -198,6 +211,7 @@ function createFakeDatabase(
         }
       },
       async add({ data: record }) {
+        checkKeys(record)
         const id = `doc_${nextId++}`
         collectionData.set(id, { ...record, _id: id })
         return { _id: id }
@@ -245,6 +259,59 @@ function makeRecord(
     version: 1,
   }
 }
+
+describe('配隊名稱索引切換演練', () => {
+  const oldKey = ['ownerUid', 'normalizedName']
+  const original = makeRecord('owner', 'B', '主力', 'battle')
+  const second = makeRecord('owner', 'A', '主力', 'adventure')
+  it.each([false, true])(
+    '舊唯一鍵仍在時，即使新約束存在也不能跨分類同名，新鍵並存=%s',
+    async (dual) => {
+      const repo = createRepository(
+        createFakeDatabase({ uniqueKeys: dual ? [oldKey, fleetNameKey] : [oldKey] }),
+      )
+      await repo.insertWithConstraints(original, 10)
+      await expect(repo.insertWithConstraints(second, 10)).rejects.toThrow('唯一鍵衝突')
+      await repo.insertWithConstraints({ ...second, name: '備用', normalizedName: '備用' }, 10)
+      await expect(
+        repo.renameIfVersionAndNameAvailable('owner', 'A', 1, '主力', '主力', 'adventure'),
+      ).rejects.toThrow('唯一鍵衝突')
+      expect((await repo.findByOwnerAndId('owner', 'A'))?.name).toBe('備用')
+    },
+  )
+  it('三欄唯一鍵允許跨類別同名，同類別併發只成功一次，改回舊鍵前要重查', async () => {
+    const repo = createRepository(createFakeDatabase({ uniqueKeys: [fleetNameKey] }))
+    const inventory = async () => {
+      const rows = await repo.listByOwner('owner')
+      return inspectFleetInventory({ complete: true, total: rows.length, rows })
+    }
+    await repo.insertWithConstraints(original, 10)
+    expect((await inventory()).canRestoreOldKey).toBe(true)
+    const attempts = await Promise.all([
+      repo.insertWithConstraints(second, 10),
+      repo.insertWithConstraints({ ...second, configId: 'A2', name: ' 主力 ' }, 10),
+    ])
+    expect(attempts.filter((x) => x.ok)).toHaveLength(1)
+    expect(attempts.filter((x) => !x.ok)).toEqual([{ ok: false, code: 'duplicate-name' }])
+    expect((await inventory()).canRestoreOldKey).toBe(false)
+    expect(
+      (await repo.renameIfVersionAndNameAvailable('owner', 'A', 1, '備用', '備用', 'adventure')).ok,
+    ).toBe(true)
+    expect((await inventory()).canRestoreOldKey).toBe(true)
+    await repo.insert({ ...makeRecord('owner', 'L', '主力'), scope: undefined })
+    expect((await repo.listByOwner('owner', 'unclassified')).map((row) => row.configId)).toEqual([
+      'L',
+    ])
+    expect(await repo.classifyIfVersionAndConstraints('owner', 'L', 1, 'battle', 10)).toEqual({
+      ok: false,
+      code: 'duplicate-name',
+    })
+    expect((await repo.classifyIfVersionAndConstraints('owner', 'L', 1, 'adventure', 10)).ok).toBe(
+      true,
+    )
+    expect((await inventory()).canRestoreOldKey).toBe(false)
+  })
+})
 
 describe('Fleet config repository atomic constraints', () => {
   it.each([
@@ -384,7 +451,7 @@ describe('Fleet config repository atomic constraints', () => {
   })
 
   it('enforces the 10-record limit independently for each scope', async () => {
-    const repo = createRepository(createFakeDatabase())
+    const repo = createRepository(createFakeDatabase({ uniqueKeys: [fleetNameKey] }))
     for (let i = 0; i < 10; i++) {
       const result = await repo.insertWithConstraints(
         makeRecord('owner_a', `cfg_${i}`, `配置${i}`),

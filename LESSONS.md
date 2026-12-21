@@ -152,9 +152,9 @@
 
 ### L-24 高風險｜共享雲遷移要測新身分首次建立及舊身分相容，讀取成功仍要驗寫入
 
-`遷移` `迁移` `共享雲` `共享云` `雲函數` `云函数` `CloudBase` `fleet-config` `officer-custom` `officer-maintenance` `shared-cloud-client.ts`
+`遷移` `迁移` `共享雲` `共享云` `雲函數` `云函数` `CloudBase` `fleet-config` `officer-custom` `officer-maintenance` `shared-cloud-client.ts` `RunCommands` `UnauthorizedOperation` `fleet_configs`
 
-[新帳號曾可讀列表卻不能首次保存](docs/development/2026-11-02-miniprogram-migration.md)。分開處理缺文件與其他資料庫故障，驗[首次建立](tests/cloudfunctions/first-document-sdk.test.ts)及[共享客戶端](tests/runtime/shared-cloud-client.test.ts)。真雲寫入和清理都須有授權。
+[新帳號曾可讀列表卻不能首次保存](docs/development/2026-11-02-miniprogram-migration.md)。分開處理缺文件與其他資料庫故障，驗[首次建立](tests/cloudfunctions/first-document-sdk.test.ts)及[共享客戶端](tests/runtime/shared-cloud-client.test.ts)。新端 PG 盤點遇到 `RunCommands` 拒絕時，先按[配隊唯讀盤點](docs/development/cloud-data-guards.md)核對實例和文件庫參數，不推定空庫或直接要求擴權。真雲寫入和清理都須有授權。
 
 ### L-25 高風險｜部署前先核實目標環境與線上差異、備份，部署後回讀程式和運行紀錄
 
