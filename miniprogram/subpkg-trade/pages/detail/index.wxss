@@ -1,4 +1,8 @@
 .trade-detail {
+  --uwo-color-trade-peak: #156137;
+  --uwo-color-trade-peak-bg: #c6e9cd;
+  --uwo-color-trade-low: #9b3535;
+  --uwo-color-trade-low-bg: #f6d0ce;
   min-height: 100vh;
   padding-bottom: calc(var(--uwo-space-12) + env(safe-area-inset-bottom));
   background: var(--uwo-color-canvas);
@@ -151,6 +155,7 @@
 
 .trade-legend__heading,
 .trade-legend__status,
+.trade-legend__item,
 .trade-legend__seasons,
 .trade-legend__season {
   display: flex;
@@ -174,6 +179,16 @@
   gap: var(--uwo-space-2);
   color: var(--uwo-color-text-secondary);
   font-size: var(--uwo-font-size-minimum-action);
+}
+
+.trade-legend__item {
+  gap: var(--uwo-space-1);
+  padding: var(--uwo-space-1) var(--uwo-space-2);
+  border-radius: var(--uwo-radius-control);
+  background: var(--uwo-color-surface-muted);
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
 .trade-legend__seasons {
@@ -293,12 +308,33 @@
   border-right: 0;
 }
 
+.trade-legend__item--peak,
 .trade-month-cell--peak {
-  background: rgba(185, 149, 82, 0.18);
+  background: var(--uwo-color-trade-peak-bg);
+  color: var(--uwo-color-trade-peak);
 }
 
+.trade-legend__item--low,
 .trade-month-cell--low {
-  background: rgba(139, 58, 58, 0.1);
+  background: var(--uwo-color-trade-low-bg);
+  color: var(--uwo-color-trade-low);
+}
+
+/* 圖例與月份格共用實心三角，避免系統字型改變符號的可見大小。 */
+.trade-trend {
+  flex: none;
+  width: 0;
+  height: 0;
+  border-right: 16rpx solid transparent;
+  border-left: 16rpx solid transparent;
+}
+
+.trade-trend--peak {
+  border-bottom: 24rpx solid currentColor;
+}
+
+.trade-trend--low {
+  border-top: 24rpx solid currentColor;
 }
 
 .trade-month-cell--unknown {
@@ -316,11 +352,17 @@
 }
 
 .trade-month-cell__status {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 32rpx;
   margin-top: var(--uwo-space-1);
-  color: var(--uwo-color-text-secondary);
-  font-size: 20rpx;
+  font-size: var(--uwo-font-size-minimum-action);
   line-height: 1.2;
+}
+
+.trade-month-cell--normal .trade-month-cell__status {
+  color: var(--uwo-color-text-secondary);
 }
 
 .trade-detail__empty,
@@ -392,11 +434,6 @@
 
   .trade-month-cell__season {
     font-size: 20rpx;
-  }
-
-  .trade-month-cell__status {
-    margin-top: 0;
-    font-size: 18rpx;
   }
 }
 

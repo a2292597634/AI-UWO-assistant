@@ -1,0 +1,40 @@
+{
+  "name": "貿易品旺淡季月份表與圖例",
+  "entry": "/subpkg-trade/pages/detail/index?id=trade0615",
+  "watchPaths": ["miniprogram/subpkg-trade/pages/detail/"],
+  "state": "normal",
+  "devices": ["iphone-small", "iphone-standard", "android-large"],
+  "steps": [
+    { "action": "waitFor", "selector": ".trade-month-cell--current" },
+    { "action": "assertText", "selector": ".trade-detail__title", "contains": "葡萄酒" },
+    { "action": "assertText", "selector": ".trade-matrix", "contains": "波爾多" },
+    { "action": "assertVisible", "selector": ".trade-legend__status" },
+    { "action": "assertVisible", "selector": ".trade-month-cell--peak" },
+    { "action": "assertVisible", "selector": ".trade-month-cell--low" },
+    { "action": "assertVisible", "selector": ".trade-month-cell--normal" },
+    { "action": "screenshot", "name": "wine-season-matrix" },
+    { "action": "navigate", "path": "/subpkg-trade/pages/detail/index?id=trade0201" },
+    {
+      "action": "waitUntil",
+      "condition": { "kind": "text", "selector": ".trade-detail__title", "contains": "醬油" }
+    },
+    { "action": "assertVisible", "selector": ".trade-month-cell--current" },
+    { "action": "screenshot", "name": "soy-season-matrix" },
+    {
+      "action": "navigate",
+      "path": "/subpkg-trade/pages/detail/index?id=tradeOfficialGreenPepper"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".trade-matrix__hint",
+        "contains": "旺淡季資料待確認"
+      }
+    },
+    { "action": "assertExists", "selector": ".trade-month-cell", "exists": false },
+    { "action": "assertExists", "selector": ".trade-legend", "exists": false },
+    { "action": "assertVisible", "selector": ".trade-matrix__hint" },
+    { "action": "screenshot", "name": "pending-season" }
+  ]
+}

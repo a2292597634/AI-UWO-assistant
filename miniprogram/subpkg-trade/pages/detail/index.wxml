@@ -80,9 +80,11 @@
       <view class="trade-legend__heading">
         <text class="trade-legend__title">季節／天候</text>
         <view class="trade-legend__status">
-          <text>▲旺</text>
-          <text>▼淡</text>
-          <text>🅞一般</text>
+          <view wx:for="{{legend.status}}" wx:key="key" class="trade-legend__item trade-legend__item--{{item.key}}">
+            <text wx:if="{{item.key === 'normal'}}" aria-hidden="true">{{item.glyph}}</text>
+            <view wx:else class="trade-trend trade-trend--{{item.key}}" aria-hidden="true"></view>
+            <text>{{item.name}}</text>
+          </view>
         </view>
       </view>
       <view class="trade-legend__seasons">
@@ -122,7 +124,10 @@
             aria-label="{{item.accessibleLabel}}"
           >
             <text class="trade-month-cell__season">{{item.seasonGlyph}}</text>
-            <text class="trade-month-cell__status">{{item.statusGlyph}}</text>
+            <view class="trade-month-cell__status" aria-hidden="true">
+              <view wx:if="{{item.status === 'peak' || item.status === 'low'}}" class="trade-trend trade-trend--{{item.status}}"></view>
+              <text wx:else>{{item.statusGlyph}}</text>
+            </view>
           </view>
         </view>
       </view>
