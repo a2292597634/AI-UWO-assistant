@@ -1,12 +1,4 @@
 {
-  "permissions": {
-    "openapi": ["subscribeMessage.send"]
-  },
-  "triggers": [
-    {
-      "name": "game-announcement-reminders",
-      "type": "timer",
-      "config": "0 1-4 */2 * * * *"
-    }
-  ]
+  "permissions": { "openapi": [] },
+  "triggers": []
 }
