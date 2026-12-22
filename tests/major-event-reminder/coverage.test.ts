@@ -7,13 +7,11 @@ const worker = require('../../cloudfunctions/major-event-reminder-worker/config.
 const sync = require('../../cloudfunctions/game-announcements-sync/config.json')
 const delivery = require('../../cloudfunctions/game-announcement-subscriptions/config.json')
 
-it('公告在雙數小時整點更新並連續投遞四輪，清理共用相同的五分鐘時段', () => {
+it('公告只在北京 08 至 23 時每十五分鐘檢查，停止推送，大流行清理不變', () => {
   expect(sync.triggers).toEqual([
-    { name: 'game-announcements-every-10-minutes', type: 'timer', config: '0 0 */2 * * * *' },
+    { name: 'game-announcements-every-10-minutes', type: 'timer', config: '0 */15 8-23 * * * *' },
   ])
-  expect(delivery.triggers).toEqual([
-    { name: 'game-announcement-reminders', type: 'timer', config: '0 1-4 */2 * * * *' },
-  ])
+  expect(delivery.triggers).toEqual([])
   const times = Array.from({ length: 120 }, (_, minute) => minute).filter(
     (minute) => planTick(minute * 60).maintain,
   )

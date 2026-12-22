@@ -20,13 +20,16 @@ const ignoredTags = new Set(
 const alignments = new Set(['left', 'center', 'right', 'justify'])
 const maxResponseBytes = 2 * 1024 * 1024
 
-function parseList(html) {
+function parseList(html, observe) {
   const $ = load(html)
   const ids = new Set()
   $('a.bbs-detail-link[data-status="NORMAL"][data-bbs-id="notice_tw"]').each((_, element) => {
     const link = $(element)
     const id = link.attr('article-id')
-    if (idPattern.test(id) && link.attr('href') === '/tw/bbsCmn/detail/' + id) ids.add(id)
+    if (idPattern.test(id) && link.attr('href') === '/tw/bbsCmn/detail/' + id) {
+      ids.add(id)
+      observe?.(id, link.find('.ago').first().text().trim())
+    }
   })
   if (!ids.size) throw new Error('官網公告索引未找到公告')
   return [...ids]
@@ -155,10 +158,22 @@ async function fetchHtml(path) {
   return Buffer.concat(chunks).toString('utf8')
 }
 
-async function readOfficialList() {
+// 單頁短暫失敗時先只補取該頁。兩頁並行，避免海外連線逾時相加。
+async function readListPage(page, observe) {
+  const loadPage = async () =>
+    parseList(await fetchHtml('/tw/bbs/notice/notice_tw/' + page), observe)
+  try {
+    return await loadPage()
+  } catch {
+    await new Promise((resolve) => setTimeout(resolve, 900))
+    return loadPage()
+  }
+}
+
+async function readOfficialList(observe) {
   const pages = await Promise.allSettled(
     [1, 2].map(async (page) => {
-      const ids = parseList(await fetchHtml('/tw/bbs/notice/notice_tw/' + page))
+      const ids = await readListPage(page, observe)
       if (ids.length > 100) throw new Error('官網公告索引超出預期')
       return ids
     }),
