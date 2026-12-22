@@ -20,8 +20,62 @@ const validInput = {
 }
 
 describe('兌換碼 Runtime service adapter', () => {
+  it('單人及整批逐項略過全空白回執', async () => {
+    const bad = { code: 'success', message: ' ' }
+    mockCallFunction
+      .mockResolvedValueOnce({ result: { ok: true, data: bad } })
+      .mockResolvedValueOnce({ result: { ok: false, code: 'coupon-invalid', message: '   ' } })
+      .mockResolvedValueOnce({
+        result: { ok: true, data: [bad, { code: 'success', message: '成功' }] },
+      })
+    const service = createCouponRedemptionService()
+    await expect(service.submit(validInput)).rejects.toMatchObject({ code: 'unknown' })
+    await expect(service.submit(validInput)).rejects.toMatchObject({ code: 'unknown' })
+    expect(
+      (
+        await service.submitBatch(
+          [validInput, { ...validInput, userNo: '乙' }],
+          validInput.couponNo,
+        )
+      ).map((x) => x.code),
+    ).toEqual(['unknown', 'success'])
+  })
+  it.each([
+    { ok: false, code: 'coupon-used', message: '已使用' },
+    { ok: false, code: 'batch-invalid' },
+    { ok: false, code: 'batch-unavailable', message: '' },
+  ])('整批未確認不得套用單人回執或不完整的錯誤信封 %#', async (result) => {
+    mockCallFunction.mockResolvedValue({ result })
+    await expect(
+      createCouponRedemptionService().submitBatch(
+        [validInput, { ...validInput, userNo: '乙' }],
+        validInput.couponNo,
+      ),
+    ).rejects.toMatchObject({ code: 'unknown' })
+  })
+  it.each([
+    { ok: false, code: 'success', message: '不可信' },
+    { ok: true, data: { code: 'retry-later', message: '不可信' } },
+  ])('單人矛盾回執只提示核對 %#', async (result) => {
+    mockCallFunction.mockResolvedValue({ result })
+    await expect(createCouponRedemptionService().submit(validInput)).rejects.toMatchObject({
+      code: 'unknown',
+    })
+  })
+
+  it('批次收到不完整個別信封仍保留同批有效結果', async () => {
+    mockCallFunction.mockResolvedValue({
+      result: { ok: true, data: [{ code: 'success', message: '成功' }, { code: 'invalid' }] },
+    })
+    const result = await createCouponRedemptionService().submitBatch(
+      [validInput, { ...validInput, userNo: '乙' }],
+      validInput.couponNo,
+    )
+    expect(result.map((x) => x.code)).toEqual(['success', 'unknown'])
+  })
   beforeEach(() => {
     vi.clearAllMocks()
+    mockCallFunction.mockReset()
   })
 
   it('只向 coupon-redemption 雲函數提交三個官方欄位', async () => {

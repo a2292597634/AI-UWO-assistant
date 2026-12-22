@@ -10,11 +10,22 @@ import {
 } from '../contracts/coupon-redemption'
 
 export interface SyncStorage {
+  getStorageInfoSync?(): { keys: string[] }
   getStorageSync(key: string): unknown
   setStorageSync(key: string, value: unknown): void
 }
 
+export interface ProfileSnapshot {
+  readonly status: 'missing' | 'ready' | 'damaged' | 'unavailable'
+  readonly store: CouponProfileStore
+  readonly invalidCount: number
+  // 只供頁面實例核對，不進入 setData、日誌或任何請求。
+  readonly original: string
+}
+
 export interface CouponProfileStoreService {
+  inspect(): ProfileSnapshot
+  recover(snapshot: ProfileSnapshot): CouponProfileStore
   load(): CouponProfileStore
   saveProfile(input: CouponProfileInput): CouponProfileStore
   updateProfile(id: string, input: CouponProfileInput): CouponProfileStore
@@ -51,48 +62,54 @@ const isValidProfile = (value: unknown): value is CouponProfile => {
   )
 }
 
-const parseStore = (value: unknown): CouponProfileStore => {
-  if (typeof value === 'string') {
-    try {
-      value = JSON.parse(value) as unknown
-    } catch {
-      return emptyStore()
-    }
-  }
+const snapshotKey = (raw: unknown) => JSON.stringify([typeof raw, raw])
 
-  if (!isRecord(value) || !Array.isArray(value.profiles) || !isValidProfileStoreId(value)) {
-    return emptyStore()
-  }
-
-  const profiles = value.profiles
-  if (
-    profiles.length > MAX_COUPON_PROFILES ||
-    !profiles.every(isValidProfile) ||
-    new Set(profiles.map((profile) => profile.id)).size !== profiles.length
-  ) {
-    return emptyStore()
-  }
-
-  if (value.activeProfileId !== null && typeof value.activeProfileId !== 'string') {
-    return emptyStore()
-  }
-  if (value.activeProfileId !== null && !profiles.some(({ id }) => id === value.activeProfileId)) {
-    return emptyStore()
-  }
-
-  return {
-    profiles: profiles.map((profile) => ({
-      id: profile.id,
-      name: profile.userNo.trim(),
-      gameServerId: profile.gameServerId,
-      userNo: profile.userNo.trim(),
-    })),
-    activeProfileId: value.activeProfileId,
-  }
+function readValue(storage: SyncStorage, key: string) {
+  const raw = storage.getStorageSync(key)
+  if (raw !== undefined && raw !== '') return raw
+  if (storage.getStorageInfoSync?.().keys.includes(key)) throw new Error('無法讀取本機設定')
+  return undefined
 }
 
-const isValidProfileStoreId = (value: Record<string, unknown>): boolean =>
-  value.activeProfileId === null || typeof value.activeProfileId === 'string'
+function parseStore(raw: unknown): ProfileSnapshot {
+  if (raw === undefined)
+    return { status: 'missing', store: emptyStore(), invalidCount: 0, original: '' }
+  const original = snapshotKey(raw)
+  let value = raw
+  if (typeof raw === 'string') {
+    try {
+      value = JSON.parse(raw)
+    } catch {
+      value = null
+    }
+  }
+  if (!isRecord(value) || !Array.isArray(value.profiles)) {
+    return { status: 'damaged', store: emptyStore(), invalidCount: 1, original }
+  }
+  const profiles: CouponProfile[] = []
+  const ids = new Set<string>()
+  for (const item of value.profiles) {
+    if (!isValidProfile(item) || ids.has(item.id) || profiles.length >= MAX_COUPON_PROFILES)
+      continue
+    ids.add(item.id)
+    profiles.push({
+      id: item.id,
+      name: item.userNo.trim(),
+      gameServerId: item.gameServerId,
+      userNo: item.userNo.trim(),
+    })
+  }
+  const invalidCount = value.profiles.length - profiles.length
+  const active = value.activeProfileId
+  const ready =
+    invalidCount === 0 && (active === null || (typeof active === 'string' && ids.has(active)))
+  return {
+    status: ready ? 'ready' : 'damaged',
+    store: { profiles, activeProfileId: ready ? active : null },
+    invalidCount,
+    original,
+  }
+}
 
 const serialize = (store: CouponProfileStore): string => JSON.stringify(store)
 
@@ -111,18 +128,60 @@ const createProfileId = (): string =>
   `coupon-profile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 
 export const createCouponProfileStore = (storage: SyncStorage): CouponProfileStoreService => {
+  const inspect = (): ProfileSnapshot => {
+    try {
+      return parseStore(readValue(storage, COUPON_PROFILE_STORAGE_KEY))
+    } catch {
+      return { status: 'unavailable', store: emptyStore(), invalidCount: 0, original: '' }
+    }
+  }
+  const writable = () => {
+    const current = inspect()
+    if (current.status === 'unavailable')
+      throw new CouponProfileStoreError('無法讀取玩家設定，請重新載入。')
+    if (current.status === 'damaged') throw new CouponProfileStoreError('請先備份並復原玩家設定。')
+    return current.store
+  }
   const persist = (store: CouponProfileStore): CouponProfileStore => {
-    storage.setStorageSync(COUPON_PROFILE_STORAGE_KEY, serialize(store))
-    return store
+    try {
+      const value = serialize(store)
+      storage.setStorageSync(COUPON_PROFILE_STORAGE_KEY, value)
+      if (storage.getStorageSync(COUPON_PROFILE_STORAGE_KEY) === value) return store
+    } catch {
+      /* 不顯示可能含本機資料的原始錯誤。 */
+    }
+    throw new CouponProfileStoreError('無法確認保存結果，請重新載入。')
+  }
+  const recover = (snapshot: ProfileSnapshot) => {
+    const fresh = inspect()
+    if (
+      fresh.status !== 'damaged' ||
+      snapshot.status !== 'damaged' ||
+      fresh.original !== snapshot.original
+    )
+      throw new CouponProfileStoreError('玩家設定已變更，請重新核對。')
+    try {
+      const raw = readValue(storage, COUPON_PROFILE_STORAGE_KEY)
+      if (snapshotKey(raw) !== fresh.original) throw new Error()
+      const key = COUPON_PROFILE_STORAGE_KEY + '_backup_' + createProfileId()
+      if (readValue(storage, key) !== undefined) throw new Error()
+      storage.setStorageSync(key, raw)
+      if (snapshotKey(storage.getStorageSync(key)) !== fresh.original) throw new Error()
+    } catch {
+      throw new CouponProfileStoreError('備份失敗，已保留玩家設定原件。')
+    }
+    if (inspect().original !== fresh.original)
+      throw new CouponProfileStoreError('玩家設定已變更，請重新核對。')
+    return persist(fresh.store)
   }
 
   return {
-    load(): CouponProfileStore {
-      return parseStore(storage.getStorageSync(COUPON_PROFILE_STORAGE_KEY))
-    },
+    inspect,
+    recover,
+    load: () => inspect().store,
 
     saveProfile(input: CouponProfileInput): CouponProfileStore {
-      const current = this.load()
+      const current = writable()
       if (current.profiles.length >= MAX_COUPON_PROFILES) {
         throw new CouponProfileStoreError(`最多保存 ${MAX_COUPON_PROFILES} 組玩家設定。`)
       }
@@ -139,7 +198,7 @@ export const createCouponProfileStore = (storage: SyncStorage): CouponProfileSto
     },
 
     updateProfile(id: string, input: CouponProfileInput): CouponProfileStore {
-      const current = this.load()
+      const current = writable()
       if (!current.profiles.some((profile) => profile.id === id)) {
         throw new CouponProfileStoreError('找不到要編輯的玩家設定。')
       }
@@ -153,7 +212,7 @@ export const createCouponProfileStore = (storage: SyncStorage): CouponProfileSto
     },
 
     deleteProfile(id: string): CouponProfileStore {
-      const current = this.load()
+      const current = writable()
       const profiles = current.profiles.filter((profile) => profile.id !== id)
       if (profiles.length === current.profiles.length) {
         throw new CouponProfileStoreError('找不到要刪除的玩家設定。')
@@ -164,7 +223,7 @@ export const createCouponProfileStore = (storage: SyncStorage): CouponProfileSto
     },
 
     setActiveProfile(id: string): CouponProfileStore {
-      const current = this.load()
+      const current = writable()
       if (!current.profiles.some((profile) => profile.id === id)) {
         throw new CouponProfileStoreError('找不到要使用的玩家設定。')
       }

@@ -9,11 +9,15 @@ interface SettingsPageData {
   editingId: string | null
   deleteTargetId: string | null
   isEmpty: boolean
+  storageNotice: string
 }
 
 interface SettingsPageConfig {
   data: SettingsPageData
   onLoad(): void
+  onShow(): void
+  onUnload(): void
+  onRecoverProfiles(): void
   onServerChange(event: WechatMiniprogram.PickerChange): void
   onUserNoInput(event: WechatMiniprogram.Input): void
   onSaveProfile(): void
@@ -72,6 +76,86 @@ const settingsWxss = fs.readFileSync(
 )
 
 describe('兌換設定頁', () => {
+  it('前台重讀標記異常時遮住草稿，確認同號才恢復，釋放原本標記', () => {
+    const area = new Map<string, string>()
+    let hide!: () => void,
+      show!: () => void,
+      broken = false
+    vi.stubGlobal('wx', {
+      ...wxStub,
+      onAppHide: (fn: () => void) => {
+        hide = fn
+      },
+      onAppShow: (fn: () => void) => {
+        show = fn
+      },
+      getStorageSync: (key: string) => {
+        if (broken) throw Error()
+        return area.get(key)
+      },
+      setStorageSync: (key: string, value: string) => area.set(key, value),
+      removeStorageSync: (key: string) => area.delete(key),
+    })
+    try {
+      const page = createPageInstance()
+      page.onLoad()
+      page.data.form.userNo = '保留我'
+      hide()
+      broken = true
+      show()
+      page.onShow()
+      expect(page.data.storageNotice).toContain('讀取')
+      expect(page.data.profiles).toEqual([])
+      broken = false
+      page.onShow()
+      expect(page.data.storageNotice).toBe('')
+      expect(page.data.form.userNo).toBe('保留我')
+      page.onUnload()
+      expect(area.size).toBe(0)
+    } finally {
+      vi.stubGlobal('wx', wxStub)
+    }
+  })
+  it('讀取失敗不清掉同頁草稿，保留原件並可重讀，保存異常不洩露儲存資訊', () => {
+    const page = createPageInstance()
+    page.onLoad()
+    page.data.form.userNo = '草稿'
+    wxStub.getStorageSync.mockImplementationOnce(() => {
+      throw Error('private')
+    })
+    page.onShow()
+    expect(page.data.storageNotice).toContain('讀取')
+    expect(page.data.form.userNo).toBe('草稿')
+    page.onSaveProfile()
+    expect(wxStub.setStorageSync).not.toHaveBeenCalled()
+    page.onShow()
+    wxStub.setStorageSync.mockImplementationOnce(() => {
+      throw Error('private')
+    })
+    page.onSaveProfile()
+    expect(page.data.form.userNo).toBe('草稿')
+    expect(wxStub.showToast).toHaveBeenLastCalledWith({
+      icon: 'none',
+      title: expect.stringContaining('保存'),
+    })
+  })
+
+  it('檢閱畫面列有效玩家，按備份復原前不寫入，確認時再次核對整份原件', () => {
+    const original = JSON.stringify({
+      profiles: [{ id: 'a', gameServerId: 'UWOGL-US-01', userNo: '甲' }, { id: 'b' }],
+      activeProfileId: 'a',
+    })
+    storageValue = original
+    const page = createPageInstance()
+    page.onLoad()
+    expect(page.data.profiles).toMatchObject([{ name: '甲' }])
+    expect(page.data.storageNotice).toContain('1 筆')
+    expect(wxStub.setStorageSync).not.toHaveBeenCalled()
+    storageValue = original + ' '
+    page.onRecoverProfiles()
+    expect(wxStub.setStorageSync).not.toHaveBeenCalled()
+    expect(settingsWxml).toContain('bindtap="onRecoverProfiles"')
+  })
   it('只在所選玩家的操作後展開確認，取消後保留四位玩家與原有排序', () => {
     const page = createPageInstance()
     for (const userNo of ['甲', '乙', '丙', '丁']) {

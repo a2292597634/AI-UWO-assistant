@@ -42,6 +42,15 @@ export interface OfficerErrorReport extends OfficerErrorReportDraft {
   readonly updatedAt: string
 }
 
+export type ReportSummary = Pick<
+  OfficerErrorReport,
+  'reportId' | 'officerId' | 'errorTypes' | 'status' | 'revision' | 'updatedAt' | 'createdAt'
+>
+export interface ReportPage {
+  readonly items: readonly (ReportSummary | OfficerErrorReport)[]
+  readonly nextCursor: string | null
+}
+
 export interface OfficerErrorReportValidationError {
   readonly field: keyof OfficerErrorReportDraft
   readonly message: string

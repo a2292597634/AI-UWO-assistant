@@ -48,6 +48,34 @@ function createMemoryRepo() {
       const value = records.find((item) => item.reportId === reportId)
       return value ? structuredClone(value) : null
     },
+    async readPage(
+      filter: Record<string, string>,
+      after: { id: string; updatedAt: string },
+      limit: number,
+    ) {
+      const candidates = records
+        .filter(
+          (r) =>
+            Object.entries(filter).every(([k, v]) => r[k] === v) &&
+            (!after ||
+              r.updatedAt < after.updatedAt ||
+              (r.updatedAt === after.updatedAt && String(r._id) > after.id)),
+        )
+        .sort(
+          (a, b) =>
+            b.updatedAt.localeCompare(a.updatedAt) || (String(a._id) < String(b._id) ? -1 : 1),
+        )
+      return {
+        items: candidates.slice(0, limit),
+        after:
+          candidates.length > limit
+            ? { id: candidates[limit - 1]!._id, updatedAt: candidates[limit - 1]!.updatedAt }
+            : null,
+      }
+    },
+    async countPending() {
+      return records.filter((r) => r.status === 'pending').length
+    },
     async listByOwner(ownerOpenId: string) {
       return records
         .filter((item) => item.ownerOpenId === ownerOpenId)
@@ -87,6 +115,43 @@ const draft = {
 }
 
 describe('錯誤回報服務', () => {
+  it('補充成功回包遺失，重試只回傳同一筆，換內容或套用他人回報均拒絕', async () => {
+    const base = await needsInfo()
+    const input = {
+      ...version(base),
+      text: '補上',
+      screenshotFileIds: ['cloud://a'],
+      operationId: 'op-append',
+    }
+    const submit = (payload: object, owner = 'owner') =>
+      service.dispatch('appendReportSupplement', { ...payload }, owner)
+    const first = await submit(input)
+    expect(first.ok).toBe(true)
+    expect(await submit(input)).toEqual(first)
+    expect(await submit({ ...input, text: '修改後' })).toMatchObject({ code: 'conflict' })
+    expect(await submit(input, 'other')).toMatchObject({ code: 'not-found' })
+    expect(await submit({ ...input, operationId: 7 })).toMatchObject({ code: 'invalid-data' })
+    const returned = await service.dispatch('getMyReport', { reportId: base.reportId }, 'owner')
+    expect(returned).toEqual(first)
+    expect(JSON.stringify(returned)).not.toMatch(
+      /operationId|op-append|supplementReceipts|creationDigest/,
+    )
+    expect(repo.records[0]?.supplements).toHaveLength(1)
+    expect(repo.records[0]?.revision).toBe(3)
+  })
+
+  it('兩位管理員同時改同一份回覆，第二份舊版拒絕，重讀採用新版本方可寫入', async () => {
+    const original = await needsInfo()
+    const save = (row: StoredRecord, reply: string) =>
+      service.dispatch('requestReportInfo', { ...version(row), reply }, 'admin')
+    const first = await save(original, '乙的新回覆')
+    expect(await save(original, '甲的舊回覆')).toMatchObject({ code: 'conflict' })
+    expect(repo.records[0]?.reviewReply).toBe('乙的新回覆')
+    expect(await save(first.data as StoredRecord, '甲合併兩人的建議')).toMatchObject({
+      ok: true,
+      data: { revision: 4 },
+    })
+  })
   it('名冊全部航海士可提交回報，未知 ID 在入庫前拒絕', async () => {
     const { catalog, maintenance } = localReferences()
     const records = createMemoryRepo()
@@ -148,6 +213,98 @@ describe('錯誤回報服務', () => {
     expect(
       await service.dispatch('createReport', { ...payload, description: '新內容' }, 'owner'),
     ).toMatchObject({ ok: false, code: 'conflict' })
+  })
+
+  it('入口計數不讀資料清單，摘要和詳情都重驗身分與可見範圍', async () => {
+    const created = await service.dispatch(
+      'createReport',
+      { ...draft, operationId: 'op1' },
+      'owner',
+    )
+    const id = (created.data as StoredRecord).reportId
+    await service.dispatch('createReport', { ...draft, operationId: 'op2' }, 'other')
+    repo.listByOwner = repo.listByStatus = async () => {
+      throw Error('不得拉取完整清單')
+    }
+    for (const action of ['countPendingReports', 'pageReportsForAdmin', 'getReportForAdmin']) {
+      expect(
+        await service.dispatch(action, { status: 'pending', reportId: id, isAdmin: true }, 'owner'),
+      ).toMatchObject({ code: 'forbidden' })
+      expect(
+        await service.dispatch(action, { status: 'pending', reportId: id }, null),
+      ).toMatchObject({ code: 'unauthenticated' })
+    }
+    expect(await service.dispatch('countPendingReports', { status: 'fixed' }, 'admin')).toEqual({
+      ok: true,
+      data: { count: 2 },
+    })
+    expect(
+      await service.dispatch('getMyReport', { reportId: id, ownerOpenId: 'owner' }, 'other'),
+    ).toMatchObject({ code: 'not-found' })
+    for (const [action, caller] of [
+      ['getMyReport', 'owner'],
+      ['getReportForAdmin', 'admin'],
+    ] as const) {
+      expect(await service.dispatch(action, { reportId: id }, caller)).toEqual(created)
+    }
+    expect(
+      await service.dispatch('pageReportsForAdmin', { status: 'not-a-status' }, 'admin'),
+    ).toMatchObject({ code: 'invalid-status' })
+    const page = await service.dispatch('pageMyReports', { ownerOpenId: 'other' }, 'owner')
+    expect(page).toMatchObject({
+      ok: true,
+      data: { items: [{ reportId: id, revision: 1, status: 'pending' }], nextCursor: null },
+    })
+    for (const field of [
+      'description',
+      'supplements',
+      'history',
+      'reviewReply',
+      '_id',
+      'ownerOpenId',
+      'creationDigest',
+      'screenshotFileIds',
+    ])
+      expect(JSON.stringify(page.data)).not.toContain('"' + field + '"')
+  })
+
+  it('每次最多二十筆，游標不帶身分與欄位原文，換人、換列表或損壞時明確拒絕', async () => {
+    for (let i = 0; i < 41; i++)
+      await service.dispatch('createReport', { ...draft, operationId: 'test-' + i }, 'owner')
+    const read = async (cursor?: string) =>
+      (await service.dispatch('pageMyReports', { cursor, limit: 9999 }, 'owner'))
+        .data as unknown as { items: StoredRecord[]; nextCursor: string | null }
+    const first = await read()
+    expect(first.items).toHaveLength(20)
+    const cursor = first.nextCursor!
+    expect(cursor).toBeTruthy()
+    expect(cursor).not.toContain('owner')
+    const middle = await read(cursor)
+    const last = await read(middle.nextCursor!)
+    expect(last.nextCursor).toBeNull()
+    expect(
+      new Set([...first.items, ...middle.items, ...last.items].map((row) => row.reportId)).size,
+    ).toBe(41)
+    expect(await service.dispatch('pageMyReports', { cursor }, 'other')).toMatchObject({
+      code: 'invalid-data',
+    })
+    expect(
+      await service.dispatch('pageReportsForAdmin', { cursor, status: 'pending' }, 'admin'),
+    ).toMatchObject({ code: 'invalid-data' })
+    const adminPage = await service.dispatch('pageReportsForAdmin', { status: 'pending' }, 'admin')
+    expect(adminPage).toMatchObject({ ok: true, data: { nextCursor: expect.any(String) } })
+    expect(
+      await service.dispatch(
+        'pageReportsForAdmin',
+        { status: 'fixed', cursor: (adminPage.data as StoredRecord).nextCursor },
+        'admin',
+      ),
+    ).toMatchObject({ code: 'invalid-data' })
+    for (const bad of [cursor + '!', cursor + 'z', {}, true, 'x'.repeat(500)]) {
+      expect(await service.dispatch('pageMyReports', { cursor: bad }, 'owner')).toMatchObject({
+        code: 'invalid-data',
+      })
+    }
   })
 
   const needsInfo = async () => {

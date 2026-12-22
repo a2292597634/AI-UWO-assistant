@@ -6,9 +6,12 @@ export const REVIEW_FIXTURE_NAMES = [
   'fleet-config-load',
   'error-report-review',
   'error-report-mine',
+  'error-report-retry',
+  'error-report-conflict',
   'coupon-success',
   'coupon-known-failure',
   'coupon-unknown',
+  'coupon-recovery',
   'major-event-reminder-unconfigured',
   'major-reminder-conflict',
   'announcement-reminder-recovery',
@@ -112,6 +115,7 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
   return `function () {
     var name = '${name}';
     var nativeApp = typeof wx.getAccountInfoSync === 'function' && wx.getAccountInfoSync().miniProgram.appId === 'wxd0bc7afdc9cd334a';
+    if(!nativeApp&&['error-report-conflict','error-report-retry','coupon-recovery'].indexOf(name)>=0)throw new Error('此驗收僅限隔離的新端');
     if (nativeApp && name !== 'ownership' && (!wx.cloud || typeof wx.cloud.init !== 'function')) throw new Error('共享連線尚未支援安全 fixture，禁止開啟目標頁');
     if (!wx.cloud || typeof wx.cloud.callFunction !== 'function') throw new Error('缺少可替代的 cloud API');
     if (wx.__uwoReviewFixture) throw new Error('前次 fixture 尚未恢復');
@@ -167,6 +171,10 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
     }
     var at = '2026-10-01T00:00:00.000Z';
     var report = { reportId: 'fixture-report-1', officerId: 'officer_chast089', errorTypes: ['text'], description: '原始描述：航海士資料需核對', suggestedCorrection: '請核對文字', sourceUrl: 'https://example.invalid/original', screenshotFileIds: ['/assets/ui/share-action-icon.png'], supplement: '原始補充', status: name === 'error-report-mine' ? 'needsInfo' : 'pending', reviewReply: name==='error-report-mine'?'請補充來源':null, fixedDatasetVersion: null, supplements: [{ text: '第一次補充', sourceUrl: 'https://example.invalid/first', screenshotFileIds: ['/assets/ui/config-paper-texture.png'], createdAt: at }, { text: '', sourceUrl: 'https://example.invalid/second', screenshotFileIds: [], createdAt: at }, { text: '', sourceUrl: '', screenshotFileIds: ['/assets/ui/share-action-icon.png'], createdAt: at }, { text: '', sourceUrl: '', screenshotFileIds: [], createdAt: at }], history: [{ action: 'createReport', reason: null, actorRole: 'owner', at: at, revision: 1 }, { action: 'requestReportInfo', reason: '請補充來源', actorRole: 'admin', at: at, revision: 2 }], revision: 2, createdAt: at, updatedAt: at };
+    if(name==='error-report-retry'){ report.status='needsInfo';report.reviewReply='請補上兩張截圖'; }
+    if(name==='error-report-conflict'){report.status='needsInfo';report.supplements=[];report.screenshotFileIds=[];report.sourceUrl='';}
+    var secondReport=Object.assign({},report,{reportId:'fixture-report-2',status:'fixed',reviewReply:'已修正'});
+    function reportSummary(row){return {reportId:row.reportId,officerId:row.officerId,status:row.status,revision:row.revision,updatedAt:row.updatedAt,createdAt:row.createdAt,errorTypes:row.errorTypes};}
     function failure(code) { return { result: { ok: false, code: code || 'unknown-action', message: '離線驗收不支持此操作' } }; }
     function success(value) { return { result: { ok: true, data: clone(value) } }; }
     replace(wx.cloud, 'callFunction', function(input) {
@@ -178,24 +186,40 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
       } else if (input.name === 'fleet-config' && action === 'authenticate') response = success({ authenticated: true });
       else if (input.name === 'officer-custom' && action === 'getAdminStatus') response = success({ isAdmin: name === 'error-report-review' });
       else if (input.name === 'officer-maintenance' && name.indexOf('error-report-') === 0) {
-        if (action === 'listMyReports') response = success([report]);
+        if(action==='countPendingReports')response=success({count:name==='error-report-retry'||name==='error-report-conflict'?101:1});
+        else if(action==='pageMyReports')response=success({items:[reportSummary(data.cursor?secondReport:report)],nextCursor:name==='error-report-retry'&&!data.cursor?'page-two':null});
+        else if(action==='pageReportsForAdmin')response=success({items:data.status===report.status?[reportSummary(report)]:[],nextCursor:null});
+        else if(action==='getReportForAdmin'||action==='getMyReport')response=data.reportId===report.reportId?success(report):data.reportId===secondReport.reportId?success(secondReport):failure('not-found');
+        else if (action === 'listMyReports') response = success([report]);
         else if (action === 'listReportsForAdmin') response = success(data.status === report.status ? [report] : []);
         else if (action === 'createReport') { report = Object.assign({}, report, data, { reportId: 'fixture-report-1', status: 'pending' }); response = success(report); }
         else if (['appendReportSupplement', 'requestReportInfo', 'acceptReport', 'rejectReport', 'markReportFixed'].indexOf(action) >= 0) {
           if (data.reportId !== report.reportId) response = failure('not-found');
+          else if (name==='error-report-conflict' && action==='requestReportInfo' && report.revision===2){
+            report.reviewReply='管理員乙已回覆，請補充來源。';report.revision=3;report.updatedAt='2026-10-02T00:00:00.000Z';response=failure('conflict');
+          }
           else if (data.revision !== report.revision) response = failure('conflict');
           else {
             if (action === 'appendReportSupplement') { report.status = 'pending'; report.supplements.push({ text: data.text || '', sourceUrl: data.sourceUrl || '', screenshotFileIds: data.screenshotFileIds || [], createdAt: at }); }
             else { report.status = { requestReportInfo: 'needsInfo', acceptReport: 'accepted', rejectReport: 'rejected', markReportFixed: 'fixed' }[action]; report.reviewReply = data.reply || ''; if (action === 'markReportFixed') report.fixedDatasetVersion = data.datasetVersion; }
-            report.revision++; report.history.push({ action: action, reason: data.reply || null, actorRole: action === 'appendReportSupplement' ? 'owner' : 'admin', at: at, revision: report.revision }); response = success(report);
+            report.revision++; report.history.push({ action: action === 'appendReportSupplement'?'supplemented':action, reason: data.reply || null, actorRole: action === 'appendReportSupplement' ? 'owner' : 'admin', at: at, revision: report.revision-1 }); response = success(report);
           }
         } else response = failure();
       } else response = failure();
       if (input.success) input.success(response); if (input.complete) input.complete(response); return Promise.resolve(response);
     });
-    replace(wx.cloud, 'uploadFile', function() { return Promise.resolve({ fileID: '/assets/ui/share-action-icon.png' }); });
+    var attempts=Object.create(null);
+    replace(wx.cloud, 'uploadFile', function(input) {
+      if(name==='error-report-retry'){
+        var path=input.filePath;
+        attempts[path]=(attempts[path]||0)+1;
+        if((path==='/assets/ui/share-action-icon.png' && attempts[path]===1)||(path==='/assets/ui/config-paper-texture.png' && attempts[path]===2))return Promise.resolve({fileID:path});
+        return Promise.reject(new Error('模擬截圖中斷或重複上傳'));
+      }
+      return Promise.resolve({ fileID: '/assets/ui/share-action-icon.png' });
+    });
     replace(wx.cloud, 'getTempFileURL', function(input) { return Promise.resolve({ fileList: (input.fileList || []).map(function(file) { return { fileID: typeof file === 'string' ? file : file.fileID, tempFileURL: '/assets/ui/share-action-icon.png', status: 0 }; }) }); });
-    if (name.indexOf('error-report-') === 0 && typeof wx.chooseMedia === 'function') replace(wx, 'chooseMedia', function(input) { var result = { tempFiles: [{ tempFilePath: '/assets/ui/share-action-icon.png', size: 1, fileType: 'image' }], type: 'image' }; if (input.success) input.success(result); if (input.complete) input.complete(result); return Promise.resolve(result); });
+    if (name.indexOf('error-report-') === 0 && typeof wx.chooseMedia === 'function') replace(wx, 'chooseMedia', function(input) { var result = { tempFiles: [{ tempFilePath: '/assets/ui/share-action-icon.png', size: 1, fileType: 'image' }], type: 'image' }; if(name==='error-report-retry')result.tempFiles.push({tempFilePath:'/assets/ui/config-paper-texture.png',size:1,fileType:'image'}); if (input.success) input.success(result); if (input.complete) input.complete(result); return Promise.resolve(result); });
     if (name === 'major-event-reminder-unconfigured') {
       var reminderRead = wx.getStorageSync, reminderWrite = wx.setStorageSync, reminderOperation = null;
       replace(wx, 'getStorageSync', function(key) { return key === 'major_event_reminder_operation_v1' ? clone(reminderOperation) : reminderRead.call(wx, key); });
@@ -204,8 +228,10 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
     if (name.indexOf('coupon-') === 0) {
       var originalRead = wx.getStorageSync;
       var store = { activeProfileId: 'fixture-player-a', profiles: [{ id: 'fixture-player-a', name: '測試玩家 A', gameServerId: 'UWOGL-JP-02', userNo: 'fixture-user-a' }, { id: 'fixture-player-b', name: '測試玩家 B', gameServerId: 'UWOGL-JP-03', userNo: 'fixture-user-b' }] };
+      if(name==='coupon-recovery')store.profiles[1].gameServerId='retired';
+      var writeRam=wx.setStorageSync;
       replace(wx, 'getStorageSync', function(key) { return key === 'coupon_profiles_v1' ? clone(store) : originalRead.call(wx, key); });
-      replace(wx, 'setStorageSync', function(key, value) { if (key === 'coupon_profiles_v1') store = clone(value); else throw new Error('離線驗收禁止寫入其他 storage'); });
+      replace(wx, 'setStorageSync', function(key, value) { if (key === 'coupon_profiles_v1') store = clone(value); else if(nativeApp && (/^coupon_profiles_v1_backup_|^uwo-operation-marker-v1-coupon-/.test(key))) writeRam.call(wx,key,value); else throw new Error('離線驗收禁止寫入其他 storage'); });
     }
     return wrappers.every(function(item) { return item[0][item[1]] === item[2]; }) ? 'uwo-review-fixture:' + name : null;
   }`

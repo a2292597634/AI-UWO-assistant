@@ -13,7 +13,8 @@
   <view wx:if="{{!loading && !loadError && !reports.length}}" class="review-message">此狀態目前沒有回報。</view>
   <view wx:for="{{reports}}" wx:key="reportId" class="review-card {{selectedReportId === item.reportId ? 'review-card--selected' : ''}}" data-id="{{item.reportId}}" bindtap="onSelectReport">
     <view class="review-card__heading"><text class="review-card__name">{{item.officerName}}</text><text class="review-card__status">{{item.statusLabel}}</text></view>
-    <view class="review-block"><text class="review-block__label">建議的正確內容</text><text>{{item.suggestedCorrection}}</text></view>
+    <text wx:if="{{!item.loaded}}" class="review-card__meta">點選查看原文與證據</text>
+    <view wx:if="{{item.loaded}}" class="review-block"><text class="review-block__label">建議的正確內容</text><text>{{item.suggestedCorrection}}</text></view>
     <view wx:for="{{item.evidence}}" wx:for-item="evidence" wx:for-index="evidenceIndex" wx:key="id" data-evidence-id="{{evidence.id}}" class="review-evidence">
       <text class="review-evidence__title">{{evidence.isOriginal ? '原始回報（錯誤說明與補充）' : '第 ' + evidenceIndex + ' 次補充'}}</text>
       <text class="review-evidence__time">{{evidence.createdAt}}</text>
@@ -28,23 +29,38 @@
       </view>
       <text wx:if="{{!evidence.text && !evidence.sourceUrl && !evidence.screenshotFileIds.length}}" class="review-evidence__time">此筆補充沒有內容。</text>
     </view>
+    <view wx:if="{{item.loaded && item.reviewReply && (!comparison || item.reportId !== selectedReportId)}}" class="review-block">
+      <text class="review-block__label">目前回覆</text>
+      <text class="review-block__value review-card__reply">{{item.reviewReply}}</text>
+    </view>
     <text class="review-card__meta">回報編號：{{item.reportId}} · 更新：{{item.updatedAt}}</text>
   </view>
-  <view wx:if="{{selectedReportId}}" class="review-actions">
-    <text class="review-actions__title">處理此回報</text>
-    <label class="review-field-label" for="review-reply">管理員回覆</label>
-    <textarea id="review-reply" name="reviewReply" class="review-textarea" value="{{reviewReply}}" maxlength="500" placeholder="要求補充或不採納時必填" aria-label="管理員回覆" aria-invalid="{{!!reviewReplyError}}" aria-describedby="{{reviewReplyError ? 'review-reply-error' : ''}}" data-field="reviewReply" focus="{{focusedField === 'reviewReply'}}" bindblur="onFieldBlur" disabled="{{actionLoading}}" bindinput="onReviewReplyInput"></textarea>
+  <button wx:if="{{nextCursor}}" class="ui-button ui-button--secondary retry-button review-more" disabled="{{loading || actionLoading}}" bindtap="onLoadMore">載入更多回報</button>
+  <view wx:if="{{selectedReportId}}" class="review-actions {{comparison ? 'review-actions--compare' : ''}}">
+    <text class="review-actions__title">{{comparison ? '請核對兩份回覆' : '處理此回報'}}</text>
+    <view wx:if="{{comparison}}" class="review-block review-comparison" aria-live="polite">
+      <text class="review-block__label">雲端回覆 · 第 {{comparison.latestRevision}} 版</text>
+      <text class="review-block__value review-comparison__latest" selectable>{{comparison.latestReply || '（沒有回覆）'}}</text>
+      <text wx:if="{{comparison.latestDataset}}" class="review-card__meta">修正資料版本 {{comparison.latestDataset}}</text>
+      <text class="review-card__meta">{{comparison.canMerge ? '請保留需要的內容並編輯下方草稿，確認後才可另行提交。' : '尚未取得新版回覆，請重新載入。'}}</text>
+    </view>
+    <label class="review-field-label" for="review-reply">{{comparison ? '我的草稿 · 原第 ' + comparison.originalRevision + ' 版' : '管理員回覆'}}</label>
+    <textarea id="review-reply" name="reviewReply" class="review-textarea" value="{{reviewReply}}" maxlength="500" placeholder="要求補充或不採納時必填" aria-label="管理員回覆" aria-invalid="{{!!reviewReplyError}}" aria-describedby="{{reviewReplyError ? 'review-reply-error' : ''}}" data-field="reviewReply" focus="{{focusedField === 'reviewReply'}}" bindblur="onFieldBlur" disabled="{{loading || actionLoading}}" bindinput="onReviewReplyInput"></textarea>
     <text wx:if="{{reviewReplyError}}" id="review-reply-error" class="form-error" aria-role="alert" aria-live="polite">{{reviewReplyError}}</text>
     <block wx:if="{{activeStatus === 'accepted'}}">
       <label class="review-field-label" for="review-dataset-version">修正資料版本</label>
-      <input id="review-dataset-version" name="datasetVersion" class="review-input" value="{{datasetVersion}}" placeholder="標記已修正時必填" aria-label="修正資料版本" aria-invalid="{{!!datasetVersionError}}" aria-describedby="{{datasetVersionError ? 'review-dataset-version-error' : ''}}" data-field="datasetVersion" focus="{{focusedField === 'datasetVersion'}}" bindblur="onFieldBlur" disabled="{{actionLoading}}" bindinput="onDatasetVersionInput" />
+      <input id="review-dataset-version" name="datasetVersion" class="review-input" value="{{datasetVersion}}" placeholder="標記已修正時必填" aria-label="修正資料版本" aria-invalid="{{!!datasetVersionError}}" aria-describedby="{{datasetVersionError ? 'review-dataset-version-error' : ''}}" data-field="datasetVersion" focus="{{focusedField === 'datasetVersion'}}" bindblur="onFieldBlur" disabled="{{loading || actionLoading}}" bindinput="onDatasetVersionInput" />
       <text wx:if="{{datasetVersionError}}" id="review-dataset-version-error" class="form-error" aria-role="alert" aria-live="polite">{{datasetVersionError}}</text>
     </block>
-    <view class="review-actions__buttons">
-      <button wx:if="{{activeStatus === 'pending' || activeStatus === 'needsInfo'}}" class="ui-button ui-button--secondary review-actions__request-info" disabled="{{actionLoading}}" bindtap="onRequestInfo">要求補充</button>
-      <button wx:if="{{activeStatus === 'pending' || activeStatus === 'needsInfo'}}" class="ui-button ui-button--primary" disabled="{{actionLoading}}" bindtap="onAccept">採納</button>
-      <button wx:if="{{activeStatus === 'pending' || activeStatus === 'needsInfo'}}" class="ui-button ui-button--secondary" disabled="{{actionLoading}}" bindtap="onReject">不採納</button>
-      <button wx:if="{{activeStatus === 'accepted'}}" class="ui-button ui-button--primary" loading="{{actionLoading}}" disabled="{{actionLoading}}" bindtap="onMarkFixed">標記已修正</button>
+    <view wx:if="{{comparison}}" class="review-actions__buttons">
+      <button wx:if="{{comparison.canMerge}}" class="ui-button ui-button--primary review-comparison__confirm" disabled="{{loading || actionLoading}}" bindtap="onConfirmMerge">確認合併草稿</button>
+      <button wx:else class="ui-button ui-button--secondary" disabled="{{loading || actionLoading}}" bindtap="onRetry">重新載入</button>
+    </view>
+    <view wx:else class="review-actions__buttons">
+      <button wx:if="{{activeStatus === 'pending' || activeStatus === 'needsInfo'}}" class="ui-button ui-button--secondary review-actions__request-info" disabled="{{loading || actionLoading}}" bindtap="onRequestInfo">要求補充</button>
+      <button wx:if="{{activeStatus === 'pending' || activeStatus === 'needsInfo'}}" class="ui-button ui-button--primary" disabled="{{loading || actionLoading}}" bindtap="onAccept">採納</button>
+      <button wx:if="{{activeStatus === 'pending' || activeStatus === 'needsInfo'}}" class="ui-button ui-button--secondary" disabled="{{loading || actionLoading}}" bindtap="onReject">不採納</button>
+      <button wx:if="{{activeStatus === 'accepted'}}" class="ui-button ui-button--primary" loading="{{actionLoading}}" disabled="{{loading || actionLoading}}" bindtap="onMarkFixed">標記已修正</button>
     </view>
   </view>
 </scroll-view>

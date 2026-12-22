@@ -50,6 +50,20 @@ const run = (condition: unknown, overrides: Partial<ReviewAdapter> = {}, timeout
 afterEach(() => vi.useRealTimers())
 
 describe('waitUntil 相容性與有界等待', () => {
+  it('回報與玩家復原的每張截圖都先核對當下仍在的文字元素，讓啟動來源可追溯', () => {
+    const keys: string[] = []
+    for (const name of ['coupon-recovery', 'error-report-conflict', 'error-report-retry']) {
+      const { steps } = loadScenario(resolve('tools/miniprogram-review/scenarios', name + '.json'))
+      for (const [index, step] of steps.entries()) {
+        if (step.action !== 'screenshot') continue
+        keys.push(step.name)
+        expect
+          .soft(steps[index - 1], step.name)
+          .toMatchObject({ action: 'assertText', selector: expect.any(String) })
+      }
+    }
+    expect(keys).toHaveLength(8)
+  })
   it('既有 32 份條件等待場景、冒險有限搜尋、配隊改選及兩種提醒恢復皆可載入', () => {
     const directory = resolve('tools/miniprogram-review/scenarios')
     const disabledDirectory = resolve('tools/miniprogram-review/disabled-scenarios/message-board')
@@ -62,6 +76,15 @@ describe('waitUntil 相容性與有界等待', () => {
       scenario.steps.some((step) => step.action === 'waitUntil'),
     )
     const adventure = loadScenario(resolve(directory, 'adventure-limited.json'))
+    const reports = waits.filter(
+      (s) => s.fixture === 'error-report-conflict' || s.fixture === 'error-report-retry',
+    )
+    expect(reports.map((s) => [s.fixture, s.entry]).sort()).toEqual([
+      ['error-report-conflict', '/subpkg-maintenance/pages/work-order-review/index'],
+      ['error-report-retry', '/subpkg-maintenance/pages/work-orders/index'],
+    ])
+    const recoveries = waits.filter((s) => s.fixture === 'coupon-recovery')
+    expect(recoveries.map((s) => s.entry)).toEqual(['/subpkg-coupon/pages/settings/index'])
     const configs = waits.filter((s) => s.fixture === 'fleet-config-load')
     expect(configs.map((s) => s.entry).sort()).toEqual([
       '/pages/adventure-fleet/index',
@@ -77,7 +100,12 @@ describe('waitUntil 相容性與有界等待', () => {
     ])
     expect(
       waits.filter(
-        (s) => s.name !== adventure.name && !configs.includes(s) && !reminders.includes(s),
+        (s) =>
+          s.name !== adventure.name &&
+          !configs.includes(s) &&
+          !reminders.includes(s) &&
+          !reports.includes(s) &&
+          !recoveries.includes(s),
       ),
     ).toHaveLength(32)
     expect(waits.filter((s) => s.name === adventure.name)).toHaveLength(1)

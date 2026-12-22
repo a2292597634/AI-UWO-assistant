@@ -4,6 +4,8 @@ import type {
   OfficerErrorReport,
   OfficerErrorReportDraft,
   OfficerErrorReportStatus,
+  ReportSummary,
+  ReportPage,
 } from '../contracts/officer-error-report'
 import { OFFICER_MAINTENANCE_FUNCTION_NAME } from './cloudbase-config'
 
@@ -36,14 +38,28 @@ export interface ErrorReportVersionInput {
   readonly updatedAt: string
 }
 
+export interface ReportUploads {
+  readonly operationId: string
+  readonly uploaded: Map<string, string>
+}
+
 export interface OfficerErrorReportService {
-  uploadScreenshots(tempFilePaths: readonly string[]): Promise<readonly string[]>
+  uploadScreenshots(
+    tempFilePaths: readonly string[],
+    progress?: ReportUploads,
+    current?: () => boolean,
+  ): Promise<readonly string[]>
   createReport(
     draft: OfficerErrorReportDraft & { readonly operationId: string },
   ): Promise<OfficerErrorReport>
+  pageMine(cursor?: string): Promise<ReportPage>
+  pageAdmin(status: OfficerErrorReportStatus, cursor?: string): Promise<ReportPage>
+  countPending(): Promise<number>
+  detail(reportId: string, admin: boolean): Promise<OfficerErrorReport>
   listMine(): Promise<readonly OfficerErrorReport[]>
   appendSupplement(
     input: ErrorReportVersionInput & {
+      readonly operationId?: string
       readonly text: string
       readonly sourceUrl?: string
       readonly screenshotFileIds?: readonly string[]
@@ -121,63 +137,245 @@ const call = async <Result>(action: string, payload: Record<string, unknown>): P
   return result.data as Result
 }
 
-// 只合併同一前台正在進行的「我的回報」。完成後立即移除，管理清單每次都驗權。
+// 只合併同一前台、同一游標正在進行的個人清單。完成即移除，管理操作每次都驗權。
 interface ReportReads {
   generation: number
-  pending?: Promise<readonly OfficerErrorReport[]>
+  pending: Map<string, Promise<unknown>>
 }
 const mineReads = new WeakMap<object, ReportReads>()
 function invalidate(visit: Visit) {
   const state = mineReads.get(visit.id)
   if (state) {
     state.generation++
-    state.pending = undefined
+    state.pending.clear()
   }
 }
 const invalid = () => new OfficerErrorReportError('network', SAFE_NETWORK_MESSAGE)
-async function mine() {
+async function read<T>(key: string, fetch: () => Promise<T>): Promise<T> {
   const visit = foreground()
   if (!visit.visible) throw invalid()
-  const state: ReportReads = mineReads.get(visit.id) ?? { generation: 0 }
+  const state = mineReads.get(visit.id) ?? {
+    generation: 0,
+    pending: new Map<string, Promise<unknown>>(),
+  }
   mineReads.set(visit.id, state)
   const generation = state.generation
-  const old = localReadOptions.shareReportRead ? state.pending : undefined
-  const task = old ?? call<readonly OfficerErrorReport[]>('listMyReports', {})
-  if (!old) state.pending = task
+  const share = !!key && localReadOptions.shareReportRead
+  const task = (share ? state.pending.get(key) : undefined) ?? fetch()
+  if (share) state.pending.set(key, task)
   try {
-    const results = await task
-    if (
-      !inVisit(visit) ||
-      state.generation !== generation ||
-      !Array.isArray(results) ||
-      !results.every(
-        (row) =>
-          isRecord(row) &&
-          typeof row.reportId === 'string' &&
-          row.reportId &&
-          typeof row.officerId === 'string' &&
-          Array.isArray(row.errorTypes) &&
-          row.errorTypes.every((t) => typeof t === 'string') &&
-          Number.isSafeInteger(row.revision) &&
-          typeof row.updatedAt === 'string' &&
-          ['needsInfo', 'pending', 'accepted', 'fixed', 'rejected'].includes(String(row.status)),
-      )
-    )
-      throw invalid()
-    return JSON.parse(JSON.stringify(results)) as OfficerErrorReport[]
+    const value = await task
+    if (!inVisit(visit) || state.generation !== generation) throw invalid()
+    return JSON.parse(JSON.stringify(value)) as T
   } finally {
-    if (state.pending === task) state.pending = undefined
+    if (share && state.pending.get(key) === task) state.pending.delete(key)
   }
 }
+
+const nonempty = (v: unknown): v is string => typeof v === 'string' && !!v.trim()
+function isSummary(row: unknown): row is ReportSummary {
+  return (
+    isRecord(row) &&
+    nonempty(row.reportId) &&
+    nonempty(row.officerId) &&
+    Array.isArray(row.errorTypes) &&
+    row.errorTypes.length > 0 &&
+    row.errorTypes.every(
+      (t) =>
+        typeof t === 'string' &&
+        ['basic', 'skill', 'skillLevel', 'recruitment', 'portrait', 'text', 'other'].includes(t),
+    ) &&
+    Number.isSafeInteger(row.revision) &&
+    Number(row.revision) > 0 &&
+    nonempty(row.updatedAt) &&
+    nonempty(row.createdAt) &&
+    typeof row.status === 'string' &&
+    ['needsInfo', 'pending', 'accepted', 'fixed', 'rejected'].includes(row.status)
+  )
+}
+function isDetail(value: unknown): value is OfficerErrorReport {
+  if (!isRecord(value)) return false
+  const row: Record<string, unknown> = value
+  return (
+    isSummary(value) &&
+    typeof row.description === 'string' &&
+    typeof row.suggestedCorrection === 'string' &&
+    typeof row.supplement === 'string' &&
+    typeof row.sourceUrl === 'string' &&
+    (row.reviewReply === null || typeof row.reviewReply === 'string') &&
+    (row.fixedDatasetVersion === null || typeof row.fixedDatasetVersion === 'string') &&
+    Array.isArray(row.screenshotFileIds) &&
+    row.screenshotFileIds.every(nonempty) &&
+    Array.isArray(row.history) &&
+    row.history.every(
+      (entry) =>
+        isRecord(entry) &&
+        nonempty(entry.at) &&
+        nonempty(entry.action) &&
+        Number.isSafeInteger(entry.revision) &&
+        (entry.actorRole === 'owner' || entry.actorRole === 'admin') &&
+        (entry.reason === null || typeof entry.reason === 'string'),
+    ) &&
+    Array.isArray(row.supplements) &&
+    row.supplements.every(
+      (s) =>
+        isRecord(s) &&
+        typeof s.text === 'string' &&
+        typeof s.sourceUrl === 'string' &&
+        Array.isArray(s.screenshotFileIds) &&
+        s.screenshotFileIds.every(nonempty) &&
+        nonempty(s.createdAt),
+    )
+  )
+}
+
+async function legacyList(status?: OfficerErrorReportStatus) {
+  const rows = await (status
+    ? call<unknown>('listReportsForAdmin', { status })
+    : call<unknown>('listMyReports', {}))
+  if (
+    !Array.isArray(rows) ||
+    !rows.every(isDetail) ||
+    rows.some((row) => status && row.status !== status)
+  )
+    throw invalid()
+  return rows
+}
+
+async function page(cursor?: string, status?: OfficerErrorReportStatus): Promise<ReportPage> {
+  const visit = foreground()
+  return read(status ? '' : 'page-' + (cursor ?? ''), async () => {
+    let result: unknown
+    try {
+      result = await call(status ? 'pageReportsForAdmin' : 'pageMyReports', {
+        ...(status ? { status } : {}),
+        ...(cursor ? { cursor } : {}),
+      })
+    } catch (error) {
+      if (
+        !inVisit(visit) ||
+        cursor ||
+        !(error instanceof OfficerErrorReportError) ||
+        error.code !== 'unknown-action'
+      )
+        throw error
+      const items = await legacyList(status)
+      return { items, nextCursor: null }
+    }
+    if (!isRecord(result) || !Array.isArray(result.items) || result.items.length > 20)
+      throw invalid()
+    const { items, nextCursor } = result
+    if (
+      !items.every(isSummary) ||
+      new Set(items.map((r) => r.reportId)).size !== items.length ||
+      items.some((row) => status && row.status !== status) ||
+      (nextCursor !== null &&
+        (!nonempty(nextCursor) ||
+          nextCursor.length > 320 ||
+          nextCursor === cursor ||
+          !items.length))
+    )
+      throw invalid()
+    return {
+      items: items.map(
+        ({ reportId, officerId, status, revision, updatedAt, createdAt, errorTypes }) => ({
+          reportId,
+          officerId,
+          status,
+          revision,
+          updatedAt,
+          createdAt,
+          errorTypes,
+        }),
+      ),
+      nextCursor,
+    }
+  })
+}
+function matchesWrite(row: OfficerErrorReport, action: string, payload: Record<string, unknown>) {
+  const text = (key: string) => (typeof payload[key] === 'string' ? payload[key].trim() : '')
+  const files = (ids: readonly string[]) =>
+    JSON.stringify(ids) === JSON.stringify(payload.screenshotFileIds ?? [])
+  if (action === 'createReport') {
+    return (
+      row.officerId === payload.officerId &&
+      row.description === text('description') &&
+      row.suggestedCorrection === text('suggestedCorrection') &&
+      row.sourceUrl === text('sourceUrl') &&
+      row.supplement === text('supplement') &&
+      files(row.screenshotFileIds) &&
+      Array.isArray(payload.errorTypes) &&
+      JSON.stringify(row.errorTypes) === JSON.stringify([...new Set(payload.errorTypes)])
+    )
+  }
+  if (
+    row.reportId !== payload.reportId ||
+    typeof payload.revision !== 'number' ||
+    row.revision <= payload.revision
+  )
+    return false
+  if (action === 'appendReportSupplement') {
+    // 歷史記錄保存動作發生前的版本。重放後可能已有下一次回覆，需核對這一輪所對應的補件。
+    const entries = row.history.filter(
+      (entry) => entry.actorRole === 'owner' && entry.action === 'supplemented',
+    )
+    const i = entries.findIndex((entry) => entry.revision === payload.revision)
+    if (i < 0 || entries.length > row.supplements.length) return false
+    const s = row.supplements[row.supplements.length - entries.length + i]
+    return (
+      !!s &&
+      s.text === text('text') &&
+      s.sourceUrl === text('sourceUrl') &&
+      files(s.screenshotFileIds)
+    )
+  }
+  if (action === 'markReportFixed')
+    return (
+      row.status === 'fixed' &&
+      row.fixedDatasetVersion === text('datasetVersion') &&
+      (!text('reply') || row.reviewReply === text('reply'))
+    )
+  const expected =
+    action === 'acceptReport' ? 'accepted' : action === 'rejectReport' ? 'rejected' : 'needsInfo'
+  return row.status === expected && (row.reviewReply ?? '') === text('reply')
+}
+
 async function write(action: string, payload: Record<string, unknown>) {
   const visit = foreground()
   if (!visit.visible) throw invalid()
   invalidate(visit)
   try {
-    return await call<OfficerErrorReport>(action, payload)
+    const row = await call<unknown>(action, payload)
+    if (!inVisit(visit) || !isDetail(row) || !matchesWrite(row, action, payload)) throw invalid()
+    return row
   } finally {
     invalidate(visit)
+    const current = foreground()
+    if (visit !== current) invalidate(current)
   }
+}
+
+// 暫存路徑可能重用，僅在同一份編輯中依實際檔案內容復用回執。摘要不出裝置。
+function screenshotKey(filePath: string, operationId: string) {
+  return new Promise<string>((resolve, reject) => {
+    wx.getFileSystemManager().getFileInfo({
+      filePath,
+      digestAlgorithm: 'sha256',
+      success: ({ size, digest }) => {
+        if (
+          !Number.isSafeInteger(size) ||
+          size <= 0 ||
+          typeof digest !== 'string' ||
+          !/^[a-f0-9]{64}$/i.test(digest)
+        ) {
+          reject(invalid())
+          return
+        }
+        resolve(operationId + '-' + size + '-' + digest.toLowerCase())
+      },
+      fail: () => reject(invalid()),
+    })
+  })
 }
 
 async function createScreenshotBatchId(): Promise<string> {
@@ -193,25 +391,97 @@ async function createScreenshotBatchId(): Promise<string> {
   return Array.from(new Uint8Array(bytes), (byte) => String(byte).padStart(3, '0')).join('')
 }
 
+// 只在此編輯實例保留尚待重新核實的上傳回執。不將未確認的 ID 交給頁面或下一個帳號。
+interface PendingUpload {
+  readonly source: string
+  readonly reply: Promise<string>
+}
+const tentativeUploads = new WeakMap<
+  ReportUploads,
+  { pending: Map<string, PendingUpload>; paths: Map<string, string> }
+>()
 export const createOfficerErrorReportService = (): OfficerErrorReportService => ({
-  async uploadScreenshots(tempFilePaths) {
+  async uploadScreenshots(tempFilePaths, progress, current = () => true) {
     if (tempFilePaths.length > 3) {
       throw new OfficerErrorReportError('invalid-data', '證據截圖最多三張')
     }
     if (!tempFilePaths.length) return []
     try {
       const visit = foreground()
-      const batchId = await createScreenshotBatchId()
+      let batchId = ''
+      const active = () => inVisit(visit) && current()
+      const state = progress
+        ? (tentativeUploads.get(progress) ?? {
+            pending: new Map<string, PendingUpload>(),
+            paths: new Map<string, string>(),
+          })
+        : undefined
+      if (progress && state) tentativeUploads.set(progress, state)
+      const tentative = state?.pending
       const fileIds: string[] = []
       for (const [index, filePath] of tempFilePaths.entries()) {
-        if (!inVisit(visit)) throw invalid()
-        const suffix = filePath.toLowerCase().endsWith('.png') ? 'png' : 'jpg'
-        const result = await uploadSharedCloudFile({
-          cloudPath: `officer-error-reports/${batchId}-${index}.${suffix}`,
-          filePath,
+        if (!active()) throw invalid()
+        const key = progress ? await screenshotKey(filePath, progress.operationId) : ''
+        if (!active()) throw invalid()
+        const saved = progress?.uploaded.get(key)
+        if (saved) {
+          fileIds.push(saved)
+          continue
+        }
+        const upload = async () => {
+          // SDK 沒回傳 fileID 時不確定物件有沒有到達。只在同一次編輯、相同內容續用未確認路徑。
+          let cloudPath = state?.paths.get(key)
+          if (!cloudPath) {
+            if (!batchId) batchId = await createScreenshotBatchId()
+            const suffix = filePath.toLowerCase().endsWith('.png') ? 'png' : 'jpg'
+            cloudPath = `officer-error-reports/${batchId}-${index}.${suffix}`
+            state?.paths.set(key, cloudPath)
+          }
+          if (!active()) throw invalid()
+          const result = await uploadSharedCloudFile({ cloudPath, filePath })
+          if (!nonempty(result?.fileID)) throw invalid()
+          return result.fileID
+        }
+        // 舊回執尚未完成傳輸後核對，另一條路徑的同名摘要不能替原來源作證。
+        const previous = tentative?.get(key)
+        if (previous && progress && previous.source !== filePath) {
+          await previous.reply.catch(() => undefined)
+          if (!active()) throw invalid()
+          const verified = await screenshotKey(previous.source, progress.operationId).catch(
+            () => null,
+          )
+          if (!active()) throw invalid()
+          if (verified !== key && tentative?.get(key) === previous) tentative.delete(key)
+          const completed = progress.uploaded.get(key)
+          if (completed) {
+            fileIds.push(completed)
+            continue
+          }
+        }
+        const task = tentative?.get(key) ?? { source: filePath, reply: upload() }
+        tentative?.set(key, task)
+        const fileId = await task.reply.catch((error) => {
+          if (tentative?.get(key) === task) tentative.delete(key)
+          throw error
         })
-        if (!inVisit(visit)) throw invalid()
-        fileIds.push(result.fileID)
+        if (!active()) throw invalid()
+        if (progress) {
+          const verified = await screenshotKey(task.source, progress.operationId)
+          if (verified !== key) {
+            if (tentative?.get(key) === task) tentative.delete(key)
+            throw invalid()
+          }
+          if (
+            task.source !== filePath &&
+            (await screenshotKey(filePath, progress.operationId)) !== key
+          )
+            throw invalid()
+          if (!active()) throw invalid()
+          progress.uploaded.set(key, fileId)
+          state?.paths.delete(key)
+          tentative?.delete(key)
+        }
+        fileIds.push(fileId)
       }
       return fileIds
     } catch {
@@ -219,9 +489,23 @@ export const createOfficerErrorReportService = (): OfficerErrorReportService => 
     }
   },
   createReport: (draft) => write('createReport', { ...draft }),
-  listMine: mine,
+  listMine: () => read('legacy', () => legacyList()),
+  pageMine: (cursor) => page(cursor),
+  pageAdmin: (status, cursor) => page(cursor, status),
+  countPending: () =>
+    read('', async () => {
+      const data = await call<{ count: number }>('countPendingReports', {})
+      if (!Number.isSafeInteger(data?.count) || data.count < 0) throw invalid()
+      return data.count
+    }),
+  detail: (reportId, admin) =>
+    read('', async () => {
+      const row = await call(admin ? 'getReportForAdmin' : 'getMyReport', { reportId })
+      if (!isDetail(row) || row.reportId !== reportId) throw invalid()
+      return row
+    }),
   appendSupplement: (input) => write('appendReportSupplement', { ...input }),
-  listAdmin: (status) => call('listReportsForAdmin', { status }),
+  listAdmin: (status) => read('', () => legacyList(status)),
   requestInfo: (input) => write('requestReportInfo', { ...input }),
   accept: (input) => write('acceptReport', { ...input }),
   reject: (input) => write('rejectReport', { ...input }),

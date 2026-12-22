@@ -2,7 +2,16 @@
   <view class="coupon-settings__header">
     <text class="coupon-settings__eyebrow">兌換碼</text>
     <text class="coupon-settings__title">玩家設定</text>
-    <text class="coupon-settings__intro">已保存 {{profiles.length}} / {{maxProfiles}} 位玩家。設定只保存在此裝置。</text>
+    <text class="coupon-settings__intro">{{storageNotice ? '設定只保存在此裝置。' : '已保存 ' + profiles.length + ' / ' + maxProfiles + ' 位玩家。設定只保存在此裝置。'}}</text>
+  </view>
+
+  <view wx:if="{{storageNotice}}" class="coupon-settings__form">
+    <text class="coupon-settings__confirm-title">{{canRecover ? '請核對玩家設定' : '暫時無法讀取'}}</text>
+    <text class="coupon-settings__confirm-copy" aria-role="alert">{{storageNotice}}</text>
+    <view class="coupon-settings__confirm-actions">
+      <button class="ui-button ui-button--secondary coupon-settings__button" bindtap="refresh">重新讀取</button>
+      <button wx:if="{{canRecover}}" class="ui-button ui-button--primary coupon-settings__button coupon-settings__recover" bindtap="onRecoverProfiles">備份並復原</button>
+    </view>
   </view>
 
   <view wx:if="{{!isEmpty}}" class="coupon-settings__list">
@@ -13,7 +22,7 @@
           <text class="coupon-settings__profile-meta">{{item.serverName}}</text>
           <text wx:if="{{item.isActive}}" class="coupon-settings__profile-state">目前使用中</text>
         </view>
-        <view class="coupon-settings__profile-actions coupon-settings__profile-actions--row">
+        <view wx:if="{{!storageNotice}}" class="coupon-settings__profile-actions coupon-settings__profile-actions--row">
           <button class="ui-button ui-button--compact ui-button--secondary coupon-settings__small-button" bindtap="onUseProfile" data-id="{{item.id}}">使用</button>
           <button class="ui-button ui-button--compact ui-button--secondary coupon-settings__small-button" bindtap="onEditProfile" data-id="{{item.id}}">編輯</button>
           <button class="ui-button ui-button--compact ui-button--danger coupon-settings__small-button" bindtap="onRequestDeleteProfile" data-id="{{item.id}}">刪除</button>
@@ -30,7 +39,7 @@
     </block>
   </view>
 
-  <view class="coupon-settings__form">
+  <view wx:if="{{!storageNotice}}" class="coupon-settings__form">
     <view class="coupon-settings__section-heading">
       <text class="coupon-settings__section-title">{{editingId ? '編輯玩家設定' : '新增玩家設定'}}</text>
       <text wx:if="{{isEmpty}}" class="coupon-settings__form-hint">保存後即可在兌換碼頁選用。</text>

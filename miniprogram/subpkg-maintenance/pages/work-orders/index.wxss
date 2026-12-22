@@ -54,6 +54,13 @@
   margin-right: var(--uwo-space-2);
 }
 
+.reports-page .admin-button,
+.reports-page .report-more {
+  box-sizing: border-box;
+  width: calc(100% - var(--uwo-space-4) - var(--uwo-space-4));
+  max-width: none;
+}
+
 .admin-button,
 .retry-button {
   min-height: 88rpx;

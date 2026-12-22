@@ -9,7 +9,7 @@ cloudfunctions/coupon-redemption/
   index.js                       — CloudBase entry、呼叫來源雜湊與安全回應
   coupon-redemption-service.js   — 伺服器白名單、節流、官方結果映射
   line-games-client.js           — 官方頁面 session、URL encoded POST 與 timeout
-  package.json                   — wx-server-sdk@4.0.2
+  package.json                   — wx-server-sdk@5.0.1-beta.1
   cloudbaserc.json                 — CloudBase CLI 部署設定（函數逾時 10 秒）
 ```
 
@@ -24,12 +24,14 @@ Referer: https://coupon-front.line.games/sbc/UWOGL
 
 提交前會先 GET 官方頁面取得 `Set-Cookie`（例如 `JSESSIONID`），再將 cookie 帶入 `useGameCoupon` 的 POST；POST 同時使用官方 AJAX 的 `charset=UTF-8`、`Origin`、`X-Requested-With` 與瀏覽器 `User-Agent` 標頭。這與官方頁面在同一瀏覽器 session 內提交表單的流程一致，也可避免 CloudFront 將無瀏覽器標頭的請求攔截。
 
-## 部署
+## 部署前核對
 
-1. 確認 CloudBase 環境為 `cloud1-d7gxfuxfe813b4eaa`，且出站 HTTPS 可連至 `coupon-front.line.games:443`。
+下列操作需另行授權。先核對 [新舊端維護規則](../development/dual-app-maintenance.md) 與 [新端設定](../../cloudbaserc.json)，比較目標函數和備份。新端以 `project.config.json`、`cloudbaserc.json` 和 runtime 三者一致為準。舊端 `cloud1-d7gxfuxfe813b4eaa` 僅保留相容性，不得照歷史範例向舊端部署。
+
+1. 確認當次新端 CloudBase 環境，且出站 HTTPS 可連至 `coupon-front.line.games:443`。
 2. `cloudbaserc.json` 將 `coupon-redemption` 的函數逾時設為 10 秒；官方 HTTP client 的總逾時預算為 5 秒（GET 與 POST 共用），兩者需保持前者較長。
 3. 在微信開發者工具中，右鍵 `cloudfunctions/coupon-redemption/`，選擇「上傳並部署：雲端安裝依賴」後，確認雲函數逾時仍為至少 10 秒。
-4. 如使用 CloudBase CLI，可先執行 `tcb config update fn coupon-redemption --timeout 10 -e cloud1-d7gxfuxfe813b4eaa`，再執行 `tcb fn deploy coupon-redemption`；部署來源必須包含同一目錄的 `package.json`。
+4. 如使用 CloudBase CLI，明確指定核實的新端環境，來源包含同目錄的 `package.json`。先驗證函數，再驗證新前端，部署與上傳分別授權。
 5. 不需設定 AppSecret、API token 或資料庫 collection；不要在環境變量、程式碼、測試或日誌中加入兌換碼。
 6. 先執行本地測試與 `npm run verify`，再由使用者在微信開發者工具中以一組有效玩家設定和一次性兌換碼手動驗證。
 
@@ -41,7 +43,15 @@ Referer: https://coupon-front.line.games/sbc/UWOGL
 
 ## 失敗與重試
 
-官方短時間限制、維護、HTTP 失敗與 timeout 都不會由雲函數自動重試。timeout 或未知 response 會回傳「結果未確認，請先到官方頁面確認再嘗試」，使用者應先確認官方頁面狀態，避免重複提交。
+服務不會自動重送。GET 失敗、工作階段缺失、送出前逾時可稍後再試。進入 POST 後，斷線、截斷、非 2xx、逾時、不明發獎結果及矛盾回覆均提示先到官方頁面核對。成功與明確的業務拒絕仍按原契約返回。只在小批次整體明示未提交時，才共用確定失敗提示。個別回覆異常時保留其餘有效結果，數量不匹配則無法可靠對應，整個小批次需復核。
+
+切入背景即停止接續下一批，保留同號已處理者的結果，標出尚未送出的玩家。同一頁核對失敗會先遮蔽結果，確認同一本機資料區及名單才可復原。真正換號、卸載或開始新一輪時隔離上次回執。關閉頁面後無跨裝置結果查詢能力。
+
+## 本機玩家設定
+
+- `coupon_profiles_v1` 保留舊版可讀的 JSON 格式。首次使用、讀取異常、局部損壞、正常資料分開處理。讀不到原件時只能重讀，禁止清空重建。
+- 異常時先列出可辨認的玩家與無法採用的筆數，凍結一般寫入與兌換。只有玩家明確選擇「備份並復原」，才再次核對原件，以獨立的 `coupon_profiles_v1_backup_` 本機鍵保存原值並讀回，最後寫入可用項。備份失敗或原件改變就停下。復原後不預選，需手動選用。備份留在此裝置，沒有自動上傳或批次清理。
+- 玩家鍵包含 ID、伺服器及修剪後暱稱。相同 ID 換暱稱或伺服器不得繼承舊勾選。異常重讀期間保留同號表單草稿，身份標記只核對本機資料區，雲端身份仍由服務端確認。
 
 ## 新端批次兌換
 

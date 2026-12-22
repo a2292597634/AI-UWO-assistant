@@ -30,6 +30,109 @@ const runtime = () => {
 }
 
 describe('固定 UI fixture 安全邊界', () => {
+  it.each(['coupon-recovery', 'error-report-conflict', 'error-report-retry'] as const)(
+    '%s 在舊端或無法核對 AppID 時，先拒絕再安裝',
+    async (name) => {
+      for (const legacy of [true, false]) {
+        const state = runtime()
+        const original = state.wx.cloud
+        if (legacy)
+          Object.assign(state.wx, {
+            getAccountInfoSync: () => ({ miniProgram: { appId: 'wx8f961bcd8b26996a' } }),
+          })
+        await expect(state.evaluate(fixtureInstallSource(name))).rejects.toThrow('新端')
+        expect(state.wx.cloud).toBe(original)
+        expect(state.wx).not.toHaveProperty('__uwoReviewFixture')
+      }
+    },
+  )
+  it.each(['error-report-conflict', 'error-report-retry'] as const)(
+    '回報 %s 只操作隔離的清單、計數與證據',
+    async (name) => {
+      const state = runtime()
+      const api = state.wx.cloud
+      Object.assign(api, { init: vi.fn() })
+      Object.assign(state.wx, {
+        getAccountInfoSync: () => ({ miniProgram: { appId: 'wxd0bc7afdc9cd334a' } }),
+      })
+      await state.evaluate(fixtureInstallSource(name))
+      const cloud = state.wx.cloud as unknown as {
+        callFunction: (i: object) => Promise<{
+          result: {
+            code: string
+            data: {
+              count: number
+              items: OfficerErrorReport[]
+              nextCursor: string
+              reviewReply: string
+            }
+          }
+        }>
+        uploadFile: (i: object) => Promise<{ fileID: string }>
+      }
+      const call = async (action: string, input = {}) =>
+        (await cloud.callFunction({ name: 'officer-maintenance', data: { action, ...input } }))
+          .result
+      expect((await call('countPendingReports')).data.count).toBe(101)
+      const page = (await call('pageMyReports')).data
+      expect(page.items[0]).not.toHaveProperty('description')
+      const reportId = page.items[0]!.reportId
+      if (name === 'error-report-conflict') {
+        expect(page.items[0]?.status).toBe('needsInfo')
+        expect((await call('requestReportInfo', { reportId, revision: 2, reply: '甲' })).code).toBe(
+          'conflict',
+        )
+        expect((await call('getReportForAdmin', { reportId })).data).toMatchObject({
+          status: 'needsInfo',
+          revision: 3,
+          reviewReply: expect.stringContaining('乙'),
+        })
+        expect(
+          (await call('requestReportInfo', { reportId, revision: 3, reply: '甲乙合併' })).data,
+        ).toMatchObject({ status: 'needsInfo', revision: 4, reviewReply: '甲乙合併' })
+      } else {
+        expect(
+          (await call('pageMyReports', { cursor: page.nextCursor })).data.items[0]?.reportId,
+        ).not.toBe(reportId)
+        const one = { filePath: '/assets/ui/share-action-icon.png' }
+        const two = { filePath: '/assets/ui/config-paper-texture.png' }
+        expect((await cloud.uploadFile(one)).fileID).toBe(one.filePath)
+        await expect(cloud.uploadFile(two)).rejects.toThrow()
+        expect((await cloud.uploadFile(two)).fileID).toBe(two.filePath)
+        await expect(cloud.uploadFile(one)).rejects.toThrow()
+      }
+      await state.evaluate(fixtureRestoreSource)
+      expect(state.wx.cloud).toBe(api)
+      expect(state.realCloud).not.toHaveBeenCalled()
+      expect(state.realWrite).not.toHaveBeenCalled()
+    },
+  )
+  it('玩家復原僅備份虛擬原件，同時隔離編輯標記與兌換服務', async () => {
+    const state = runtime()
+    const spy = vi.fn()
+    const wx = Object.assign(state.wx, {
+      getAccountInfoSync: () => ({ miniProgram: { appId: 'wxd0bc7afdc9cd334a' } }),
+      removeStorageSync: spy,
+    })
+    Object.assign(wx.cloud, { init: vi.fn() })
+    await state.evaluate(fixtureInstallSource('coupon-recovery'))
+    const data = wx.getStorageSync('coupon_profiles_v1')
+    expect(data).toMatchObject({
+      profiles: [expect.any(Object), expect.objectContaining({ gameServerId: 'retired' })],
+    })
+    const key = 'coupon_profiles_v1_backup_test'
+    wx.setStorageSync(key, data)
+    expect(wx.getStorageSync(key)).toEqual(data)
+    const marker = 'uwo-operation-marker-v1-coupon-redeem-test'
+    wx.setStorageSync(marker, 'temp')
+    expect(wx.getStorageSync(marker)).toEqual('temp')
+    wx.removeStorageSync(marker)
+    expect(wx.getStorageSync(marker)).toBeUndefined()
+    await state.evaluate(fixtureRestoreSource)
+    expect(state.realCloud).not.toHaveBeenCalled()
+    expect(state.realWrite).not.toHaveBeenCalled()
+    expect(spy).not.toHaveBeenCalled()
+  })
   it.each(['major-reminder-conflict', 'announcement-reminder-recovery'] as const)(
     '提醒場景 %s 不觸達真雲、授權或廣告，恢復所有原生入口',
     async (name) => {

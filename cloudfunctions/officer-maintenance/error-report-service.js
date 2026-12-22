@@ -12,9 +12,18 @@ const ERROR_TYPES = new Set([
   'other',
 ])
 const STATUSES = new Set(['pending', 'needsInfo', 'accepted', 'fixed', 'rejected'])
-const USER_ACTIONS = new Set(['createReport', 'listMyReports', 'appendReportSupplement'])
+const USER_ACTIONS = new Set([
+  'createReport',
+  'listMyReports',
+  'pageMyReports',
+  'getMyReport',
+  'appendReportSupplement',
+])
 const ADMIN_ACTIONS = new Set([
   'listReportsForAdmin',
+  'pageReportsForAdmin',
+  'countPendingReports',
+  'getReportForAdmin',
   'requestReportInfo',
   'acceptReport',
   'rejectReport',
@@ -30,8 +39,56 @@ const isStringArray = (value) =>
   Array.isArray(value) && value.every((item) => typeof item === 'string' && item.trim())
 
 const toClient = (record) => {
-  const { _id: _id, ownerOpenId: _ownerOpenId, creationDigest: _creationDigest, ...safe } = record
+  const {
+    _id: _id,
+    ownerOpenId: _ownerOpenId,
+    creationDigest: _creationDigest,
+    supplementReceipts: _supplementReceipts,
+    ...safe
+  } = record
   return clone(safe)
+}
+
+const toSummary = ({
+  reportId,
+  officerId,
+  errorTypes,
+  status,
+  revision,
+  updatedAt,
+  createdAt,
+}) => ({ reportId, officerId, errorTypes, status, revision, updatedAt, createdAt })
+
+// 游標只用於識別列表與續讀位置，不能授予身分或權限。每次查詢仍按服務端身分篩選。
+function encodeCursor(scope, cursor) {
+  const pair = [cursor.updatedAt, cursor.id]
+  return (
+    'v1.' +
+    Buffer.from(JSON.stringify(pair), 'utf8').toString('base64url') +
+    '.' +
+    digest([scope, pair]).slice(0, 24)
+  )
+}
+function decodeCursor(scope, value) {
+  if (value === undefined || value === null || value === '') return ''
+  if (typeof value !== 'string' || value.length > 320 || !/^v1\.[\w-]+\.[a-f\d]{24}$/.test(value))
+    return null
+  try {
+    const [updatedAt, id] = JSON.parse(
+      Buffer.from(value.split('.')[1], 'base64url').toString('utf8'),
+    )
+    const cursor = { updatedAt, id }
+    return typeof id === 'string' &&
+      /^[A-Za-z0-9_-]{1,128}$/.test(id) &&
+      typeof updatedAt === 'string' &&
+      updatedAt.length > 0 &&
+      updatedAt.length <= 48 &&
+      encodeCursor(scope, cursor) === value
+      ? cursor
+      : null
+  } catch {
+    return null
+  }
 }
 
 const historyEntry = (record, action, actorRole, reason = null) => ({
@@ -147,6 +204,28 @@ function createErrorReportService(repo, options) {
         return fail('conflict', '回報操作編號已用於其他內容')
       return ok(toClient(stored))
     }
+    if (action === 'countPendingReports') return ok({ count: await repo.countPending() })
+    if (action === 'getMyReport' || action === 'getReportForAdmin') {
+      const reportId = text(payload.reportId)
+      if (!reportId || reportId.length > 128) return fail('invalid-data', '回報編號無效')
+      const record = await repo.findByReportId(reportId)
+      if (!record || (action === 'getMyReport' && record.ownerOpenId !== openid))
+        return fail('not-found', '找不到錯誤回報')
+      return ok(toClient(record))
+    }
+    if (action === 'pageMyReports' || action === 'pageReportsForAdmin') {
+      const own = action === 'pageMyReports'
+      if (!own && !STATUSES.has(payload.status)) return fail('invalid-status', '錯誤回報狀態無效')
+      const filter = own ? { ownerOpenId: openid } : { status: payload.status }
+      const scope = [action, openid, own ? null : payload.status]
+      const cursor = decodeCursor(scope, payload.cursor)
+      if (cursor === null) return fail('invalid-data', '清單位置已失效，請重新載入')
+      const page = await repo.readPage(filter, cursor, 20)
+      return ok({
+        items: page.items.map(toSummary),
+        nextCursor: page.after ? encodeCursor(scope, page.after) : null,
+      })
+    }
     if (action === 'listMyReports') {
       return ok((await repo.listByOwner(openid)).map(toClient))
     }
@@ -155,10 +234,14 @@ function createErrorReportService(repo, options) {
       return ok((await repo.listByStatus(payload.status)).map(toClient))
     }
     if (action === 'appendReportSupplement') {
-      const loaded = await current(payload)
-      if (loaded.error) return loaded.error
-      const record = loaded.record
-      if (record.ownerOpenId !== openid) return fail('not-found', '找不到本人的錯誤回報')
+      const record = await repo.findByReportId(text(payload.reportId))
+      if (!record || record.ownerOpenId !== openid) return fail('not-found', '找不到本人的錯誤回報')
+      const operation = payload.operationId
+      if (
+        operation !== undefined &&
+        (typeof operation !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(operation))
+      )
+        return fail('invalid-data', '補充操作編號無效')
       const supplementText = text(payload.text)
       const sourceUrl = text(payload.sourceUrl)
       const screenshots = payload.screenshotFileIds ?? []
@@ -168,6 +251,34 @@ function createErrorReportService(repo, options) {
       if (!validOptionalUrl(sourceUrl) || !isStringArray(screenshots) || screenshots.length > 3) {
         return fail('invalid-data', '補充資料格式無效')
       }
+      const receipt = operation
+        ? {
+            key: digest([openid, record.reportId, operation]),
+            content: digest([
+              payload.revision,
+              payload.updatedAt,
+              supplementText,
+              sourceUrl,
+              screenshots,
+            ]),
+          }
+        : null
+      const conflict = () => fail('conflict', '錯誤回報已被更新，請重新載入')
+      const replay = (row) => {
+        if (
+          !receipt ||
+          !row ||
+          row.ownerOpenId !== openid ||
+          !Array.isArray(row.supplementReceipts)
+        )
+          return null
+        const match = row.supplementReceipts.find((item) => item.key === receipt.key)
+        return match ? (match.content === receipt.content ? ok(toClient(row)) : conflict()) : null
+      }
+      const previous = replay(record)
+      if (previous) return previous
+      if (record.revision !== payload.revision || record.updatedAt !== payload.updatedAt)
+        return conflict()
       if (record.status !== 'needsInfo') return fail('invalid-state', '目前不需要補充資料')
       const updated = await repo.updateIfCurrent(
         record.reportId,
@@ -175,6 +286,14 @@ function createErrorReportService(repo, options) {
         payload.updatedAt,
         {
           status: 'pending',
+          ...(receipt
+            ? {
+                supplementReceipts: [
+                  ...(Array.isArray(record.supplementReceipts) ? record.supplementReceipts : []),
+                  receipt,
+                ],
+              }
+            : {}),
           supplements: [
             ...(Array.isArray(record.supplements) ? record.supplements : []),
             {
@@ -187,7 +306,8 @@ function createErrorReportService(repo, options) {
           history: appendHistory(record, historyEntry(record, 'supplemented', 'owner')),
         },
       )
-      return updated ? ok(toClient(updated)) : fail('conflict', '錯誤回報已被更新，請重新載入')
+      if (updated) return ok(toClient(updated))
+      return (receipt && replay(await repo.findByReportId(record.reportId))) || conflict()
     }
 
     const reply = text(payload.reply)

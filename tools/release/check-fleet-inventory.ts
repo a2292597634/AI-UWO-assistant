@@ -22,7 +22,7 @@ function object(value: unknown): value is Record<string, unknown> {
 }
 
 // Windows 直接啟動 npm 安裝的 CLI，避免再經命令殼層轉義 JSON，或把查詢結果帶入錯誤輸出。
-const readCli: Read = (args) => {
+export const readCli: Read = (args) => {
   let executable = 'tcb'
   if (process.platform === 'win32') {
     const prefix =
@@ -46,7 +46,7 @@ const readCli: Read = (args) => {
   return response.data
 }
 
-function connector(metadata: unknown, envId: string) {
+export function connector(metadata: unknown, envId: string) {
   if (!object(metadata) || !Array.isArray(metadata.EnvList)) throw Error('無法核對環境')
   const matches = metadata.EnvList.filter((item) => object(item) && item.EnvId === envId)
   const env = matches[0]
@@ -86,7 +86,7 @@ function integer(value: unknown): number | null {
   return Number.isSafeInteger(n) ? n : null
 }
 
-function total(rows: unknown) {
+export function total(rows: unknown) {
   const result = Array.isArray(rows) && rows.length === 1 ? rows[0] : null
   const value = object(result) && integer(result.ok) === 1 ? integer(result.n) : null
   if (value === null || value < 0) throw Error('未取得完整計數')

@@ -1,0 +1,155 @@
+{
+  "state": "error",
+  "devices": ["iphone-standard"],
+  "name": "兩張補件截圖部分失敗後重試與清單續讀",
+  "fixture": "error-report-retry",
+  "entry": "/subpkg-maintenance/pages/work-orders/index",
+  "watchPaths": [
+    "miniprogram/subpkg-maintenance/pages/work-orders/",
+    "miniprogram/runtime/foreground.ts",
+    "miniprogram/runtime/officer-error-report-service.ts",
+    "miniprogram/runtime/report-edit.ts",
+    "miniprogram/contracts/officer-error-report.ts",
+    "tools/miniprogram-review/fixtures.ts"
+  ],
+  "steps": [
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".admin-button",
+        "contains": "101 筆"
+      }
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".report-more",
+        "exists": true
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".report-more"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".report-detail",
+        "exists": true
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".report-detail"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".report-detail",
+        "exists": false
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".admin-button",
+      "contains": "101 筆"
+    },
+    {
+      "action": "screenshot",
+      "name": "loaded-next-report"
+    },
+    {
+      "action": "tap",
+      "selector": ".supplement-button"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".supplement-add",
+        "exists": true
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".supplement-add"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".supplement-remove[data-index='1']",
+        "exists": true
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".supplement-actions .ui-button--primary"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".supplement-issue",
+        "contains": "已保留圖文"
+      }
+    },
+    {
+      "action": "assertExists",
+      "selector": ".supplement-sheet",
+      "exists": true
+    },
+    {
+      "action": "assertExists",
+      "selector": ".supplement-remove[data-index='0']",
+      "exists": true
+    },
+    {
+      "action": "assertExists",
+      "selector": ".supplement-remove[data-index='1']",
+      "exists": true
+    },
+    {
+      "action": "assertText",
+      "selector": ".supplement-issue",
+      "contains": "已保留圖文"
+    },
+    {
+      "action": "screenshot",
+      "name": "interrupted-attachments"
+    },
+    {
+      "action": "tap",
+      "selector": ".supplement-actions .ui-button--primary"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".supplement-sheet",
+        "exists": false
+      }
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".report-card__status",
+        "contains": "待確認"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".report-card__status",
+      "contains": "待確認"
+    },
+    {
+      "action": "screenshot",
+      "name": "retry-attachments-complete"
+    }
+  ]
+}

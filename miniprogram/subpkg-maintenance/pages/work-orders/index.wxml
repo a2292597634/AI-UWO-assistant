@@ -26,11 +26,11 @@
       <text class="report-card__status report-card__status--{{item.status}}">{{item.statusLabel}}</text>
     </view>
     <text class="report-card__meta">{{item.errorTypeText}} · {{item.updatedAt}}</text>
-    <view class="report-block">
+    <view wx:if="{{item.loaded}}" class="report-block">
       <text class="report-block__label">錯誤說明</text>
       <text class="report-block__value">{{item.description}}</text>
     </view>
-    <view class="report-block">
+    <view wx:if="{{item.loaded}}" class="report-block">
       <text class="report-block__label">建議的正確內容</text>
       <text class="report-block__value">{{item.suggestedCorrection}}</text>
     </view>
@@ -38,12 +38,20 @@
       <text class="report-block__label">管理員回覆</text>
       <text class="report-block__value">{{item.reviewReply}}</text>
     </view>
+    <button wx:if="{{!item.loaded}}" class="ui-button ui-button--secondary supplement-button report-detail" disabled="{{loading}}" data-id="{{item.reportId}}" bindtap="onReadReport">查看詳情</button>
     <button wx:if="{{item.canSupplement}}" class="ui-button ui-button--secondary supplement-button" data-id="{{item.reportId}}" bindtap="onOpenSupplement">補充資料</button>
   </view>
+
+  <button wx:if="{{nextCursor}}" class="ui-button ui-button--secondary retry-button report-more" disabled="{{loading || submittingSupplement}}" bindtap="onLoadMore">載入更多回報</button>
 
   <view wx:if="{{supplementReportId && !supplementHidden}}" class="supplement-mask" bindtap="onCloseSupplement">
     <view class="supplement-sheet" catchtap="noop">
       <text class="supplement-sheet__title">補充資料</text>
+      <view wx:if="{{supplementNeedsReview}}" class="review-reply" aria-live="polite">
+        <text class="report-block__label">補充要求已更新，請核對後再提交。</text>
+        <text class="report-block__value">{{supplementLatestReply}}</text>
+        <button class="ui-button ui-button--secondary supplement-button" disabled="{{loading || submittingSupplement}}" bindtap="onConfirmSupplementVersion">已核對新要求</button>
+      </view>
       <label class="supplement-hint" for="supplement-text">補充說明</label>
       <textarea id="supplement-text" name="supplementText" class="supplement-textarea" value="{{supplementText}}" maxlength="500" placeholder="請依管理員回覆補充說明" aria-label="補充說明" aria-describedby="{{supplementContentError ? 'supplement-content-error' : ''}}" data-field="text" focus="{{focusedSupplementField === 'text'}}" bindblur="onSupplementFieldBlur" disabled="{{submittingSupplement}}" bindinput="onSupplementInput"></textarea>
       <label class="supplement-hint" for="supplement-source">來源網址（選填）</label>
@@ -53,14 +61,15 @@
       <view class="supplement-images">
         <view wx:for="{{supplementTempPaths}}" wx:key="*this" class="supplement-image-wrap">
           <image class="supplement-image" src="{{item}}" mode="aspectFill" />
-          <button class="supplement-remove" data-index="{{index}}" aria-label="移除第 {{index + 1}} 張截圖" disabled="{{submittingSupplement}}" bindtap="onRemoveSupplementScreenshot">移除</button>
+          <button class="supplement-remove" data-index="{{index}}" aria-label="移除第 {{index + 1}} 張截圖" disabled="{{submittingSupplement || choosing}}" bindtap="onRemoveSupplementScreenshot">移除</button>
         </view>
-        <button wx:if="{{supplementTempPaths.length < 3}}" class="supplement-add" disabled="{{submittingSupplement}}" bindtap="onChooseSupplementScreenshots">＋ 添加截圖</button>
+        <button wx:if="{{supplementTempPaths.length < 3}}" class="supplement-add" disabled="{{submittingSupplement || choosing}}" bindtap="onChooseSupplementScreenshots">＋ 添加截圖</button>
       </view>
       <text wx:if="{{supplementContentError}}" id="supplement-content-error" class="form-error" aria-role="alert" aria-live="polite">{{supplementContentError}}</text>
+      <text wx:if="{{supplementIssue}}" class="form-error supplement-issue" aria-role="alert">{{supplementIssue}}</text>
       <view class="supplement-actions">
         <button class="ui-button ui-button--secondary" bindtap="onCloseSupplement" disabled="{{submittingSupplement}}">取消</button>
-        <button class="ui-button ui-button--primary" loading="{{submittingSupplement}}" disabled="{{submittingSupplement}}" bindtap="onSubmitSupplement">提交補充</button>
+        <button class="ui-button ui-button--primary" loading="{{submittingSupplement}}" disabled="{{loading || submittingSupplement || choosing || supplementNeedsReview}}" bindtap="onSubmitSupplement">提交補充</button>
       </view>
     </view>
   </view>

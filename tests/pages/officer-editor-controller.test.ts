@@ -120,6 +120,7 @@ interface TestPage {
   onCorrectionInput(event: WechatMiniprogram.Input): void
   onSourceUrlInput(event: WechatMiniprogram.Input): void
   onToggleEvidence(): void
+  onChooseScreenshots(): Promise<void>
   onRemoveScreenshot(event: WechatMiniprogram.BaseEvent): void
   onReturnFromSuccess(): void
   onSubmit(): Promise<void>
@@ -192,6 +193,118 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('航海士資料錯誤回報 Controller', () => {
+  it.each([false, true])(
+    '相機回調早於 onShow，僅原帳號可取回所選圖片，換帳號 %s',
+    async (switchAccount) => {
+      const page = (await loadPage()) as TestPage & { onShow(): void; onUnload(): void }
+      let hide!: () => void, show!: () => void
+      const area = new Map<string, string>()
+      const blank = false
+      Object.assign(wx, {
+        getStorageSync: (k: string) => (blank ? '' : area.get(k)),
+        getStorageInfoSync: () => ({ keys: [...area.keys()] }),
+        setStorageSync: (k: string, v: string) => area.set(k, v),
+        removeStorageSync: (k: string) => area.delete(k),
+        onAppHide: (cb: () => void) => {
+          hide = cb
+        },
+        onAppShow: (cb: () => void) => {
+          show = cb
+        },
+      })
+      await page.onLoad({ officerId: 'officer_1' })
+      Object.assign(wx, {
+        chooseMedia: vi.fn(async () => {
+          hide()
+          return { tempFiles: [{ tempFilePath: 'local.png' }] }
+        }),
+      })
+      await page.onChooseScreenshots()
+      if (switchAccount) area.clear()
+      show()
+      page.onShow()
+      expect(page.data.screenshotTempPaths).toEqual(switchAccount ? [] : ['local.png'])
+      page.onUnload()
+    },
+  )
+  const filled = async () => {
+    const page = await loadPage()
+    await page.onLoad({ officerId: 'officer_1' })
+    page.onErrorTypeTap(tap('basic'))
+    page.onDescriptionInput(input('錯誤內容'))
+    page.onCorrectionInput(input('正確內容'))
+    return page
+  }
+
+  it('提交中凍結換人、來源及選圖，失敗解除凍結且保有原稿', async () => {
+    const page = await filled()
+    let reject!: (e: Error) => void
+    uploadScreenshots.mockImplementationOnce(
+      () =>
+        new Promise((_, no) => {
+          reject = no
+        }),
+    )
+    const pending = page.onSubmit()
+    page.onChangeOfficer()
+    await page.onOfficerCandidateTap(tap('officer_2'))
+    page.onSourceUrlInput(input('更動'))
+    await page.onChooseScreenshots()
+    expect(wx.chooseMedia).not.toHaveBeenCalled()
+    expect(page.data.draft).toMatchObject({ officerId: 'officer_1', sourceUrl: '' })
+    reject(new Error('原稿保留'))
+    await pending
+    expect(page.data.submitting).toBe(false)
+    page.onDescriptionInput(input('改後'))
+    expect(page.data.draft.description).toBe('改後')
+  })
+
+  it('取消選圖靜默返回，權限拒絕有可行指引，選圖期間禁止建單及重複打開', async () => {
+    const page = await filled()
+    let release!: (v: object) => void
+    Object.assign(wx, {
+      chooseMedia: vi
+        .fn()
+        .mockRejectedValueOnce({ errMsg: 'chooseMedia:fail cancel' })
+        .mockRejectedValueOnce({ errMsg: 'chooseMedia:fail auth deny' })
+        .mockImplementationOnce(
+          () =>
+            new Promise((yes) => {
+              release = yes
+            }),
+        ),
+    })
+    await page.onChooseScreenshots()
+    expect(wx.showToast).not.toHaveBeenCalled()
+    await page.onChooseScreenshots()
+    expect(wx.showToast).toHaveBeenCalledWith(
+      expect.objectContaining({ icon: 'none', title: expect.stringContaining('權限') }),
+    )
+    const choosing = page.onChooseScreenshots()
+    await page.onChooseScreenshots()
+    await page.onSubmit()
+    expect(wx.chooseMedia).toHaveBeenCalledTimes(3)
+    expect(createReport).not.toHaveBeenCalled()
+    release({ tempFiles: [{ tempFilePath: 'a.png' }] })
+    await choosing
+    expect(page.data.screenshotTempPaths).toEqual(['a.png'])
+  })
+
+  it('同路徑圖片內容被替換後建單須更新操作號，原樣重試才沿用', async () => {
+    const page = await filled()
+    page.data.screenshotTempPaths = ['a.jpg']
+    uploadScreenshots
+      .mockResolvedValueOnce(['cloud://one'])
+      .mockResolvedValueOnce(['cloud://two'])
+      .mockResolvedValueOnce(['cloud://two'])
+    createReport.mockRejectedValue(new Error('結果未確認'))
+    await page.onSubmit()
+    await page.onSubmit()
+    await page.onSubmit()
+    const [first, changed, retry] = createReport.mock.calls.map((args) => args[0])
+    expect(first.operationId).not.toBe(changed.operationId)
+    expect(changed).toEqual(retry)
+  })
   it('成功後返回原人物詳情，獨立進入則跳到目標詳情', async () => {
     const page = await loadPage()
     page.data.returnToOfficerId = 'officer_1'
@@ -405,7 +518,10 @@ describe('航海士資料錯誤回報 Controller', () => {
     page.data.screenshotTempPaths = ['one.png']
     await page.onSubmit()
     await page.onSubmit()
-    expect(uploadScreenshots).toHaveBeenCalledTimes(1)
+    // 每次重試先核對位元組，傳輸服務只補缺少的圖片。
+    expect(uploadScreenshots).toHaveBeenCalledTimes(2)
+    expect(uploadScreenshots.mock.calls[0]![1].operationId).toBeTruthy()
+    expect(uploadScreenshots.mock.calls[1]![1]).toBe(uploadScreenshots.mock.calls[0]![1])
     const first = createReport.mock.calls[0]![0]
     expect(first.operationId).toEqual(expect.any(String))
     expect(createReport.mock.calls[1]![0]).toEqual(first)
