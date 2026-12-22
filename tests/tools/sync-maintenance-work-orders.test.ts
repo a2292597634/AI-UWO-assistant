@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
+import { loadOfficerMasterCollections } from '../../tools/data-pipeline/load-officers'
 import { DATA_GENERATION_OUTPUT_PATHS } from '../../tools/data-pipeline/generated-output-paths'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   mkdtempSync,
   readFileSync,
@@ -23,8 +24,62 @@ import {
 import { buildMaintenanceReferenceData } from '../../tools/data-pipeline/build-officer-reference-data'
 import type { MaintenanceOfficerData } from '../../miniprogram/contracts/officer-maintenance'
 
+// 僅在隔離樣本的檔案系統邊界注入一次性錯誤。
+const faults = vi.hoisted(() => ({
+  missingOnce: '',
+  before: undefined as ((method: string, a: string, b: string) => void) | undefined,
+}))
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof import('node:fs')>()
+  const wrapped = Object.fromEntries(
+    [
+      'cpSync',
+      'copyFileSync',
+      'renameSync',
+      'rmSync',
+      'unlinkSync',
+      'fstatSync',
+      'lstatSync',
+      'writeFileSync',
+    ].map((method) => [
+      method,
+      (...args: unknown[]) => {
+        faults.before?.(method, String(args[0]), typeof args[1] === 'string' ? args[1] : '')
+        return Reflect.apply(
+          fs[method as keyof typeof fs] as (...inputs: unknown[]) => unknown,
+          fs,
+          args,
+        )
+      },
+    ]),
+  )
+  return {
+    ...fs,
+    ...wrapped,
+    existsSync: (file: import('node:fs').PathLike) => {
+      if (faults.missingOnce && String(file) === faults.missingOnce) {
+        faults.missingOnce = ''
+        return false
+      }
+      return fs.existsSync(file)
+    },
+  }
+})
+afterEach(() => {
+  faults.missingOnce = ''
+  faults.before = undefined
+})
 const directories: string[] = []
 afterEach(() => directories.splice(0).forEach((dir) => rmSync(dir, { recursive: true })))
+
+const accepted = (payload: Record<string, unknown>) => ({
+  ok: true,
+  data: {
+    status: 'published',
+    workOrderId: payload.workOrderId,
+    publishedDatasetVersion: payload.datasetVersion,
+  },
+})
 
 const data: MaintenanceOfficerData = {
   name: '既有航海士',
@@ -102,6 +157,14 @@ const directory = () => {
   directories.push(dir)
   for (const [name, value] of Object.entries(master()))
     writeFileSync(join(dir, `${name}.json`), JSON.stringify(value))
+  return dir
+}
+
+// 模擬已具備可核實清單的發布器，缺檔情境另用空工程測試。
+const publishedDirectory = () => {
+  const dir = directory()
+  mkdirSync(join(dir, 'data/assets'), { recursive: true })
+  writeFileSync(join(dir, 'data/assets/cloudbase-manifest.json'), '測試清單')
   return dir
 }
 
@@ -547,6 +610,801 @@ describe('核准工單純轉換', () => {
 })
 
 describe('同步寫入與發布門禁', () => {
+  it.each(['已有圖片', '原本缺檔'])(
+    '等待第一張頭像期間手工更新第二張（%s），首次落盤前停止，原件留在原位',
+    async (mode) => {
+      const dir = publishedDirectory()
+      const staging = join(dir, 'data/assets/staging')
+      mkdirSync(staging, { recursive: true })
+      const first = join(staging, 'officer_9.png')
+      const second = join(staging, 'officer_wo_2.png')
+      writeFileSync(first, 'A')
+      if (mode === '已有圖片') writeFileSync(second, 'A')
+      const publish = vi.fn(),
+        invoke = vi.fn(accepted)
+      const loader = vi.fn(async () => {
+        writeFileSync(second, '人工修改')
+        return portraitLoader()
+      })
+      await expect(
+        runMaintenanceSync({
+          masterDir: dir,
+          syncToken: 'fixture',
+          approved: [order({ portraitFileId: 'cloud://sample/one' }), create()],
+          portraitLoader: loader,
+          publish,
+          invoke,
+          runGate: () => {},
+        }),
+      ).rejects.toThrow(/暫存區|外部變更/)
+      expect(publish).not.toHaveBeenCalled()
+      expect(invoke).not.toHaveBeenCalled()
+      expect(readFileSync(first, 'utf8')).toBe('A')
+      expect(readFileSync(second, 'utf8')).toBe('人工修改')
+      expect(existsSync(join(dir, '.maintenance-sync.lock'))).toBe(false)
+    },
+  )
+
+  it('僅一張既有頭像在下載期間被同名覆寫，必須停止且不抹除人工內容', async () => {
+    const dir = publishedDirectory()
+    const staging = join(dir, 'data/assets/staging')
+    mkdirSync(staging, { recursive: true })
+    const file = join(staging, 'officer_9.png')
+    writeFileSync(file, 'A')
+    const gate = vi.fn()
+    await expect(
+      runMaintenanceSync({
+        masterDir: dir,
+        approved: [order({ portraitFileId: 'cloud://sample/one' })],
+        portraitLoader: async () => {
+          writeFileSync(file, 'B')
+          return portraitLoader()
+        },
+        runGate: gate,
+      }),
+    ).rejects.toThrow(/暫存區|外部變更/)
+    expect(readFileSync(file, 'utf8')).toBe('B')
+    expect(gate).not.toHaveBeenCalled()
+  })
+
+  it('新單的舊版基準不擋住已發布舊單的補標，續辦後新單仍需獨立核對衝突', async () => {
+    const dir = publishedDirectory()
+    const m = master()
+    const next = { ...structuredClone(data), name: '第二航海士', displayOrder: 2 }
+    m.officers.push({
+      ...structuredClone(m.officers[0]!),
+      name: next.name,
+      displayOrder: 2,
+      id: 'officer_10',
+      sourceRefs: { voyageTw: 'second' },
+    })
+    m.dataset.counts.officers = 2
+    for (const [name, value] of Object.entries(m))
+      writeFileSync(join(dir, name + '.json'), JSON.stringify(value))
+    const one = order()
+    const two = order({
+      workOrderId: 'wo_2',
+      targetOfficerId: 'officer_10',
+      baseSnapshot: next,
+      reviewedData: { ...next, name: '第二修訂' },
+    })
+    let approvals = [one]
+    const events: string[] = []
+    const run = () =>
+      runMaintenanceSync({
+        masterDir: dir,
+        syncToken: 'fixture',
+        runGate: () => {},
+        publish: () => {
+          events.push('發布')
+        },
+        invoke: (payload) => {
+          if (payload.action === 'listApprovedForSync') return { ok: true, data: approvals }
+          events.push('標記 ' + payload.workOrderId)
+          if (events.length === 2) throw Error('回寫中斷')
+          return accepted(payload)
+        },
+      })
+    await expect(run()).rejects.toThrow('回寫中斷')
+    approvals = [one, two, two]
+    await expect(run()).rejects.toThrow(/工單/)
+    approvals = [two, one]
+    await expect(run()).resolves.toMatchObject({ published: ['wo_1'], deferred: ['wo_2'] })
+    approvals = [two]
+    await expect(run()).rejects.toThrow(/基準資料版本或快照衝突/)
+    expect(events).toEqual(['發布', '標記 wo_1', '標記 wo_1'])
+  })
+
+  it('未確認的舊版發佈不能因後續工單改變主資料版本而重新送出', async () => {
+    const dir = publishedDirectory()
+    const first = order({
+      reviewedData: structuredClone(data),
+      portraitFileId: 'cloud://sample/one',
+    })
+    const publish = vi.fn(() => {
+      faults.before = (method, file) => {
+        if (method === 'writeFileSync' && file.endsWith('.ok')) throw Error('回執無法落盤')
+      }
+    })
+    const invoke = vi.fn(accepted)
+    const options = {
+      masterDir: dir,
+      syncToken: 'fixture',
+      portraitLoader,
+      runGate: () => {},
+      publish,
+      invoke,
+    }
+    await expect(runMaintenanceSync({ ...options, approved: [first] })).rejects.toThrow(
+      '回執無法落盤',
+    )
+    faults.before = undefined
+    await expect(runMaintenanceSync({ ...options, approved: [first, create()] })).rejects.toThrow(
+      /待確認/,
+    )
+    expect(publish).toHaveBeenCalledOnce()
+    expect(invoke).not.toHaveBeenCalled()
+  })
+  it.each(['同版本純頭像', '新版主資料'])(
+    '先補標已發佈的舊單，再處理新加入的%s工單',
+    async (mode) => {
+      const dir = publishedDirectory()
+      const m = master()
+      const next = { ...structuredClone(data), name: '第二航海士', displayOrder: 2 }
+      m.officers.push({
+        ...structuredClone(m.officers[0]!),
+        id: 'officer_10',
+        name: next.name,
+        displayOrder: next.displayOrder,
+        sourceRefs: { voyageTw: 'second' },
+      })
+      m.dataset.counts.officers = 2
+      for (const [name, value] of Object.entries(m))
+        writeFileSync(join(dir, name + '.json'), JSON.stringify(value))
+      const manifest = join(dir, 'data/assets/cloudbase-manifest.json')
+      const first = order({
+        reviewedData: structuredClone(data),
+        portraitFileId: 'cloud://sample/one',
+      })
+      const second = order({
+        workOrderId: 'wo_2',
+        targetOfficerId: 'officer_10',
+        baseSnapshot: next,
+        reviewedData: mode === '同版本純頭像' ? next : { ...next, name: '第二航海士修正' },
+        portraitFileId: 'cloud://sample/two',
+      })
+      let approvals = [first]
+      const events: string[] = []
+      let lost = true
+      const loader = vi.fn(portraitLoader)
+      const run = () =>
+        runMaintenanceSync({
+          masterDir: dir,
+          syncToken: 'fixture',
+          portraitLoader: loader,
+          runGate: () => {},
+          publish: async (_version, _id, guard) => {
+            const bytes = events.length ? 'C' : 'B'
+            events.push('publish ' + bytes)
+            writeFileSync(manifest, bytes)
+            guard.installed(createHash('sha256').update(bytes).digest('hex'))
+          },
+          invoke: (payload) => {
+            if (payload.action === 'listApprovedForSync') return { ok: true, data: approvals }
+            events.push('mark ' + payload.workOrderId)
+            if (lost) {
+              lost = false
+              throw Error('回寫中斷')
+            }
+            return accepted(payload)
+          },
+        })
+      await expect(run()).rejects.toThrow('回寫中斷')
+      approvals = [first, second]
+      expect(await run()).toMatchObject({ published: ['wo_1'], deferred: ['wo_2'] })
+      expect(readFileSync(manifest, 'utf8')).toBe('B')
+      expect(loader).toHaveBeenCalledOnce()
+      approvals = [second]
+      expect(await run()).toMatchObject({ published: ['wo_2'] })
+      expect(events).toEqual(['publish B', 'mark wo_1', 'mark wo_1', 'publish C', 'mark wo_2'])
+      expect(loader).toHaveBeenCalledTimes(2)
+      expect(readFileSync(manifest, 'utf8')).toBe('C')
+    },
+  )
+
+  it('確認發布回執完整且 pending 內容相符後，才可清掉殘留並補標', async () => {
+    const dir = publishedDirectory()
+    const publish = vi.fn(() => {
+      faults.before = (method, path) => {
+        if (method === 'unlinkSync' && path.endsWith('.pending')) throw Error('回執清理中斷')
+      }
+    })
+    const invoke = vi.fn(accepted)
+    const opts = {
+      masterDir: dir,
+      syncToken: 'fixture',
+      approved: [order()],
+      publish,
+      invoke,
+      runGate: () => {},
+    }
+    await expect(runMaintenanceSync(opts)).rejects.toThrow('回執清理中斷')
+    faults.before = undefined
+    const folder = join(dir, 'artifacts/maintenance-sync')
+    const file = join(
+      folder,
+      readdirSync(folder).find((n) => n.endsWith('.pending'))!,
+    )
+    const key = readFileSync(file, 'utf8')
+    writeFileSync(file, '人工作業')
+    await expect(runMaintenanceSync(opts)).rejects.toThrow(/回執/)
+    expect(readFileSync(file, 'utf8')).toBe('人工作業')
+    expect(invoke).not.toHaveBeenCalled()
+    writeFileSync(file, key)
+    await expect(runMaintenanceSync(opts)).resolves.toMatchObject({ published: ['wo_1'] })
+    expect(existsSync(file)).toBe(false)
+    expect(publish).toHaveBeenCalledOnce()
+  })
+  it.each(['相同清單', '遭退回舊版', '只剩舊回執', '清單不見'])(
+    '未更動資料版本的頭像發布在標記前中斷，%s 時必須核對收到的那一份清單',
+    async (mode) => {
+      const dir = directory()
+      const manifest = join(dir, 'data/assets/cloudbase-manifest.json')
+      mkdirSync(join(dir, 'data/assets'), { recursive: true })
+      writeFileSync(manifest, 'A')
+      const item = order({
+        reviewedData: structuredClone(data),
+        portraitFileId: 'cloud://sample/replacement',
+      })
+      const loader = vi.fn(portraitLoader)
+      let marks = 0,
+        releases = 0
+      const retry = () =>
+        runMaintenanceSync({
+          masterDir: dir,
+          syncToken: 'fixture',
+          runGate: () => {},
+          portraitLoader: loader,
+          publish: async (_version, _id, guard) => {
+            releases++
+            writeFileSync(manifest, 'B')
+            guard.installed(createHash('sha256').update('B').digest('hex'))
+          },
+          invoke: (payload) => {
+            if (payload.action === 'listApprovedForSync') return { ok: true, data: [item] }
+            if (++marks === 1) throw Error('回寫中斷')
+            return accepted(payload)
+          },
+        })
+      await expect(retry()).rejects.toThrow('回寫中斷')
+      expect(JSON.parse(readFileSync(join(dir, 'dataset.json'), 'utf8')).contentVersion).toBe('v1')
+      const receipts = join(dir, 'artifacts/maintenance-sync')
+      const logged = readdirSync(receipts).find((name) => name.endsWith('.ok'))!
+      if (mode === '遭退回舊版') writeFileSync(manifest, 'A')
+      if (mode === '只剩舊回執') writeFileSync(join(receipts, logged), logged.slice(0, -3))
+      if (mode === '清單不見') rmSync(manifest)
+      if (mode === '相同清單') {
+        await expect(retry()).resolves.toMatchObject({ published: ['wo_1'] })
+      } else {
+        await expect(retry()).rejects.toThrow(/清單|回執/)
+        expect(marks).toBe(1)
+        expect(existsSync(join(receipts, logged))).toBe(true)
+        if (mode === '遭退回舊版') {
+          writeFileSync(manifest, 'B')
+          await expect(retry()).resolves.toMatchObject({ published: ['wo_1'] })
+        }
+      }
+      expect(loader).toHaveBeenCalledOnce()
+      expect(releases).toBe(1)
+    },
+  )
+  it('回退保留無法判定來源的暫存區變更，不能刪掉其他人的新檔', async () => {
+    const dir = directory()
+    const staging = join(dir, 'data/assets/staging')
+    mkdirSync(staging, { recursive: true })
+    writeFileSync(join(staging, 'unrelated.png'), 'A')
+    const before = readFileSync(join(dir, 'officers.json'))
+    const issue = await runMaintenanceSync({
+      masterDir: dir,
+      approved: [order()],
+      runGate: (gate) => {
+        if (gate === 'data:check') {
+          writeFileSync(join(staging, 'unrelated.png'), 'B')
+          writeFileSync(join(staging, 'new.png'), 'C')
+          throw Error('門禁中斷')
+        }
+      },
+    }).catch((e) => e as Error)
+    expect(issue).toBeInstanceOf(Error)
+    expect((issue as Error).message).toContain('門禁中斷')
+    expect(readFileSync(join(dir, 'officers.json'))).toEqual(before)
+    expect(existsSync(join(dir, '.maintenance-sync.lock'))).toBe(false)
+    const logs = join(dir, 'artifacts/maintenance-sync')
+    const saved = readdirSync(logs).find((p) => p.startsWith('rollback-'))!
+    expect((issue as Error).message).toContain(saved)
+    const plan = JSON.parse(readFileSync(join(logs, saved, 'plan.json'), 'utf8'))
+    const entry = plan.entries.findIndex((p: { path: string }) => p.path === 'data/assets/staging')
+    expect(entry).toBeGreaterThanOrEqual(0)
+    const folder = join(logs, saved, 'displaced-' + entry)
+    expect(readFileSync(join(folder, 'unrelated.png'), 'utf8')).toBe('B')
+    expect(readFileSync(join(folder, 'new.png'), 'utf8')).toBe('C')
+    expect(readFileSync(join(staging, 'unrelated.png'), 'utf8')).toBe('A')
+    await runMaintenanceSync({ masterDir: dir, approved: [order()], runGate: () => {} })
+    expect(readFileSync(join(folder, 'new.png'), 'utf8')).toBe('C')
+  })
+
+  it('沒有可核實的清單，不能把模擬發布成功當成可標記', async () => {
+    const dir = directory()
+    const invoke = vi.fn(accepted)
+    await expect(
+      runMaintenanceSync({
+        masterDir: dir,
+        syncToken: 'fixture',
+        approved: [order()],
+        runGate: () => {},
+        publish: () => {},
+        invoke,
+      }),
+    ).rejects.toThrow(/清單/)
+    expect(invoke).not.toHaveBeenCalled()
+  })
+  it.each(['外部變更', '本次成功換入', '成功後又遭外部修改', '子程序交接前變更'])(
+    '發布清單%s遇到門禁故障時只能撤回本次已確認的替換',
+    async (mode) => {
+      const dir = directory()
+      mkdirSync(join(dir, 'data/assets'), { recursive: true })
+      const file = join(dir, 'data/assets/cloudbase-manifest.json')
+      writeFileSync(file, 'A')
+      await expect(
+        runMaintenanceSync({
+          masterDir: dir,
+          approved: [order()],
+          syncToken: 'fixture',
+          invoke: accepted,
+          publish: async (_version, _id, guard) => {
+            if (mode === '外部變更') {
+              writeFileSync(file, 'B')
+              throw Error('原清單已變更')
+            }
+            writeFileSync(file, 'C')
+            if (mode === '子程序交接前變更') writeFileSync(file, 'D')
+            guard.installed(createHash('sha256').update('C').digest('hex'))
+            if (mode === '成功後又遭外部修改') writeFileSync(file, 'D')
+          },
+          runGate: (gate) => {
+            if (gate === 'verify') throw Error('門禁失敗')
+          },
+        }),
+      ).rejects.toThrow()
+      expect(readFileSync(file, 'utf8')).toBe(
+        mode === '外部變更' ? 'B' : mode === '本次成功換入' ? 'A' : 'D',
+      )
+      expect(existsSync(join(dir, '.maintenance-sync-recovery'))).toBe(mode !== '本次成功換入')
+    },
+  )
+
+  it('複製產物途中發生人工編輯，先前讀取的主資料不能覆蓋新內容', async () => {
+    const dir = directory(),
+      path = join(dir, 'dictionaries.json'),
+      generated = join(dir, 'gen')
+    mkdirSync(generated)
+    const changed = readFileSync(path, 'utf8').replace(
+      'language_1","displayOrder',
+      '編輯後","displayOrder',
+    )
+    expect(changed).toContain('編輯後')
+    faults.before = (method, src) => {
+      if (method === 'cpSync' && src === generated) writeFileSync(path, changed)
+    }
+    const publish = vi.fn()
+    await expect(
+      runMaintenanceSync({
+        masterDir: dir,
+        rollbackPaths: [generated],
+        approved: [order()],
+        syncToken: 'fixture',
+        invoke: accepted,
+        publish,
+        runGate: () => {},
+      }),
+    ).rejects.toThrow(/外部變更/)
+    expect(readFileSync(path, 'utf8')).toBe(changed)
+    expect(publish).not.toHaveBeenCalled()
+  })
+  it('正式維護發布拒絕清單或資料來源指向回復範圍之外，未發出任何命令', async () => {
+    const call = vi.fn()
+    vi.stubEnv('CLOUDBASE_ASSET_MANIFEST_PATH', 'alternative.json')
+    try {
+      await expect(runMaintenanceRelease('renew', call)).rejects.toThrow(/清單|範圍/)
+      expect(call).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+  it.each(['寫入前', '載入失敗', '門禁期間'])(
+    '%s 發生外部編輯，不得回復未替換檔案或覆蓋新內容',
+    async (stage) => {
+      const dir = directory(),
+        skills = join(dir, 'skills.json'),
+        officers = join(dir, 'officers.json')
+      const original = readFileSync(officers, 'utf8')
+      const changed = readFileSync(skills, 'utf8') + '\n'
+      const publish = vi.fn()
+      const options = {
+        masterDir: dir,
+        approved: [create()],
+        publish,
+        syncToken: 'mock',
+        invoke: accepted,
+        portraitLoader: async () => {
+          if (stage !== '門禁期間') writeFileSync(skills, changed)
+          if (stage === '載入失敗') throw Error('載入失敗')
+          return portraitLoader()
+        },
+        runGate: (gate: string) => {
+          if (gate === 'data:check' && stage === '門禁期間')
+            writeFileSync(officers, original + '\n')
+        },
+      }
+      await expect(runMaintenanceSync(options)).rejects.toThrow(/變更|載入失敗|外部/)
+      expect(publish).not.toHaveBeenCalled()
+      expect(readFileSync(officers, 'utf8')).toBe(stage === '門禁期間' ? original + '\n' : original)
+      if (stage !== '門禁期間') expect(readFileSync(skills, 'utf8')).toBe(changed)
+      else expect(existsSync(join(dir, '.maintenance-sync-recovery', 'plan.json'))).toBe(true)
+    },
+  )
+  it('既有回執不因存在性查詢誤報而重複發布或重複回寫', async () => {
+    const dir = publishedDirectory(),
+      publish = vi.fn(),
+      invoke = vi.fn(accepted)
+    const opts = {
+      masterDir: dir,
+      approved: [order()],
+      syncToken: 'fixture',
+      publish,
+      invoke,
+      runGate: () => {},
+    }
+    await runMaintenanceSync(opts)
+    const log = join(dir, 'artifacts/maintenance-sync')
+    for (const name of readdirSync(log)) {
+      faults.missingOnce = join(log, name)
+      await runMaintenanceSync(opts)
+      faults.missingOnce = ''
+    }
+    expect(publish).toHaveBeenCalledOnce()
+    expect(invoke).toHaveBeenCalledOnce()
+  })
+
+  it('已存在的產物不可因一次讀取異常誤認為新增檔案後移除', async () => {
+    const dir = directory(),
+      target = join(dir, 'original.js')
+    writeFileSync(target, '不能遺失')
+    faults.missingOnce = target
+    const gate = vi.fn(() => {
+      throw Error('故障')
+    })
+    await expect(
+      runMaintenanceSync({
+        masterDir: dir,
+        approved: [order()],
+        runGate: gate,
+        rollbackPaths: [target],
+      }),
+    ).rejects.toThrow()
+    expect(readFileSync(target, 'utf8')).toBe('不能遺失')
+    expect(gate).not.toHaveBeenCalled()
+  })
+  it.each(['lstatSync', 'unlinkSync'])(
+    '釋放本次鎖遇到一次性 %s 錯誤時重新核實後釋放',
+    async (io) => {
+      const dir = directory(),
+        lock = join(dir, '.maintenance-sync.lock')
+      const run = runMaintenanceSync({
+        masterDir: dir,
+        approved: [order()],
+        runGate: (gate) => {
+          if (gate === 'verify')
+            faults.before = (method, path) => {
+              if (method === io && lock === path) {
+                faults.before = undefined
+                throw Error('清理失敗')
+              }
+            }
+        },
+      })
+      await expect(run).rejects.toThrow('清理失敗')
+      expect(existsSync(lock)).toBe(false)
+    },
+  )
+  it('重試釋放前遇到替換鎖必須保留其他執行者的檔案', async () => {
+    const dir = directory(),
+      lock = join(dir, '.maintenance-sync.lock')
+    const run = runMaintenanceSync({
+      masterDir: dir,
+      approved: [order()],
+      runGate: (gate) => {
+        if (gate === 'verify')
+          faults.before = (method, path) => {
+            if (method === 'unlinkSync' && lock === path) {
+              faults.before = undefined
+              rmSync(lock)
+              writeFileSync(lock, '其他工作者')
+              throw Error('釋放失敗')
+            }
+          }
+      },
+    })
+    await expect(run).rejects.toThrow()
+    expect(readFileSync(lock, 'utf8')).toBe('其他工作者')
+  })
+  it('發布成功但寫回執中斷時停止重發，要求核實版本', async () => {
+    const dir = publishedDirectory(),
+      publish = vi.fn(() => {
+        faults.before = (method, src, dst) => {
+          if (
+            (method === 'writeFileSync' && src.endsWith('.ok')) ||
+            (method === 'renameSync' && dst.endsWith('.ok'))
+          )
+            throw Error('寫盤中斷')
+        }
+      })
+    const options = {
+      masterDir: dir,
+      approved: [order()],
+      publish,
+      syncToken: 'fixture',
+      invoke: accepted,
+      runGate: () => {},
+    }
+    await expect(runMaintenanceSync(options)).rejects.toThrow('寫盤中斷')
+    faults.before = undefined
+    await expect(runMaintenanceSync(options)).rejects.toThrow(/核對/)
+    expect(publish).toHaveBeenCalledOnce()
+  })
+  it('只有 published 狀態不足以確認工單編號和資料集', async () => {
+    const dir = publishedDirectory()
+    await expect(
+      runMaintenanceSync({
+        masterDir: dir,
+        approved: [order()],
+        publish: () => {},
+        syncToken: 'fixture',
+        invoke: () => ({ ok: true, data: { status: 'published' } }),
+        runGate: () => {},
+      }),
+    ).rejects.toThrow(/回執/)
+  })
+  it('純頭像維護也必須檢核本地樣本，未完成不能報成功', async () => {
+    const dir = directory()
+    await expect(
+      runMaintenanceSync({
+        masterDir: dir,
+        approved: [order({ reviewedData: structuredClone(data), portraitFileId: 'fixture' })],
+        runGate: () => {},
+        portraitLoader: async () => {
+          throw Error('無法準備頭像')
+        },
+      }),
+    ).rejects.toThrow('無法準備頭像')
+  })
+  it('鎖已取得但首次查檔失敗，只釋放自己的鎖', async () => {
+    const dir = directory()
+    faults.before = (method) => {
+      if (method === 'fstatSync') {
+        faults.before = undefined
+        throw Error('控制代碼讀取失敗')
+      }
+    }
+    await expect(
+      runMaintenanceSync({ masterDir: dir, approved: [order()], runGate: () => {} }),
+    ).rejects.toThrow('控制代碼讀取失敗')
+    expect(existsSync(join(dir, '.maintenance-sync.lock'))).toBe(false)
+  })
+
+  it.each(['回包遺失', '回執寫盤失敗'])(
+    '%s 時保留待確認狀態，靜態清單重跑不可重送',
+    async (mode) => {
+      const dir = publishedDirectory(),
+        published = vi.fn()
+      const invoke = vi.fn((payload: Record<string, unknown>) => {
+        if (mode === '回包遺失') throw Error('連線中斷')
+        faults.before = (method, src, dst) => {
+          if (
+            (method === 'writeFileSync' && src.endsWith('.ok')) ||
+            (method === 'renameSync' && dst.endsWith('.ok'))
+          )
+            throw Error('原件保留')
+        }
+        return accepted(payload)
+      })
+      const opts = {
+        masterDir: dir,
+        approved: [order()],
+        syncToken: 'fixture',
+        runGate: () => {},
+        publish: published,
+        invoke,
+      }
+      await expect(runMaintenanceSync(opts)).rejects.toThrow()
+      faults.before = undefined
+      await expect(runMaintenanceSync(opts)).rejects.toThrow(/待確認|核對/)
+      expect(invoke).toHaveBeenCalledOnce()
+      expect(published).toHaveBeenCalledOnce()
+    },
+  )
+  it('暫存檔被截短時中止並還原主資料，失敗後可重新取得本次鎖', async () => {
+    const dir = directory(),
+      before = readFileSync(join(dir, 'officers.json'))
+    const gate = vi.fn()
+    faults.before = (method, from) => {
+      if (method === 'renameSync' && from.endsWith('stage-0')) writeFileSync(from, '{}')
+    }
+    await expect(
+      runMaintenanceSync({ masterDir: dir, approved: [order()], runGate: gate }),
+    ).rejects.toThrow(/寫入|核對/)
+    faults.before = undefined
+    expect(readFileSync(join(dir, 'officers.json'))).toEqual(before)
+    expect(gate).not.toHaveBeenCalled()
+    expect(existsSync(join(dir, '.maintenance-sync.lock'))).toBe(false)
+  })
+
+  it('回寫回執指向不同工單時拒絕記為成功，重試只補標記', async () => {
+    const dir = publishedDirectory(),
+      publish = vi.fn()
+    const options = {
+      masterDir: dir,
+      approved: [order()],
+      syncToken: 'secret',
+      publish,
+      runGate: () => {},
+    }
+    await expect(
+      runMaintenanceSync({
+        ...options,
+        invoke: () => ({ ok: true, data: { status: 'published', workOrderId: 'another' } }),
+      }),
+    ).rejects.toThrow(/回執/)
+    const result = await runMaintenanceSync({
+      ...options,
+      approved: undefined,
+      invoke: (payload) =>
+        payload.action === 'listApprovedForSync'
+          ? { ok: true, data: [order()] }
+          : accepted(payload),
+    })
+    expect(publish).toHaveBeenCalledOnce()
+    expect(result.published).toEqual(['wo_1'])
+  })
+
+  it('已確認的同一版本不重複發佈或標記，僅完成本機驗證仍須實際發佈', async () => {
+    const dir = publishedDirectory(),
+      events: string[] = []
+    const options = { masterDir: dir, approved: [order()], runGate: () => {}, rollbackPaths: [] }
+    await runMaintenanceSync(options)
+    const retry = {
+      ...options,
+      syncToken: 'fixture',
+      publish: () => {
+        events.push('publish')
+      },
+      invoke: (payload: Record<string, unknown>) => {
+        events.push('mark')
+        return accepted(payload)
+      },
+    }
+    await runMaintenanceSync(retry)
+    await runMaintenanceSync(retry)
+    expect(events).toEqual(['publish', 'mark'])
+  })
+
+  it.each(['暫存寫入', '第二次替換', '清理快照'] as const)(
+    '%s 失敗時鎖能釋放，不會誤報成功或重複標記',
+    async (mode) => {
+      const dir = publishedDirectory(),
+        original = readFileSync(join(dir, 'officers.json'))
+      let marked = 0,
+        attempts = 0
+      faults.before = (name, source) => {
+        if (mode === '暫存寫入' && name === 'writeFileSync' && source.endsWith('stage-0'))
+          throw Error(mode)
+        if (
+          mode === '第二次替換' &&
+          name === 'renameSync' &&
+          source.includes('stage-') &&
+          ++attempts === 2
+        )
+          throw Error(mode)
+        if (
+          mode === '清理快照' &&
+          name === 'rmSync' &&
+          source.endsWith('.maintenance-sync-recovery')
+        )
+          throw Error(mode)
+      }
+      const options = {
+        masterDir: dir,
+        approved: [order()],
+        syncToken: 'fixture',
+        runGate: () => {},
+        publish: () => {},
+        invoke: (payload: Record<string, unknown>) => {
+          marked++
+          return accepted(payload)
+        },
+      }
+      await expect(runMaintenanceSync(options)).rejects.toThrow(mode)
+      faults.before = undefined
+      expect(existsSync(join(dir, '.maintenance-sync.lock'))).toBe(false)
+      expect(marked).toBe(mode === '清理快照' ? 1 : 0)
+      if (mode !== '清理快照') expect(readFileSync(join(dir, 'officers.json'))).toEqual(original)
+      else {
+        await expect(runMaintenanceSync(options)).rejects.toThrow(/待復原/)
+        expect(marked).toBe(1)
+      }
+    },
+  )
+  it('製作快照遇到複製錯誤時釋放本次鎖，原件未改且能重試，不碰另一個工作者的鎖', async () => {
+    const dir = directory(),
+      output = join(dir, 'output')
+    mkdirSync(output)
+    writeFileSync(join(output, 'a'), '原件')
+    const opts = { masterDir: dir, approved: [order()], runGate: () => {}, rollbackPaths: [output] }
+    const lock = join(dir, '.maintenance-sync.lock')
+    writeFileSync(lock, '別人的鎖')
+    await expect(runMaintenanceSync(opts)).rejects.toThrow(/EEXIST|同步中/)
+    expect(readFileSync(lock, 'utf8')).toBe('別人的鎖')
+    rmSync(lock)
+    faults.before = (method, src) => {
+      if (method === 'cpSync' && src === output) throw Error('快照空間不足')
+    }
+    await expect(runMaintenanceSync(opts)).rejects.toThrow('快照空間不足')
+    faults.before = undefined
+    expect(existsSync(lock)).toBe(false)
+    expect(readFileSync(join(output, 'a'), 'utf8')).toBe('原件')
+    expect(readFileSync(join(dir, 'officers.json'), 'utf8')).toBe(JSON.stringify(master().officers))
+    await expect(runMaintenanceSync(opts)).resolves.toMatchObject({ published: [] })
+  })
+  it('回復一項失敗仍復原其他產物及主資料，保留可用副本和原始失敗，後續不得覆蓋待救援資料', async () => {
+    const dir = directory(),
+      first = join(dir, 'first'),
+      last = join(dir, 'last')
+    mkdirSync(first)
+    writeFileSync(join(first, 'original.js'), '原生成')
+    writeFileSync(last, '原素材')
+    const before = readFileSync(join(dir, 'officers.json'))
+    const options = {
+      masterDir: dir,
+      approved: [order()],
+      rollbackPaths: [first, last],
+      runGate: (name: string) => {
+        if (name === 'verify') {
+          writeFileSync(join(first, 'original.js'), '異動')
+          writeFileSync(last, '異動')
+          faults.before = (method, src) => {
+            if (method === 'cpSync' && src !== first) throw Error('模擬回復佔用')
+          }
+          throw Error('完整門禁失敗')
+        }
+      },
+    }
+    const error = await runMaintenanceSync(options).catch((e) => e as Error)
+    faults.before = undefined
+    expect(error).toBeInstanceOf(Error)
+    expect((error as Error).message).toContain('完整門禁失敗')
+    expect((error as Error).message).toContain('模擬回復佔用')
+    expect(readFileSync(last, 'utf8')).toBe('原素材')
+    expect(readFileSync(join(dir, 'officers.json'))).toEqual(before)
+    expect(existsSync(join(dir, '.maintenance-sync.lock'))).toBe(false)
+    const recovery = join(dir, '.maintenance-sync-recovery')
+    const manifest = JSON.parse(readFileSync(join(recovery, 'plan.json'), 'utf8'))
+    const entry = manifest.entries.find((item: { path: string }) => item.path === 'first')
+    expect(readFileSync(join(recovery, entry.backup, 'original.js'), 'utf8')).toBe('原生成')
+    expect(readFileSync(join(recovery, 'RECOVERY.md'), 'utf8')).toContain('first')
+    await expect(runMaintenanceSync({ ...options, runGate: () => {} })).rejects.toThrow(/復原|回復/)
+    expect(readFileSync(join(recovery, entry.backup, 'original.js'), 'utf8')).toBe('原生成')
+  })
+
   it('schema 或引用失敗不寫入任一 master 檔案', async () => {
     for (const patch of [{ jobId: 'missing' }, { displayOrder: 'bad' }]) {
       const dir = directory()
@@ -595,7 +1453,7 @@ describe('同步寫入與發布門禁', () => {
   })
 
   it('依序完成 data:check、生成、資產檢查與發布後，才以相同版本及工單 revision 標記發布', async () => {
-    const dir = directory()
+    const dir = publishedDirectory()
     const events: string[] = []
     let publishedVersion = ''
     const result = await runMaintenanceSync({
@@ -619,7 +1477,7 @@ describe('同步寫入與發布門禁', () => {
           datasetVersion: publishedVersion,
         })
         events.push('markPublished')
-        return { ok: true, data: { status: 'published' } }
+        return accepted(payload)
       },
     })
     expect(events).toEqual([
@@ -638,7 +1496,7 @@ describe('同步寫入與發布門禁', () => {
   it.each(['data:check', 'data:generate', 'assets:manifest:check', 'verify', 'publish'])(
     '%s 失敗時不標記發布，門禁失敗回復 master',
     async (failure) => {
-      const dir = directory()
+      const dir = publishedDirectory()
       const before = readFileSync(join(dir, 'officers.json'), 'utf8')
       const marked: unknown[] = []
       await expect(
@@ -676,7 +1534,7 @@ describe('同步寫入與發布門禁', () => {
   })
 
   it('發布已完成但回寫失敗時保留已發布 master，重試可補標記且不重建 ID', async () => {
-    const dir = directory()
+    const dir = publishedDirectory()
     const approved = [order(), create()]
     await expect(
       runMaintenanceSync({
@@ -698,14 +1556,14 @@ describe('同步寫入與發布門禁', () => {
       runGate: async () => {},
       publish: async () => {},
       portraitLoader,
-      invoke: async () => ({ ok: true }),
+      invoke: accepted,
     })
     expect(retried.published).toEqual(['wo_1', 'wo_2'])
     expect(readFileSync(join(dir, 'officers.json'), 'utf8')).toBe(before)
   })
 
   it('部分回寫失敗後伺服端只返回剩餘工單時，沿用已寫入版本並只補標記', async () => {
-    const dir = directory()
+    const dir = publishedDirectory()
     const approved = [order(), create()]
     const firstEvents: string[] = []
     await expect(
@@ -723,7 +1581,7 @@ describe('同步寫入與發布門禁', () => {
           firstEvents.push(`mark:${payload.workOrderId}`)
           return payload.workOrderId === 'wo_2'
             ? { ok: false, code: 'conflict' }
-            : { ok: true, data: { status: 'published' } }
+            : accepted(payload)
         },
       }),
     ).rejects.toThrow(/雲端同步失敗/)
@@ -741,7 +1599,7 @@ describe('同步寫入與發布門禁', () => {
       invoke: async (payload) => {
         if (payload.action === 'listApprovedForSync') return { ok: true, data: [approved[1]] }
         retryEvents.push(`mark:${payload.workOrderId}`)
-        return { ok: true, data: { status: 'published' } }
+        return accepted(payload)
       },
     })
 
@@ -920,6 +1778,21 @@ describe('自訂主資料來源文件寫回', () => {
     })
     return { dir, customOrder }
   }
+
+  it('存在性探測誤報不能清空已保存的自訂人物', async () => {
+    const { dir } = setup()
+    const raw = readFileSync(join(dir, 'custom-officers.json'))
+    faults.missingOnce = dir + '/custom-officers.json'
+    expect(loadOfficerMasterCollections(dir).custom).toHaveLength(1)
+    faults.missingOnce = ''
+    const outcome = await runMaintenanceSync({
+      masterDir: dir,
+      approved: [order()],
+      runGate: () => {},
+    })
+    expect(outcome.master.officers).toHaveLength(2)
+    expect(readFileSync(join(dir, 'custom-officers.json'))).toEqual(raw)
+  })
   it('自訂核准更新保留來源、官方 byte 不變、合併計數與重跑冪等', async () => {
     const { dir, customOrder } = setup()
     const official = readFileSync(join(dir, 'officers.json'))

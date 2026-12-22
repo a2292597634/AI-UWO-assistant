@@ -7,6 +7,10 @@ it('雲端首次建檔一次、清空不重建、衝突不寫入、錯誤不當�
   let record: unknown = null
   const doc = {
     get: async () => ({ data: record }),
+    update: async ({ data }: { data: object }) => {
+      record = { ...(record as object), ...data }
+      return { stats: { updated: 1 } }
+    },
     set: async ({ data }: { data: unknown }) => {
       record = data
     },
@@ -34,6 +38,10 @@ it('微信附加資料不會把讀取誤判為寫入，也不會改變身分或�
   let stored: unknown = null
   const doc = {
     get: async () => ({ data: stored }),
+    update: async ({ data }: { data: object }) => {
+      stored = { ...(stored as object), ...data }
+      return { stats: { updated: 1 } }
+    },
     set: async ({ data }: { data: unknown }) => {
       stored = data
     },
@@ -75,13 +83,17 @@ it('交易內只有明確文件不存在可建檔，其他相同錯誤碼不得�
   failure.message = 'document.get:fail -501001 resource system error. Document not found'
   const result = await ownership(db, 'trusted', { userInfo: {} })
   expect(result.data.owned).toHaveLength(228)
-  expect(writes).toEqual([result.data])
+  expect(writes).toEqual([{ ...result.data, schemaVersion: 1 }])
 })
 
 it('升級前只持有拉希德仍可讀取其他人物，不自動寫回，也不能再次跳過伊歐琳前置', async () => {
   let stored: unknown = null
   const doc = {
     get: async () => ({ data: stored }),
+    update: async ({ data }: { data: object }) => {
+      stored = { ...(stored as object), ...data }
+      return { stats: { updated: 1 } }
+    },
     set: async ({ data }: { data: unknown }) => {
       stored = data
     },
@@ -104,6 +116,10 @@ it('舊名單預設普通人物全選，接受有效取消，拒絕越界，舊�
   let stored: unknown = null
   const doc = {
     get: async () => ({ data: stored }),
+    update: async ({ data }: { data: object }) => {
+      stored = { ...(stored as object), ...data }
+      return { stats: { updated: 1 } }
+    },
     set: async ({ data }: { data: unknown }) => {
       stored = data
     },
@@ -127,4 +143,111 @@ it('舊名單預設普通人物全選，接受有效取消，拒絕越界，舊�
   expect((await run({ ...old, version: 2 })).data.regularExcluded).toEqual([id])
   expect((await run({})).data.regularExcluded).toEqual([id])
   expect((await run({ ...old, version: 3, regularExcluded: [] })).data.regularExcluded).toEqual([])
+})
+it('相容的 v1 擴充欄位只留在伺服端，舊端修改不洗掉已取消人物或其他業務資料', async () => {
+  const records = new Map<string, Record<string, unknown>>()
+  const patches: object[] = []
+  const db = {
+    runTransaction: (run: CallableFunction) =>
+      run({
+        collection: () => ({
+          doc: (key: string) => ({
+            get: async () => ({ data: records.get(key) ?? null }),
+            set: async ({ data }: { data: Record<string, unknown> }) => {
+              records.set(key, structuredClone(data))
+            },
+            update: async ({ data }: { data: object }) => {
+              patches.push({ ...data })
+              Object.assign(records.get(key)!, data)
+              return { stats: { updated: 1 } }
+            },
+          }),
+        }),
+      }),
+  }
+  const a = await ownership(db, 'a', {})
+  const b = await ownership(db, 'b', {})
+  const row = records.get(a.data.key)!
+  delete row.schemaVersion
+  row.future = { flags: [1, 2] }
+  row.regularExcluded = ['officer_chacbb028']
+  const old = {
+    key: a.data.key,
+    version: 1,
+    known: a.data.known,
+    owned: [],
+    future: { flags: [] },
+    injected: 'no',
+  }
+  const save = await ownership(db, 'a', old)
+  expect(save.data).toMatchObject({ version: 2, regularExcluded: ['officer_chacbb028'] })
+  expect(save.data).not.toHaveProperty('future')
+  expect(records.get(a.data.key)).toMatchObject({
+    schemaVersion: 1,
+    version: 2,
+    future: { flags: [1, 2] },
+    regularExcluded: ['officer_chacbb028'],
+  })
+  expect(records.get(a.data.key)).not.toHaveProperty('injected')
+  expect((await ownership(db, 'a', old)).code).toBe('conflict')
+  expect((await ownership(db, 'b', { ...old, version: 2 })).ok).toBe(false)
+  expect((await ownership(db, 'b', {})).data).toEqual(b.data)
+  expect(patches).toHaveLength(1)
+  expect(Object.keys(patches[0]!).sort()).toEqual(['known', 'owned', 'schemaVersion', 'version'])
+})
+
+it('遇到較新或無效的格式版本不讀為空檔、不覆蓋，也不能由客戶端升級', async () => {
+  let row: Record<string, unknown> | null = null
+  let writes = 0
+  const save = async ({ data }: { data: Record<string, unknown> }) => {
+    writes++
+    row = data
+  }
+  const db = {
+    runTransaction: (run: CallableFunction) =>
+      run({
+        collection: () => ({
+          doc: () => ({ get: async () => ({ data: row }), set: save, update: save }),
+        }),
+      }),
+  }
+  const { data } = await ownership(db, 'owner', {})
+  for (const schemaVersion of [2, null, '1', 0]) {
+    row = { ...data, schemaVersion }
+    expect((await ownership(db, 'owner', {})).code).toBe('invalid-state')
+    expect((await ownership(db, 'owner', data)).code).toBe('invalid-state')
+    row = { ...data }
+    expect((await ownership(db, 'owner', { ...data, schemaVersion })).code).toBe('invalid-state')
+  }
+  expect(writes).toBe(1)
+})
+
+it('交易更新數量不明或版本已達上限時不能回報成功', async () => {
+  let row: Record<string, unknown> | null = null
+  let result: unknown
+  let patches = 0
+  const db = {
+    runTransaction: (run: CallableFunction) =>
+      run({
+        collection: () => ({
+          doc: () => ({
+            get: async () => ({ data: row }),
+            set: async ({ data }: { data: Record<string, unknown> }) => {
+              row = data
+            },
+            update: async () => {
+              patches++
+              return result
+            },
+          }),
+        }),
+      }),
+  }
+  const { data } = await ownership(db, 'owner', {})
+  for (result of [undefined, { stats: { updated: 0 } }, { stats: { updated: 2 } }]) {
+    await expect(ownership(db, 'owner', data)).rejects.toThrow('持有名單寫入結果不明')
+  }
+  row = { ...data, version: Number.MAX_SAFE_INTEGER }
+  expect((await ownership(db, 'owner', row)).code).toBe('invalid-state')
+  expect(patches).toBe(3)
 })

@@ -170,6 +170,9 @@ const iconPath = (
 
 export type { RuntimeCatalogEntry } from '../../miniprogram/contracts/runtime-data'
 
+// 僅在展示投影移除首尾空白。維護索引完整保留主資料，不改動姓名中間的空格。
+const displayName = (officer: CanonicalOfficer) => officer.name.trim()
+
 export const buildCatalog = (
   officers: CanonicalOfficer[],
   _skills: CanonicalSkill[],
@@ -181,8 +184,7 @@ export const buildCatalog = (
     dictionaries[group]?.find((d) => d.id === id)?.name ?? unprefix(id)
 
   return officers.map((o) => {
-    // Generate search aliases from name parts
-    const nameTrimmed = o.name.trim()
+    const nameTrimmed = displayName(o)
     const aliases = [nameTrimmed]
     const parts = nameTrimmed.split(/[·\s]+/)
     for (const part of parts) {
@@ -247,7 +249,7 @@ export const buildFleetOfficers = (
 
   return officers.map((officer) => ({
     id: officer.id,
-    name: officer.name.trim(),
+    name: displayName(officer),
     jobName: dictName('jobs', officer.jobId),
     rarityName: rarityGrade(officer.rarityId),
     portraitPath: resolvedPortraitPath(officer.id, dependencies, manifest),
@@ -288,11 +290,11 @@ export const buildDetails = (
     dictionaries[group]?.find((d) => d.id === id)?.name ?? id
 
   const result: Record<string, RuntimeDetailRecord> = {}
-  const officerNames = new Map(officers.map(({ id, name }) => [id, name.trim()]))
+  const officerNames = new Map(officers.map((officer) => [officer.id, displayName(officer)]))
 
   for (const o of officers) {
     result[o.id] = {
-      n: o.name,
+      n: displayName(o),
       rn: rarityGrade(o.rarityId),
       vg: o.visualGradeId,
       ti: o.typeId,
@@ -678,25 +680,42 @@ export const writeRuntimeData = (
   )
 }
 
-// 名鑑內每筆解鎖等級只存技能序號和值。仍按原鍵順序還原，技能等級欄位不參與壓縮。
+// 按首次出現的順序共用技能 ID。解鎖等級仍按該人物原有技能順序還原，不改動技能等級。
 export function catalogModule(catalog: readonly RuntimeCatalogEntry[]) {
+  const skills = new Map<string, number>()
+  const encode = (id: string) => {
+    const existing = skills.get(id)
+    if (existing !== undefined) return existing
+    const index = skills.size
+    skills.set(id, index)
+    return index
+  }
   const compact = catalog.map((row) => {
-    if (!row.skillUnlockLevels) return row
     const ids = row.activeSkills.concat(row.passiveSkills)
-    const pairs = Object.entries(row.skillUnlockLevels).map(([id, level]) => {
-      const index = ids.indexOf(id)
-      if (index < 0) throw Error('找不到解鎖技能 ' + id)
-      return [index, level]
-    })
-    return { ...row, skillUnlockLevels: pairs }
+    const skillUnlockLevels =
+      row.skillUnlockLevels &&
+      Object.entries(row.skillUnlockLevels).map(([id, level]) => {
+        const index = ids.indexOf(id)
+        if (index < 0) throw Error('找不到解鎖技能 ' + id)
+        return [index, level]
+      })
+    return {
+      ...row,
+      activeSkills: row.activeSkills.map(encode),
+      passiveSkills: row.passiveSkills.map(encode),
+      skillUnlockLevels,
+    }
   })
-  return (
-    'module.exports = ' +
-    JSON.stringify(compact) +
-    '\n' +
-    'for (const row of module.exports) if (row.skillUnlockLevels) {\n' +
-    '  const ids = row.activeSkills.concat(row.passiveSkills), levels = {}\n' +
-    '  for (const pair of row.skillUnlockLevels) levels[ids[pair[0]]] = pair[1]\n' +
-    '  row.skillUnlockLevels = levels\n}\n'
-  )
+  return `module.exports = ${JSON.stringify(compact)}
+const skillIds = ${JSON.stringify([...skills.keys()])}
+const decode = index => skillIds[index]
+for (const row of module.exports) {
+  row.activeSkills = row.activeSkills.map(decode)
+  row.passiveSkills = row.passiveSkills.map(decode)
+  if (!row.skillUnlockLevels) continue
+  const ids = row.activeSkills.concat(row.passiveSkills), levels = {}
+  for (const pair of row.skillUnlockLevels) levels[ids[pair[0]]] = pair[1]
+  row.skillUnlockLevels = levels
+}
+`
 }

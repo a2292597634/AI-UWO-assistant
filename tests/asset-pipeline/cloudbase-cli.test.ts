@@ -5,6 +5,19 @@ import {
 } from '../../tools/asset-pipeline/cloudbase-cli'
 
 describe('CloudBase CLI adapter', () => {
+  it.each([
+    {},
+    { pagination: { n: 5 } },
+    { total: '0' },
+    { total: -1 },
+    { total: 0, items: ['occupied'] },
+  ])('舊式未知或矛盾的目錄回包不能當成空白前綴 %#', async (data) => {
+    const cli = createCloudBaseCli({
+      envId: 'uwo-prod-123',
+      run: async () => ({ code: 0, stdout: JSON.stringify({ data }), stderr: '' }),
+    })
+    await expect(cli.assertCloudPrefixAbsent!('assets/1')).rejects.toThrow()
+  })
   it('resolves the Windows npm command shim for real CLI execution', () => {
     expect(normalizeCloudBaseCliCommand('tcb', 'win32')).toEqual({
       command: 'cmd.exe',

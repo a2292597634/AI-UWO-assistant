@@ -1,3 +1,5 @@
+import { retryCloudInitialization } from '../../../runtime/shared-cloud-client'
+import { foreground, inVisit } from '../../../runtime/foreground'
 import { announcementReminder, createReminderData } from '../../reminder/index'
 import {
   formatAnnouncementTime,
@@ -53,6 +55,8 @@ Page({
   onHide() {
     this.pauseReminder()
     this.visible = false
+    this.reconnectEpoch++
+    this.reconnecting = false
     clearTimeout(this.checkTimer)
   },
   onUnload() {
@@ -70,8 +74,28 @@ Page({
     this.setData({ keyword: '' })
     void this.loadList('')
   },
-  onRetry() {
-    void this.loadList(this.data.activeKeyword, this.data.retryAppend, true)
+  reconnectEpoch: 0,
+  reconnecting: false,
+  async onRetry() {
+    if (this.reconnecting || !this.visible || this.data.loading || this.data.loadingMore) return
+    const visit = foreground(),
+      request = this.requestVersion
+    const epoch = this.reconnectEpoch
+    const current = () =>
+      this.visible &&
+      this.reconnectEpoch === epoch &&
+      inVisit(visit) &&
+      this.requestVersion === request
+    this.reconnecting = true
+    try {
+      await retryCloudInitialization()
+    } catch {
+      if (current()) this.setData({ error: '雲端連線尚未恢復，請核對網路後再試。' })
+      return
+    } finally {
+      if (epoch === this.reconnectEpoch) this.reconnecting = false
+    }
+    if (current()) await this.loadList(this.data.activeKeyword, this.data.retryAppend, true)
   },
   async onPullDownRefresh() {
     try {

@@ -576,6 +576,116 @@ it('同一輪下拉刷新發現可靠內容版號不同，立刻收起舊正文�
   p.onUnload()
 })
 
+const switchNewsStorage = () => {
+  const storage = new Map<string, unknown>()
+  Object.assign(wx, {
+    getStorageSync: (key: string) => storage.get(key),
+    setStorageSync: (key: string, value: unknown) => storage.set(key, value),
+    removeStorageSync: (key: string) => storage.delete(key),
+    getStorageInfoSync: () => ({ keys: [...storage.keys()], currentSize: 0, limitSize: 10000 }),
+  })
+  return storage
+}
+it('首開正文尚未完成就換區，回到同一個頁面時立刻載入新區且忽略舊回包', async () => {
+  fixture()
+  let release!: () => void
+  let started = 0
+  const old = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const original = wx.cloud.callFunction
+  Object.assign(wx.cloud, {
+    callFunction: async (opts: { data: { action: string } }) => {
+      if (opts.data.action !== 'detail') return original(opts as never)
+      const round = ++started
+      if (round === 1) await old
+      return {
+        result: { ok: true, data: { ...article, title: round === 1 ? '舊公告' : '新公告' } },
+      }
+    },
+  })
+  const page = mount(detail, { id })
+  await tick()
+  expect(started).toBe(1)
+  page.onHide?.()
+  switchNewsStorage()
+  page.onShow()
+  await tick()
+  try {
+    expect(started).toBe(2)
+    expect(page.data.title).toBe('新公告')
+  } finally {
+    release()
+    await tick()
+  }
+  expect(page.data.title).toBe('新公告')
+  expect(page.data.error).toBe('')
+  page.onUnload()
+})
+it.each(['等畫布', '等制碼'])(
+  '%s 時切換資料區，舊頁面不可在新區制碼或清除新區快取',
+  async (kind) => {
+    fixture()
+    const first = mount(detail, { id }) as Definition & { createPoster(): Promise<void> }
+    await tick()
+    first.setData({ shareStatus: 'options' })
+    const canvas = {
+      getContext: () => ({}),
+      createImage: () => ({
+        set src(_: string) {
+          ;(this as unknown as { onerror: () => void }).onerror()
+        },
+      }),
+    }
+    let resolveCanvas!: () => void, release!: () => void
+    const pending = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const query = {
+      select: () => query,
+      node: () => query,
+      exec: (cb: (list: unknown[]) => void) => {
+        resolveCanvas = () => cb([{ node: canvas }])
+        if (kind === '等制碼') resolveCanvas()
+      },
+    }
+    Object.assign(first, { createSelectorQuery: () => query })
+    const call = wx.cloud.callFunction
+    let codes = 0
+    Object.assign(wx.cloud, {
+      callFunction: async (opts: { data: { action: string } }) => {
+        if (opts.data.action !== 'shareCode') return call(opts as never)
+        codes++
+        await pending
+        return { result: { ok: false, code: 'FORBIDDEN' } }
+      },
+    })
+    const job = first.createPoster()
+    await tick()
+    const expected = kind === '等畫布' ? 0 : 1
+    expect(codes).toBe(expected)
+    first.onHide?.()
+    const storage = switchNewsStorage()
+    const second = mount(detail, { id })
+    await tick()
+    const page = mount(list)
+    await tick()
+    expect(second.data.title).toBe(title)
+    const before = [...storage.entries()]
+    expect(before.length).toBeGreaterThan(1)
+    if (kind === '等畫布') resolveCanvas()
+    release()
+    await tick()
+    await job
+    expect(codes).toBe(expected)
+    expect(second.data.title).toBe(title)
+    expect([...storage.entries()]).toEqual(before)
+    first.onUnload()
+    second.onUnload()
+    page.onUnload()
+  },
+)
+
 it('製作分享圖前必須再次確認可見，不能讓讀取後撤回的文章用無碼圖降級', async () => {
   const f = fixture()
   const p = mount(list)

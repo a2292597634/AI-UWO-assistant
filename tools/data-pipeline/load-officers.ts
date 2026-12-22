@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import type { CanonicalOfficer, CanonicalOfficerSourceRefs } from '../import/types'
 
 const OFFICIAL_FILE = 'officers.json'
@@ -63,7 +63,13 @@ export interface OfficerMasterCollections {
 export const loadOfficerMasterCollections = (masterDir: string): OfficerMasterCollections => {
   const official = parseOfficerArray(readJson(`${masterDir}/${OFFICIAL_FILE}`), OFFICIAL_FILE)
   const customPath = `${masterDir}/${CUSTOM_FILE}`
-  const custom = existsSync(customPath) ? parseOfficerArray(readJson(customPath), CUSTOM_FILE) : []
+  let custom: CanonicalOfficer[] = []
+  try {
+    custom = parseOfficerArray(readJson(customPath), CUSTOM_FILE)
+  } catch (error) {
+    // 只有確定不存在的舊資料集可省略自訂集合，其他讀取故障禁止回寫空陣列。
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
   const sourceFileById = new Map<string, 'officers' | 'custom-officers'>()
   for (const [source, rows] of [
     ['officers', official],

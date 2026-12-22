@@ -2,7 +2,7 @@
 # 只讀新端部署中繼資料及參考表，輸出至全新的本機目錄。不查使用者文件。
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory)][ValidateSet('references','fleet')][string]$Kind,
+  [Parameter(Mandatory)][ValidateSet('references','fleet','release')][string]$Kind,
   [Parameter(Mandatory)][string]$OutputDirectory
 )
 $ErrorActionPreference = 'Stop'
@@ -41,7 +41,29 @@ function Write-SnapshotFile([string]$Name,[byte[]]$Bytes) {
   return Get-BytesHash $Bytes
 }
 
-function Read-OfficerTable([string]$Name) {
+function Read-DeploymentFiles([IO.Compression.ZipArchive]$Archive,[string]$Name) {
+  # 只保留受控檔名和原始位元組摘要，封裝包不解壓至磁碟，也不執行其中程式。
+  $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+  foreach ($entry in $Archive.Entries) {
+    $path = $entry.FullName -creplace '^\./',''
+    # 略過依賴前先確認分段，不能讓相對路徑越出該目錄或與受控檔同名。
+    if ($path -cmatch '(^|/)\.{1,2}(/|$)|^/|//|[\\:]') { throw "部署包 $Name 有無法辨識的路徑" }
+    if (!$entry.Name -or $path.StartsWith('node_modules/',[StringComparison]::Ordinal)) { continue }
+    foreach ($part in $path.Split('/')) {
+      if ($part -cnotmatch '^[-A-Za-z0-9_][.A-Za-z0-9_-]*\z' -or $part.EndsWith('.') -or $part -eq 'node_modules') {
+        throw "部署包 $Name 有無法辨識的檔案"
+      }
+    }
+    if (!$seen.Add($path)) { throw "部署包 $Name 檔名重複" }
+    $stream = $entry.Open()
+    try {
+      $sha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant()
+    } finally { $stream.Dispose() }
+    [pscustomobject]@{name=$Name;path=$path;sha256=$sha256}
+  }
+}
+
+function Read-DeployedFunction([string]$Name) {
   $meta = Read-CloudMetadata scf GetFunctionAddress @{Namespace=$envId;FunctionName=$Name}
   $http = [Net.Http.HttpClientHandler]::new()
   $http.AllowAutoRedirect = $false
@@ -55,6 +77,10 @@ function Read-OfficerTable([string]$Name) {
   if ($meta.CodeSha256 -cnotin $hash,[Convert]::ToBase64String([Convert]::FromHexString($hash))) { throw '雲端部署包摘要不符' }
   $archive = [IO.Compression.ZipArchive]::new([IO.MemoryStream]::new($bytes))
   try {
+    if ($Kind -eq 'release') {
+      foreach ($file in (Read-DeploymentFiles $archive $Name)) { $deploymentFiles.Add($file) }
+    }
+    if ($Name -cnotin 'officer-maintenance','officer-custom') { return @{zipSha256=$hash} }
     $entries = @($archive.Entries | Where-Object { $_.FullName -cin 'reference-data.json','./reference-data.json' })
     if ($entries.Count -ne 1) {throw "無法唯一定位 $Name 參考表"}
     $inputStream = $entries[0].Open()
@@ -69,12 +95,25 @@ function Read-OfficerTable([string]$Name) {
 
 New-Item -ItemType Directory -Path $dest | Out-Null
 $receipt = @{appid=$appId;envId=$envId}
-if ($Kind -eq 'references') {
+if ($Kind -in 'references','release') {
   $receipt.functions = @{}
-  foreach ($fn in 'officer-maintenance','officer-custom') {
-    $receipt.functions[$fn] = Read-OfficerTable $fn
+  $names = @('officer-maintenance','officer-custom')
+  if ($Kind -eq 'release') {
+    $names += @('coupon-redemption','fleet-config','game-announcement-subscriptions',
+      'game-announcements','game-announcements-sync','major-event-reminder',
+      'major-event-reminder-worker','message-board','message-board-events')
+    $deploymentFiles = [Collections.Generic.List[object]]::new()
   }
-} else {
+  foreach ($fn in $names) {
+    $receipt.functions[$fn] = Read-DeployedFunction $fn
+  }
+  if ($Kind -eq 'release') {
+    $receipt.kind = 'release'
+    $json = ConvertTo-Json -InputObject $deploymentFiles.ToArray() -Depth 4
+    $receipt.functionFilesSha256 = Write-SnapshotFile 'function-files.json' ([Text.Encoding]::UTF8.GetBytes($json))
+  }
+}
+if ($Kind -in 'fleet','release') {
   $receipt.collection = 'fleet_configs'
   $table = Read-CloudMetadata tcb DescribeTable @{EnvId=$envId;TableName=$receipt.collection}
   $definition = @{ IndexNum=$table.IndexNum; Indexes=@($table.Indexes | Select-Object Name, Keys, Unique, Sparse, PartialFilterExpression) }

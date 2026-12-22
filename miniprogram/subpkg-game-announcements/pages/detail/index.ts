@@ -31,6 +31,7 @@ Page({
   direct: false,
   checkedAt: 0,
   articleEpoch: 0,
+  articleReader: undefined as ReturnType<typeof announcements> | undefined,
   checkTimer: undefined as ReturnType<typeof setTimeout> | undefined,
   data: {
     ...createReminderData(),
@@ -106,7 +107,12 @@ Page({
     const direct = this.direct
     this.direct = false
     if (this.id && !this.data.singlePage) void this.loadReminder(direct)
-    if (this.checkedAt && (!this.canReadCurrent() || this.data.noticeHint))
+    const switched = this.articleReader && !this.articleReader.isCurrent()
+    if (switched) {
+      this.checkedAt = 0
+      this.setData({ title: '', timeLabel: '', blocks: [] })
+    }
+    if (switched || (this.checkedAt && (!this.canReadCurrent() || this.data.noticeHint)))
       void this.loadArticle(false)
     else {
       this.scheduleCheck()
@@ -220,11 +226,13 @@ Page({
   async createPoster() {
     if (!this.canShare() || !['options', 'error'].includes(this.data.shareStatus)) return
     const version = ++this.posterVersion
+    const reader = announcements()
+    const currentPoster = () => version === this.posterVersion && reader.isCurrent()
     this.setData({ shareStatus: 'generating' })
     try {
       // 舊雲可能仍無制碼能力。匯出獨立圖片前必須先確認文章仍公開。
-      const current = await announcements().detail(this.id, true, undefined, true)
-      if (version !== this.posterVersion) return
+      const current = await reader.detail(this.id, true, undefined, true)
+      if (!currentPoster()) return
       if (
         !this.canShare() ||
         current.value.title !== this.data.title ||
@@ -238,17 +246,19 @@ Page({
         this.createSelectorQuery(),
         this.id,
         this.data.title,
+        reader,
       )
-      if (version === this.posterVersion && this.canShare())
+      if (!currentPoster()) return
+      if (this.canShare())
         this.setData({
           shareStatus: 'ready',
           shareImagePath: result.file,
           shareHasCode: result.hasCode,
         })
-      else if (version === this.posterVersion) this.blockSharing()
+      else this.blockSharing()
     } catch (error) {
-      if (version !== this.posterVersion) return
-      if (unavailable(error)) announcements().invalidate(this.id, error)
+      if (!currentPoster()) return
+      if (unavailable(error)) reader.invalidate(this.id, error)
       else this.setData({ shareStatus: 'error' })
     }
   },
@@ -316,12 +326,15 @@ Page({
     if (!this.id) return
     clearTimeout(this.checkTimer)
     const version = ++this.requestVersion
+    const reader = announcements()
+    this.articleReader = reader
+    const current = () => version === this.requestVersion && reader.isCurrent()
     this.blockSharing()
     this.setData({ loading: true, error: '', noticeHint: '' })
     const present = ({ value: article, at, hint }: Display<AnnouncementDetail>) => {
-      if (version !== this.requestVersion) return
+      if (!current()) return
       this.checkedAt = at
-      this.articleEpoch = announcements().articleEpoch
+      this.articleEpoch = reader.articleEpoch
       clearScrollHints(this)
       this.setData(
         {
@@ -335,22 +348,22 @@ Page({
           moreOnRight: {},
         },
         () => {
-          if (version === this.requestVersion) this.measureTables()
+          if (current()) this.measureTables()
         },
       )
     }
     try {
-      const entry = await announcements().detail(
+      const entry = await reader.detail(
         this.id,
         !!force,
         force && !this.checkedAt ? undefined : present,
       )
-      if (version !== this.requestVersion) return
+      if (!current()) return
       present(entry)
       if (this.canShare()) wx.showShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] })
       this.scheduleCheck()
     } catch (error) {
-      if (version !== this.requestVersion) return
+      if (!current()) return
       this.checkedAt = 0
       this.setData({ title: '', timeLabel: '', blocks: [], noticeHint: '' })
       if (
@@ -369,7 +382,7 @@ Page({
             : '暫時無法載入公告，請再試一次',
       })
     } finally {
-      if (version === this.requestVersion) this.setData({ loading: false })
+      if (current()) this.setData({ loading: false })
     }
   },
 })

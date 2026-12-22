@@ -9,6 +9,9 @@ export default tseslint.config(
       '.worktrees/**',
       'archive/**',
       'coverage/**',
+      // 同步期間的生成檔快照及回退時另存的原件。對實際業務程式碼的檢查不變。
+      'data/master/.maintenance-sync-recovery/**',
+      'artifacts/maintenance-sync/rollback-*/**',
       'miniprogram/generated/**',
       'miniprogram/subpkg-detail/details-*.js',
       'miniprogram/subpkg-detail/detail-index.js',

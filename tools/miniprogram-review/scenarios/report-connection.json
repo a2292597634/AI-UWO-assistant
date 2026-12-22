@@ -1,0 +1,59 @@
+{
+  "name": "我的回報暫時失敗後僅重讀當頁",
+  "entry": "/subpkg-maintenance/pages/work-orders/index",
+  "fixture": "report-connection",
+  "watchPaths": [
+    "miniprogram/runtime/shared-cloud-client.ts",
+    "miniprogram/subpkg-maintenance/pages/work-orders/index.ts",
+    "tools/miniprogram-review/fixtures.ts"
+  ],
+  "state": "normal",
+  "devices": ["iphone-small", "iphone-standard", "android-large"],
+  "steps": [
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".retry-button",
+        "equals": "重試載入"
+      },
+      "timeoutMs": 15000
+    },
+    {
+      "action": "assertText",
+      "selector": ".ui-status--error",
+      "equals": "伺服器暫時無法處理請求，請稍後再試"
+    },
+    {
+      "action": "assertText",
+      "selector": ".retry-button",
+      "equals": "重試載入"
+    },
+    {
+      "action": "screenshot",
+      "name": "report-connection-error"
+    },
+    {
+      "action": "tap",
+      "selector": ".retry-button"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".report-card__status",
+        "equals": "待確認"
+      },
+      "timeoutMs": 15000
+    },
+    {
+      "action": "assertText",
+      "selector": ".report-card__status",
+      "equals": "待確認"
+    },
+    {
+      "action": "screenshot",
+      "name": "report-connection-restored"
+    }
+  ]
+}

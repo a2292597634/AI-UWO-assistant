@@ -6,6 +6,9 @@ export const REVIEW_FIXTURE_NAMES = [
   'fleet-config-load',
   'error-report-review',
   'error-report-mine',
+  'report-connection',
+  'notice-connection',
+  'notice-public-detail',
   'error-report-retry',
   'error-report-conflict',
   'coupon-success',
@@ -112,13 +115,15 @@ const reminderVerification = `
 // 僅固定工具源碼可送入 evaluate；場景不得提供腳本或檔案路徑。
 export const fixtureInstallSource = (name: ReviewFixtureName): string => {
   parseReviewFixtureName(name)
+  // notice-public-detail 沿用原情境的公開文章，只允許固定服務、動作與 ID，制碼與訂閱均隔離。
   return `function () {
     var name = '${name}';
     var nativeApp = typeof wx.getAccountInfoSync === 'function' && wx.getAccountInfoSync().miniProgram.appId === 'wxd0bc7afdc9cd334a';
-    if(!nativeApp&&['error-report-conflict','error-report-retry','coupon-recovery'].indexOf(name)>=0)throw new Error('此驗收僅限隔離的新端');
+    if(!nativeApp&&['error-report-conflict','error-report-retry','coupon-recovery','notice-connection','report-connection','notice-public-detail'].indexOf(name)>=0)throw new Error('此驗收僅限隔離的新端');
     if (nativeApp && name !== 'ownership' && (!wx.cloud || typeof wx.cloud.init !== 'function')) throw new Error('共享連線尚未支援安全 fixture，禁止開啟目標頁');
     if (!wx.cloud || typeof wx.cloud.callFunction !== 'function') throw new Error('缺少可替代的 cloud API');
     if (wx.__uwoReviewFixture) throw new Error('前次 fixture 尚未恢復');
+    var articleSource = name==='notice-public-detail' ? wx.cloud : null;
     var saved = [], wrappers = [];
     var marker = { name: name, saved: saved, wrappers: wrappers };
     wx.__uwoReviewFixture = marker;
@@ -169,17 +174,38 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
       if(wx.cloud!==fake)throw new Error('未隔離雲端');
       return 'uwo-review-fixture:'+name;
     }
+    if (articleSource) {
+      replace(wx.cloud,'callFunction',function(input){
+        var data=input.data||{};
+        if(input.name==='game-announcements' && data.action==='detail' && data.id==='1796885370428028800')
+          return articleSource.callFunction({name:'game-announcements',data:{action:'detail',id:'1796885370428028800'}});
+        if(input.name==='game-announcement-subscriptions' && data.action==='status')
+          return Promise.resolve(success({templateId:'fixture-template-00000001',state:'idle',revision:1}));
+        return Promise.resolve(failure('CODE_UNAVAILABLE'));
+      });
+      replace(wx.cloud,'uploadFile',function(){return Promise.reject(new Error('禁止上傳'));});
+      return 'uwo-review-fixture:'+name;
+    }
     var at = '2026-10-01T00:00:00.000Z';
     var report = { reportId: 'fixture-report-1', officerId: 'officer_chast089', errorTypes: ['text'], description: '原始描述：航海士資料需核對', suggestedCorrection: '請核對文字', sourceUrl: 'https://example.invalid/original', screenshotFileIds: ['/assets/ui/share-action-icon.png'], supplement: '原始補充', status: name === 'error-report-mine' ? 'needsInfo' : 'pending', reviewReply: name==='error-report-mine'?'請補充來源':null, fixedDatasetVersion: null, supplements: [{ text: '第一次補充', sourceUrl: 'https://example.invalid/first', screenshotFileIds: ['/assets/ui/config-paper-texture.png'], createdAt: at }, { text: '', sourceUrl: 'https://example.invalid/second', screenshotFileIds: [], createdAt: at }, { text: '', sourceUrl: '', screenshotFileIds: ['/assets/ui/share-action-icon.png'], createdAt: at }, { text: '', sourceUrl: '', screenshotFileIds: [], createdAt: at }], history: [{ action: 'createReport', reason: null, actorRole: 'owner', at: at, revision: 1 }, { action: 'requestReportInfo', reason: '請補充來源', actorRole: 'admin', at: at, revision: 2 }], revision: 2, createdAt: at, updatedAt: at };
     if(name==='error-report-retry'){ report.status='needsInfo';report.reviewReply='請補上兩張截圖'; }
     if(name==='error-report-conflict'){report.status='needsInfo';report.supplements=[];report.screenshotFileIds=[];report.sourceUrl='';}
+    var listAttempts=0;
     var secondReport=Object.assign({},report,{reportId:'fixture-report-2',status:'fixed',reviewReply:'已修正'});
     function reportSummary(row){return {reportId:row.reportId,officerId:row.officerId,status:row.status,revision:row.revision,updatedAt:row.updatedAt,createdAt:row.createdAt,errorTypes:row.errorTypes};}
     function failure(code) { return { result: { ok: false, code: code || 'unknown-action', message: '離線驗收不支持此操作' } }; }
     function success(value) { return { result: { ok: true, data: clone(value) } }; }
     replace(wx.cloud, 'callFunction', function(input) {
       input = input || {}; var data = input.data || {}; var action = data.action; var response;
-      if (input.name === 'major-event-reminder' && name === 'major-event-reminder-unconfigured') {
+      if(name==='notice-connection' && input.name==='game-announcements' && action==='list'){
+        if(listAttempts++===0)return Promise.reject(new Error('離線驗收中斷'));
+        response=success({items:[{id:'1796885370428028800',title:'維護公告',publishedAt:1796798400000}],nextCursor:null});
+      } else if(name==='report-connection' && input.name==='officer-maintenance'){
+        response=failure();
+        if(action==='pageMyReports' && listAttempts++===0)return Promise.reject(new Error('離線驗收中斷'));
+        if(action==='pageMyReports')response=success({items:[reportSummary(report)],nextCursor:null});
+        if(action==='getMyReport' && data.reportId===report.reportId)response=success(report);
+      } else if (input.name === 'major-event-reminder' && name === 'major-event-reminder-unconfigured') {
         response = action === 'getBatchConfig' ? success({ enabled: false, reason: '尚未配置有效的微信訂閱消息模板', templates: [], adUnitId: 'adunit-accfb914625e0bc7' }) : action === 'getConfig' ? success({ enabled: false, reason: '尚未配置有效的微信訂閱消息模板', templateId: '', adUnitId: 'adunit-accfb914625e0bc7' }) : action === 'list' ? success({ subscriptions: [] }) : { result: { ok: false, code: 'disabled', message: '尚未配置有效的微信訂閱消息模板' } };
       } else if (input.name === 'coupon-redemption' && name.indexOf('coupon-') === 0) {
         response = name === 'coupon-success' ? success({ code: 'success', message: '兌換成功' }) : name === 'coupon-known-failure' ? { result: { ok: false, code: 'coupon-used', message: '此兌換碼已使用' } } : { result: { ok: false, code: 'unknown', message: '結果未確認，請先到官方頁面確認再嘗試。' } };

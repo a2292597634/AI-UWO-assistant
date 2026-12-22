@@ -1,5 +1,6 @@
 {
   "name": "直接開啟公告詳情",
+  "fixture": "notice-public-detail",
   "entry": "/subpkg-game-announcements/pages/detail/index?id=1796885370428028800",
   "state": "normal",
   "devices": ["iphone-standard"],
@@ -85,6 +86,11 @@
       "durationMs": 750
     },
     {
+      "action": "assertText",
+      "selector": ".fleet-share-preview__hint",
+      "contains": "暂未取得小程序码"
+    },
+    {
       "action": "screenshot",
       "name": "announcement-poster"
     },
@@ -109,6 +115,7 @@
     "miniprogram/runtime/subscription-ad-units.ts",
     "miniprogram/runtime/major-event-reminder-platform.ts",
     "miniprogram/runtime/share-image.ts",
+    "tools/miniprogram-review/fixtures.ts",
     "miniprogram/components/fleet-share-preview/",
     "miniprogram/assets/ui/home-share-chat.jpg",
     "data/master/ui-assets/home-share-source.png"

@@ -18,6 +18,11 @@ miniprogram/subpkg-a*/imgs/*.png
 data/assets/source-asset-manifest.json
 data/assets/staging/
 
+# 維護同步的本機鎖、救援原件與已確認回執
+/data/master/.maintenance-sync.lock
+/data/master/.maintenance-sync-recovery/
+/artifacts/maintenance-sync/
+
 # 離線匯入候選，不自動提升至正式主資料
 /artifacts/import-candidates/
 

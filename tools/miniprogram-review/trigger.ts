@@ -164,7 +164,8 @@ export const createTriggerPlan = (input: {
   const pageFiles = changedFiles.filter(
     (file) =>
       isPageRelatedPath(file) ||
-      (file.startsWith('data/master/') &&
+      // 生成檔本身不觸發。名鑑與詳情的生成邏輯有明確監聽時才驗收其展示。
+      ((file.startsWith('data/master/') || file === 'tools/data-pipeline/build-runtime-data.ts') &&
         input.scenarios.some((scenario) => scenarioMatches(scenario, [file]))),
   )
   const routeChanged = pageFiles.some(isRouteChange)

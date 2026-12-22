@@ -7,7 +7,7 @@ import {
   type AnnouncementCursor,
   type AnnouncementDetail,
 } from '../runtime/game-announcements-service'
-import { isRecent, localReadOptions } from '../runtime/foreground'
+import { isRecent, localReadOptions, storageAdapter } from '../runtime/foreground'
 import { createShelf, type Snapshot } from './shelf'
 import { freshAt, validUntil } from './time'
 
@@ -56,23 +56,38 @@ export function nextCheck(at: number, check: () => void) {
     return setTimeout(check, delay)
 }
 
-const readers = new WeakMap<object, ReturnType<typeof createReader>>()
+type Listener = (id: string) => void
+const readers = new WeakMap<
+  object,
+  { storage: unknown; reader: ReturnType<typeof createReader>; listeners: Set<Listener> }
+>()
 export function announcements() {
-  let reader = readers.get(wx)
-  if (!reader) {
-    reader = createReader()
-    readers.set(wx, reader)
-  }
+  const runtime = wx
+  const storage = storageAdapter()
+  const previous = readers.get(runtime)
+  if (previous && previous.storage === storage) return previous.reader
+  // 同一個微信實例可更換本機資料區。新區不沿用先前的記憶體清單、重試冷卻和未完成請求。
+  const listeners = previous?.listeners ?? new Set<Listener>()
+  const active = (): boolean =>
+    typeof wx !== 'undefined' &&
+    runtime === wx &&
+    readers.get(runtime)?.reader === reader &&
+    storageAdapter() === storage
+  const reader = createReader(
+    active,
+    listeners,
+    previous ? Math.max(previous.reader.listEpoch, previous.reader.articleEpoch) + 1 : 0,
+  )
+  readers.set(runtime, { storage, reader, listeners })
   return reader
 }
 
-function createReader() {
+function createReader(active: () => boolean, listeners: Set<Listener>, epoch: number) {
   const shelf = createShelf()
   const pending = new Map<string, RequestState>()
   const failed = new Map<string, number>()
-  let listEpoch = 0
-  let articleEpoch = 0
-  const listeners = new Set<(id: string) => void>()
+  let listEpoch = epoch
+  let articleEpoch = epoch
   function resetLists() {
     listEpoch++
     shelf.clearPages()
@@ -88,6 +103,7 @@ function createReader() {
     failed.delete(key)
   }
   function invalidate(id: string, error: NewsReadError) {
+    if (!active()) return
     shelf.quarantineIfUnavailable()
     if (error.reason === 'denied') {
       pending.clear()
@@ -106,6 +122,7 @@ function createReader() {
     preview: ((old: Display<T>) => void) | undefined,
     accept: (value: T, started: number, old?: T) => void,
   ) {
+    if (!active()) return Promise.reject(new Error('公告請求已失效'))
     const running = pending.get(key)
     if (running && (!force || running.force)) return running.job as Promise<Display<T>>
     const cached = shelf.get(key, decode)
@@ -119,7 +136,7 @@ function createReader() {
       // 先註冊共用請求，再開始讀取。比對同一鍵的代次，防止舊回包復活。
       await Promise.resolve()
       const ensureCurrent = () => {
-        if (pending.get(key) !== state) throw Error('公告請求已失效')
+        if (!active() || pending.get(key) !== state) throw Error('公告請求已失效')
       }
       try {
         ensureCurrent()
@@ -161,6 +178,7 @@ function createReader() {
     }
   }
   return {
+    isCurrent: active,
     invalidate,
     watch(listener: (id: string) => void) {
       listeners.add(listener)
