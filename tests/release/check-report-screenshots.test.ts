@@ -22,6 +22,7 @@ const one = '1111111111111111111-0.png',
   recent = '4444444444444444444-1.png'
 const makeObject = (name: string, days: number) => ({
   name,
+  metadata: { size: 16, eTag: '"original"' },
   updated_at: new Date(now - days * 86400000).toISOString(),
 })
 const documents = [
@@ -138,6 +139,37 @@ describe('回報截圖唯讀盤點', () => {
     }
   })
 
+  it.each([{ size: 17 }, { eTag: '"changed"' }])('同名同時刻物件變更也停止 %#', (patch) => {
+    const initial = makeObject(one, 2)
+    const other = makeObject(two, 3)
+    const first = fixture({ items: [initial, other] })
+    const second = fixture({
+      items: [{ ...initial, metadata: { ...initial.metadata, ...patch } }, other],
+    })
+    let seen = false
+    expect(() =>
+      inspectReportScreenshots((args) => {
+        const result = seen ? second(args) : first(args)
+        if (args.includes('objects')) seen = true
+        return result
+      }, now),
+    ).toThrow(/盤點期間/)
+  })
+  it.each([
+    { updated_at: 'bad' },
+    { updated_at: '2026-02-30T00:00:00Z' },
+    { metadata: null },
+    { metadata: { size: 0, eTag: '"tag"' } },
+  ])('已引用的物件也要確認時間及版本 %#', (patch) => {
+    const items = [{ ...makeObject(one, 2), ...patch }, makeObject(two, 3)]
+    expect(inspectReportScreenshots(fixture({ items }), now)).toMatchObject({
+      unknown: 1,
+      referenced: 2,
+      missing: 0,
+      allowDelete: false,
+      readback: { stable: false },
+    })
+  })
   it('空庫需證實完整讀取，未知路徑或無日期不列為可清理', () => {
     expect(inspectReportScreenshots(fixture({ rows: [], items: [] }), now)).toMatchObject({
       objects: 0,

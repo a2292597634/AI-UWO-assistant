@@ -396,6 +396,11 @@ function createSummaries() {
     invalidate()
     try {
       const data = await callFunction<T>(action, payload)
+      if (action === 'loadConfig') {
+        const record = data as FleetConfigRecord
+        if (record?.configId !== payload.configId || record?.scope !== scope)
+          throw new FleetConfigError('invalid-state', '載入的配置與所選項目不符')
+      }
       if (!inVisit(visit) || state.denied)
         throw new FleetConfigError('network', '配置操作結果需重新確認')
       if (

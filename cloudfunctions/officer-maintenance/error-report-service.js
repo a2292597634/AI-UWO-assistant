@@ -13,6 +13,7 @@ const ERROR_TYPES = new Set([
 ])
 const STATUSES = new Set(['pending', 'needsInfo', 'accepted', 'fixed', 'rejected'])
 const USER_ACTIONS = new Set([
+  'prepareReportScreenshot',
   'createReport',
   'listMyReports',
   'pageMyReports',
@@ -170,6 +171,8 @@ function createErrorReportService(repo, options) {
       return fail('forbidden', '只有白名單管理員可以執行此操作')
     }
 
+    if (action === 'prepareReportScreenshot')
+      return prepareScreenshot(options.cloud, openid, payload)
     if (action === 'createReport') {
       const validated = validateDraft(payload, officerIds)
       if (!validated.ok) return validated
@@ -211,7 +214,10 @@ function createErrorReportService(repo, options) {
       const record = await repo.findByReportId(reportId)
       if (!record || (action === 'getMyReport' && record.ownerOpenId !== openid))
         return fail('not-found', '找不到錯誤回報')
-      return ok(toClient(record))
+      const detail = toClient(record)
+      if (action === 'getReportForAdmin')
+        await signScreenshots(options.cloud, detail, record.ownerOpenId)
+      return ok(detail)
     }
     if (action === 'pageMyReports' || action === 'pageReportsForAdmin') {
       const own = action === 'pageMyReports'
@@ -352,4 +358,118 @@ module.exports = {
   createErrorReportService,
   isErrorReportAction: (action) => ERROR_REPORT_ACTIONS.has(action),
   validateDraft,
+}
+
+function digits(hash) {
+  return Array.from(Buffer.from(hash.slice(0, 32), 'hex'), (byte) =>
+    String(byte).padStart(3, '0'),
+  ).join('')
+}
+// 工單只存 fileID。用原工單擁有者重算後半段，防止轉貼另一帳號的路徑取得簽名。
+function ownerTag(owner, token, index, suffix) {
+  return digits(digest([owner, token, index, suffix]))
+}
+function storageEnvironment(cloud) {
+  const env = cloud?.getWXContext?.()?.ENV
+  if (typeof env !== 'string' || !/^[a-z0-9-]+$/.test(env)) return null
+  const bucket = process.env.REPORT_STORAGE_BUCKET
+  if (!bucket) return env
+  return new RegExp('^\\d{4}-' + env + '-\\d{10}$').test(bucket) ? env + '.' + bucket : null
+}
+
+async function prepareScreenshot(
+  cloud,
+  owner,
+  { operationId, nonce, index, suffix, size, sha256, recover = false },
+) {
+  if (
+    typeof operationId !== 'string' ||
+    !/^[A-Za-z0-9_-]{1,100}$/.test(operationId) ||
+    typeof nonce !== 'string' ||
+    !/^\d{48}$/.test(nonce) ||
+    ![0, 1, 2].includes(index) ||
+    !['jpg', 'png'].includes(suffix) ||
+    !Number.isSafeInteger(size) ||
+    size <= 0 ||
+    typeof sha256 !== 'string' ||
+    !/^[a-f0-9]{64}$/.test(sha256) ||
+    typeof recover !== 'boolean'
+  )
+    return fail('invalid-data', '截圖資訊無效')
+  const env = storageEnvironment(cloud)
+  if (!env) return fail('network', '無法確認儲存環境')
+  // 不接收客戶端指定的讀取位置。保留原有十進位路徑與 128 位元亂數來源。
+  const hash = digest([owner, operationId, nonce, index, suffix, size, sha256])
+  const token = digits(hash)
+  const id = token + ownerTag(owner, token, index, suffix)
+  const cloudPath = 'officer-error-reports/' + id + '-' + index + '.' + suffix
+  const missing = ok({ cloudPath, fileID: null })
+  if (!recover) return missing
+  const fileID = 'cloud://' + env + '/' + cloudPath
+  try {
+    const { fileContent } = await cloud.downloadFile({ fileID })
+    if (!Buffer.isBuffer(fileContent)) return fail('network', '無法核實截圖')
+    if (
+      fileContent.length !== size ||
+      createHash('sha256').update(fileContent).digest('hex') !== sha256
+    )
+      return fail('conflict', '截圖內容不符')
+    return ok({ cloudPath, fileID })
+  } catch {
+    // SDK 可能將下載錯誤統一轉成 -1，僅採信同一個物件的明確缺件狀態。
+    if (await confirmMissing(cloud, fileID)) return missing
+    return fail('network', '無法核實截圖')
+  }
+}
+
+// 只處理授權詳情副本，不把臨時 URL 寫回工單或傳給投稿人。
+async function signScreenshots(cloud, detail, owner) {
+  const env = storageEnvironment(cloud)
+  if (!env) return
+  if (typeof owner !== 'string' || !owner) return
+  const prefix = 'cloud://' + env + '/officer-error-reports/'
+  const owns = (id) => {
+    if (typeof id !== 'string' || !id.startsWith(prefix)) return false
+    const match = /^(\d{48})(\d{48})-([0-2])[.](png|jpg)$/.exec(id.slice(prefix.length))
+    return !!match && match[2] === ownerTag(owner, match[1], Number(match[3]), match[4])
+  }
+  const groups = [detail, ...(detail.supplements ?? [])]
+    .map((item) => item.screenshotFileIds)
+    .filter(Array.isArray)
+  const ids = new Set(groups.flat().filter(owns))
+  if (!ids.size) return
+  try {
+    const fileList = Array.from(ids, (fileID) => ({ fileID, maxAge: 300 }))
+    const response = await cloud.getTempFileURL({ fileList })
+    const signed = new Map()
+    for (const row of response.fileList) {
+      if (
+        ids.has(row?.fileID) &&
+        row.status === 0 &&
+        typeof row.tempFileURL === 'string' &&
+        /^https:\/\/[^\s]+$/.test(row.tempFileURL)
+      )
+        signed.set(row.fileID, row.tempFileURL)
+    }
+    for (const group of groups)
+      group.forEach((id, i) => {
+        if (signed.has(id)) group[i] = signed.get(id)
+      })
+  } catch {
+    // 暫時無法簽名時保留原參照和文字，讓頁面走既有預覽失敗提示。
+  }
+}
+
+async function confirmMissing(cloud, fileID) {
+  try {
+    const { fileList } = await cloud.getTempFileURL({ fileList: [fileID] })
+    return (
+      Array.isArray(fileList) &&
+      fileList.length === 1 &&
+      fileList[0]?.fileID === fileID &&
+      fileList[0].status === -503003
+    )
+  } catch {
+    return false
+  }
 }

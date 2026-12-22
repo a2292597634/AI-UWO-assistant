@@ -1757,7 +1757,9 @@ Page({
   onHide() {
     const state = getState(this)
     state.hidden = true
-    dismissPrompt(this, state)
+    // 離頁只中止讀取，已送出的寫入仍要核對回執。
+    if (this.data.configBusy === 'loading') invalidateAfterEdit(this, state)
+    else dismissPrompt(this, state)
     if (state.shareIsCurrent) clearSharePreview(this, state)
     state.exitGuard.setVisible(false)
     cancelCalculation(this, state, '已離開頁面，目前編隊未變更')

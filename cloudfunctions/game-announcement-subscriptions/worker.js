@@ -32,6 +32,15 @@ function wechatData(article, config) {
 
 const timeout = Symbol('timeout')
 const limited = Symbol('limited')
+function classifySend(value, thrown) {
+  // 傳輸失敗時附帶的業務碼不足以確認微信已拒絕。
+  if (value?.code === 'ETIMEDOUT') return timeout
+  if (typeof value?.code === 'string') return 'unknown'
+  const errCode = value?.errCode ?? value?.errcode
+  if (!thrown && errCode === 0) return 'sent'
+  if (errCode === 45009) return limited
+  return Number.isSafeInteger(errCode) && errCode > 0 ? 'failed' : 'unknown'
+}
 async function sendOnce(send, payload) {
   let timer
   try {
@@ -42,14 +51,9 @@ async function sendOnce(send, payload) {
       }),
     ])
     if (response === timeout) return timeout
-    const errCode = response?.errCode ?? response?.errcode
-    if (errCode === 0) return 'sent'
-    if (errCode === 45009) return limited
-    return Number.isSafeInteger(errCode) && errCode > 0 ? 'failed' : 'unknown'
+    return classifySend(response, false)
   } catch (error) {
-    const errCode = error?.errCode ?? error?.errcode
-    if (errCode === 45009) return limited
-    return Number.isSafeInteger(errCode) && errCode > 0 ? 'failed' : 'unknown'
+    return classifySend(error, true)
   } finally {
     if (timer !== undefined) clearTimeout(timer)
   }

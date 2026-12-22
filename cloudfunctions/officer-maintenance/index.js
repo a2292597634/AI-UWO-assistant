@@ -48,6 +48,7 @@ const service = createOfficerMaintenanceService(repo, {
   cloud,
 })
 const errorReportService = createErrorReportService(createErrorReportRepository(db), {
+  cloud,
   adminOpenIds: configuredAdminOpenIds,
   officerIds: new Set(loadReferenceData().officerIds ?? []),
 })

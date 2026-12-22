@@ -313,11 +313,10 @@ export function createPgAssets(command: string, run: CloudBaseCommandRunner): Cl
       existing.set(item.filename, base + item.cloudPath)
     }
     const planned = new Set(plan.assets.map((a) => objectKey(a.cloudPath)))
-    if ('assetRoot' in plan) {
-      for (const key of files.keys())
-        if (key.startsWith(plan.releaseId + '/') && !planned.has(key))
-          throw Error('本次發布前綴已有計畫外的物件')
-    }
+    // 最終核對使用不含本機來源目錄的清單，仍須核對同一發布前綴。
+    for (const key of files.keys())
+      if (key.startsWith(plan.releaseId + '/') && !planned.has(key))
+        throw Error('本次發布前綴已有計畫外的物件')
     const sendMissing = async (input: CloudBaseUploadInput) => {
       const key = objectKey(input.cloudPath)
       if (

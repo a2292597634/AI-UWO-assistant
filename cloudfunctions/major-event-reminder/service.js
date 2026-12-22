@@ -5,6 +5,60 @@ const RETENTION_SECONDS = 30 * 86400
 const hash = (...values) => createHash('sha256').update(JSON.stringify(values)).digest('hex')
 const subIdFor = (owner, key) => hash(owner, key)
 const jobIdFor = (subId, lead) => hash(subId, lead)
+// 舊版會保留未知欄位卻截斷 recent。僅信任與當前兩份索引相符的完整標記。
+const validIndex = (index) =>
+  !index ||
+  [index.active, index.recent].every((items) => Array.isArray(items) && items.length <= 20)
+const historyStamp = (index) => hash(index.active, index.recent)
+const completeHistory = (index) =>
+  !index || (index.historyComplete === true && index.historyStamp === historyStamp(index))
+const slotStatuses = new Set([
+  'unsubscribed',
+  'authorized',
+  'pending',
+  'sending',
+  'sent',
+  'failed',
+  'unknown',
+  'missed',
+  'cancelled',
+])
+// 驗證身份、場次與公開槽位，避免一筆異常使客戶端拒收整份清單。
+function readable(sub, owner, id) {
+  const event = sub?.occurrence
+  return (
+    sub?.ownerUid === owner &&
+    sub.id === id &&
+    event &&
+    typeof event.zoneId === 'string' &&
+    !!event.zoneId &&
+    !event.zoneId.includes(':') &&
+    typeof event.eventTypeId === 'string' &&
+    !!event.eventTypeId &&
+    !event.eventTypeId.includes(':') &&
+    Number.isSafeInteger(event.triggerAtUnixSeconds) &&
+    event.triggerAtUnixSeconds > 0 &&
+    sub.key === occurrenceKey(event) &&
+    sub.key.length <= 200 &&
+    subIdFor(owner, sub.key) === id &&
+    Number.isSafeInteger(sub.version) &&
+    sub.version >= 0 &&
+    typeof sub.adCompleted === 'boolean' &&
+    Array.isArray(sub.slots) &&
+    sub.slots.length === LEADS.length &&
+    LEADS.every((lead, i) => {
+      const slot = sub.slots[i]
+      return (
+        slot?.leadSeconds === lead &&
+        slot.dueAtUnixSeconds === event.triggerAtUnixSeconds - lead &&
+        slotStatuses.has(slot.status)
+      )
+    })
+  )
+}
+function unavailable() {
+  reject('network', '暫時無法核對提醒紀錄，請稍後再試')
+}
 const publicSubscription = (sub, now) => ({
   key: sub.key,
   version: sub.version,
@@ -86,31 +140,35 @@ function createService(
     )
   /** prepare 與恢復共用 owner 鎖；被修剪的場次須重新取得名額才可變回有效待辦。 */
   async function ensureOwnerActive(tx, owner, id, time, pruneOnlyWhenFull = false) {
-    const index = (await tx.get('owners', hash(owner))) || {
+    const previousIndex = await tx.get('owners', hash(owner))
+    const index = previousIndex || {
       ownerUid: owner,
       active: [],
       recent: [],
-      historyComplete: true,
     }
-    // 單次開通仍在交易內鎖定名額。尚有空位時可延後清理，滿額才逐場核對。
-    if (!pruneOnlyWhenFull || index.active.length >= 20) {
-      const stillActive = []
-      for (const existingId of index.active) {
-        const existing = await tx.get('subscriptions', existingId)
-        if (occupiesPlace(existing, time)) stillActive.push(existingId)
-        else {
-          const recent = [existingId, ...index.recent.filter((item) => item !== existingId)]
-          if (recent.length > 20) index.historyComplete = false
-          index.recent = recent.slice(0, 20)
-        }
+    index.historyComplete = completeHistory(previousIndex)
+    // 清單查詢與寫入之間仍可發生變化。只核對本人索引，最多 20 筆活躍及 20 筆近期。
+    if (!validIndex(index)) unavailable()
+    const stillActive = []
+    const prune = !pruneOnlyWhenFull || index.active.length >= 20
+    for (const existingId of new Set([...index.active, ...index.recent])) {
+      const existing = await tx.get('subscriptions', existingId)
+      if (existing && !readable(existing, owner, existingId)) unavailable()
+      if (!index.active.includes(existingId)) continue
+      if (!prune || occupiesPlace(existing, time)) stillActive.push(existingId)
+      else {
+        const recent = [existingId, ...index.recent.filter((item) => item !== existingId)]
+        if (recent.length > 20) index.historyComplete = false
+        index.recent = recent.slice(0, 20)
       }
-      index.active = stillActive
     }
+    index.active = stillActive
     if (!index.active.includes(id)) {
       if (index.active.length >= 20) reject('limit', '最多可辦理20場尚未完成的大流行提醒')
       index.active.push(id)
       index.recent = index.recent.filter((item) => item !== id)
     }
+    index.historyStamp = index.historyComplete ? historyStamp(index) : null
     await tx.put('owners', hash(owner), index)
   }
   async function bindTemplates(tx, owner, sub, session, templateIds, time, ownerChecked = false) {
@@ -233,7 +291,9 @@ function createService(
           reject('invalid-input', '提醒場次無效')
         const data = await repo.transaction(async (tx) => {
           if (input.key && !input.coverage) {
-            const sub = await tx.get('subscriptions', subIdFor(owner, input.key))
+            const id = subIdFor(owner, input.key)
+            const sub = await tx.get('subscriptions', id)
+            if (sub && !readable(sub, owner, id)) unavailable()
             return {
               subscriptions:
                 sub?.ownerUid === owner && sub.key === input.key
@@ -249,23 +309,30 @@ function createService(
             ...new Set([...active, ...(target ? [target] : []), ...(index?.recent ?? [])]),
           ]
           const subscriptions = []
+          let damaged = !validIndex(index) || ids.length > 41
           let used = 0
           let ownsPlace = false
-          for (const id of ids.slice(0, 40)) {
+          // 指定場次可能形成第 41 筆，仍須核對最後一筆是否損壞。
+          for (const id of ids.slice(0, 41)) {
             const sub = await tx.get('subscriptions', id)
-            if (sub?.ownerUid !== owner) continue
+            if (!sub) continue
+            if (!readable(sub, owner, id)) {
+              if (!input.coverage || id === target) unavailable()
+              damaged = true
+              continue
+            }
             if (active.includes(id) && occupiesPlace(sub, time)) {
               used++
               if (target === id) ownsPlace = true
             }
-            subscriptions.push(publicSubscription(sub, time))
+            if (subscriptions.length < 40) subscriptions.push(publicSubscription(sub, time))
           }
           if (input.coverage)
             return {
               subscriptions,
               coverage: {
-                historyComplete: (!index || index.historyComplete === true) && ids.length <= 40,
-                available: ownsPlace || used < 20,
+                historyComplete: !damaged && completeHistory(index) && ids.length <= 40,
+                available: !damaged && (ownsPlace || used < 20),
               },
             }
           return { subscriptions }
@@ -318,6 +385,7 @@ function createService(
           const id = subIdFor(owner, key)
           await ensureOwnerActive(tx, owner, id, time, subscribe)
           sub = await tx.get('subscriptions', id)
+          if (sub && !readable(sub, owner, id)) unavailable()
           if (subscribe) {
             if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0)
               reject('invalid-input', '場次版本無效')
@@ -388,6 +456,7 @@ function createService(
             reject('invalid-input', '取消參數無效')
           sub = await tx.get('subscriptions', subIdFor(owner, input.key))
           if (!sub || sub.ownerUid !== owner) reject('not-found', '找不到本人的提醒')
+          if (!readable(sub, owner, subIdFor(owner, input.key))) unavailable()
           if (sub.version !== input.expectedVersion)
             reject('version-conflict', '提醒狀態已更新，請重新確認')
           for (const slot of sub.slots) {

@@ -91,7 +91,7 @@ describe('廣告後單次訂閱', () => {
       'stale-session',
     )
   })
-  it('未滿額時不逐場讀取，滿額仍擋住第21場且取消後可再訂', async () => {
+  it('未滿額也只核對有界索引及目標，滿額仍擋住第21場且取消後可再訂', async () => {
     const f = fixture()
     const events = forecastMajorEvents(reference, {
       nowUnixSeconds: event.triggerAtUnixSeconds - 12000,
@@ -117,7 +117,8 @@ describe('廣告後單次訂閱', () => {
         }),
       )
     expect((await submit(19)).ok).toBe(true)
-    expect(reads.filter((t) => t === 'subscriptions')).toHaveLength(1)
+    // 第 20 場核對 19 個現有項及目標，避免直接提交略過壞項。
+    expect(reads.filter((t) => t === 'subscriptions')).toHaveLength(20)
     expect(reads.filter((t) => t === 'owners')).toHaveLength(1)
     expect((await submit(20)).code).toBe('limit')
     const { key, version } = first.data.subscription

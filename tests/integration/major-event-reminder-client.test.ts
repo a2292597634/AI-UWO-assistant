@@ -408,6 +408,7 @@ describe('單開關前後端真本地交易整合', () => {
         .filter((v) => v.triggerAtUnixSeconds >= event.triggerAtUnixSeconds)
         .slice(0, 41)
       expect(events).toHaveLength(41)
+      let firstIndex: Record<string, unknown> | null = null
       for (const [i, occurrence] of events.entries()) {
         const result = await e.backend.dispatch(
           'subscribeBatch',
@@ -430,6 +431,20 @@ describe('單開關前後端真本地交易整合', () => {
           'client-owner',
         )
         expect(cancelled.ok).toBe(true)
+        if (i === 0)
+          firstIndex = await e.repository.get('owners', load('service').hash('client-owner'))
+      }
+      if (resume) {
+        // 模擬舊版在第 2–41 場改寫 active、recent，卻保留第一場留下的完整標記。
+        const id = load('service').hash('client-owner')
+        await e.repository.transaction(async (tx) => {
+          const index = await tx.get('owners', id)
+          await tx.put('owners', id, {
+            ...firstIndex,
+            active: index!.active,
+            recent: index!.recent,
+          })
+        })
       }
       const c = e.create(),
         target = events[0]!
@@ -464,6 +479,110 @@ describe('單開關前後端真本地交易整合', () => {
       await operation
       expect(c.isChecked(target.key)).toBe(true)
       expect(e.ad).toHaveBeenCalledOnce()
+    },
+  )
+  it('近期索引超額時仍可查本人健康項，新增前保守停止授權', async () => {
+    const e = setup(),
+      c = e.create()
+    const { hash } = load('service')
+    await c.refresh(true)
+    await c.toggle(event)
+    await e.repository.transaction(async (tx) => {
+      const id = hash('client-owner')
+      const index = await tx.get('owners', id)
+      await tx.put('owners', id, {
+        ...index,
+        recent: Array.from({ length: 21 }, (_, i) => hash('missing', i)),
+      })
+    })
+    const result = await e.backend.dispatch('list', { coverage: true }, 'client-owner')
+    expect(result).toMatchObject({
+      ok: true,
+      data: {
+        coverage: { historyComplete: false, available: false },
+        subscriptions: [{ key: event.key }],
+      },
+    })
+    await c.refresh(true)
+    await c.toggle(nextEvent(event.triggerAtUnixSeconds - 12000))
+    expect(e.wxStub.requestSubscribeMessage).toHaveBeenCalledOnce()
+    expect(e.ad).toHaveBeenCalledOnce()
+  })
+  it.each(['slots', 'status', 'owner', 'recent'])(
+    '同帳號含損壞項 %s 仍能核對與取消健康場次，保守停辦新增',
+    async (damage) => {
+      const e = setup()
+      const next = nextEvent(event.triggerAtUnixSeconds - 12000)
+      const { hash, subIdFor } = load('service')
+      const owner = 'client-owner'
+      const c = e.create()
+      await c.refresh(true)
+      await c.toggle(event)
+      expect(c.isChecked(event.key)).toBe(true)
+      const id = subIdFor(owner, next.key)
+      await e.repository.transaction(async (tx) => {
+        const index = await tx.get('owners', hash(owner))
+        const sub = await tx.get('subscriptions', subIdFor(owner, event.key))
+        const slots = templates.map(({ leadSeconds }) => ({
+          leadSeconds,
+          dueAtUnixSeconds: next.triggerAtUnixSeconds - leadSeconds,
+          status: damage === 'status' ? 'broken' : 'pending',
+        }))
+        await tx.put('subscriptions', id, {
+          ...sub,
+          id,
+          key: next.key,
+          ownerUid: damage === 'owner' ? 'other' : owner,
+          occurrence: next,
+          slots: damage === 'slots' || damage === 'recent' ? null : slots,
+        })
+        await tx.put(
+          'owners',
+          hash(owner),
+          damage === 'recent' ? { ...index, recent: [id] } : { ...index, active: [id, sub!.id] },
+        )
+      })
+      const list = await e.backend.dispatch('list', { coverage: true }, owner)
+      expect(list).toMatchObject({
+        ok: true,
+        data: {
+          subscriptions: [{ key: event.key }],
+          coverage: { historyComplete: false, available: false },
+        },
+      })
+      expect((await e.backend.dispatch('list', { key: next.key }, owner)).ok).toBe(false)
+      expect(
+        (await e.backend.dispatch('list', { key: event.key }, owner)).data.subscriptions,
+      ).toHaveLength(1)
+      await c.refresh(true)
+      expect(c.isChecked(event.key)).toBe(true)
+      const fresh = forecastMajorEvents(reference as RuntimeMajorEventReference, {
+        nowUnixSeconds: event.triggerAtUnixSeconds - 12000,
+        horizonHours: 168,
+      }).find((v) => v.triggerAtUnixSeconds > event.triggerAtUnixSeconds && v.key !== next.key)!
+      // 舊版或過期頁面可能略過清單，服務端也須在寫入前檢查。
+      const result = await e.backend.dispatch(
+        'subscribeBatch',
+        {
+          occurrence: fresh,
+          requestId: 'direct-damaged',
+          templateIds: templates.map((t) => t.templateId),
+          expectedVersion: 0,
+        },
+        owner,
+      )
+      expect(result).toMatchObject({ ok: false, code: 'network' })
+      expect(
+        (await e.backend.dispatch('list', { key: fresh.key }, owner)).data.subscriptions,
+      ).toEqual([])
+      await c.toggle(fresh)
+      await c.toggle(fresh)
+      await c.toggle(next)
+      await c.toggle(event)
+      expect(c.isChecked(event.key)).toBe(false)
+      expect(e.order.filter((action) => action === 'cancel')).toHaveLength(1)
+      expect(e.ad).toHaveBeenCalledOnce()
+      expect(e.wxStub.requestSubscribeMessage).toHaveBeenCalledOnce()
     },
   )
   it('第20場可開通，確知第21場滿額不授權不播廣告，其他裝置釋出後可再辦', async () => {
@@ -513,35 +632,48 @@ describe('單開關前後端真本地交易整合', () => {
     expect(c.isChecked(events[20]!.key)).toBe(true)
     expect(e.ad).toHaveBeenCalledTimes(2)
   })
-  it('首條發出後取消衝突先回查，重新點擊才取消剩餘兩條', async () => {
-    const e = setup(),
-      c = e.create()
-    await c.refresh()
-    await c.toggle(event)
-    const previous = c.state.subscription!.version
-    const at = event.triggerAtUnixSeconds - 10800
-    e.setTime(at)
-    const { createWorker } = requireCloud(
-      '../../cloudfunctions/major-event-reminder-worker/worker.js',
-    )
-    const worker = createWorker(e.repository, {
-      reference,
-      config: { ...configured, batchTemplates: templates },
-      fingerprint: 'client-local',
-      now: () => at,
-      send: async () => ({ errCode: 0 }),
-    })
-    await worker.run()
-    await c.toggle(event)
-    expect(c.state.subscription!.version).toBeGreaterThan(previous)
-    expect(c.state.message).toContain('2')
-    expect(e.jobs().filter((j) => j.status === 'pending')).toHaveLength(2)
-    expect(e.order.filter((x) => x === 'cancel')).toHaveLength(1)
-    await c.toggle(event)
-    expect(c.isChecked(event.key)).toBe(false)
-    expect(e.jobs().filter((j) => j.status === 'cancelled')).toHaveLength(2)
-    expect(e.ad).toHaveBeenCalledOnce()
-  })
+  it.each([false, true])(
+    '首條發出後取消衝突先回查，重新點擊才取消剩餘兩條，另有壞行=%s',
+    async (damaged) => {
+      const e = setup(),
+        c = e.create()
+      await c.refresh()
+      await c.toggle(event)
+      if (damaged) {
+        const id = load('service').hash('client-owner')
+        await e.repository.transaction(async (tx) => {
+          const index = await tx.get('owners', id)
+          await tx.put('owners', id, { ...index, recent: ['bad'] })
+          await tx.put('subscriptions', 'bad', { ownerUid: 'client-owner', slots: null })
+        })
+        await c.refresh(true)
+        expect(c.isChecked(event.key)).toBe(true)
+      }
+      const previous = c.state.subscriptions[event.key]!.version
+      const at = event.triggerAtUnixSeconds - 10800
+      e.setTime(at)
+      const { createWorker } = requireCloud(
+        '../../cloudfunctions/major-event-reminder-worker/worker.js',
+      )
+      const worker = createWorker(e.repository, {
+        reference,
+        config: { ...configured, batchTemplates: templates },
+        fingerprint: 'client-local',
+        now: () => at,
+        send: async () => ({ errCode: 0 }),
+      })
+      await worker.run()
+      await c.toggle(event)
+      expect(c.state.subscription!.version).toBeGreaterThan(previous)
+      expect(c.state.message).toContain('2')
+      expect(e.jobs().filter((j) => j.status === 'pending')).toHaveLength(2)
+      expect(e.order.filter((x) => x === 'cancel')).toHaveLength(1)
+      await c.toggle(event)
+      expect(c.isChecked(event.key)).toBe(false)
+      expect(e.jobs().filter((j) => j.status === 'cancelled')).toHaveLength(2)
+      expect(e.ad).toHaveBeenCalledOnce()
+    },
+  )
   it('同號重播成功但回查失敗時保留操作，下一次只核對原編號', async () => {
     const e = setup(),
       c = e.create()

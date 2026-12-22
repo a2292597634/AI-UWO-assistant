@@ -157,6 +157,10 @@ describe('固定 UI fixture 安全邊界', () => {
         expect(
           (await call('pageMyReports', { cursor: page.nextCursor })).data.items[0]?.reportId,
         ).not.toBe(reportId)
+        const nonce = '1'.repeat(48)
+        expect(
+          (await call('prepareReportScreenshot', { nonce, index: 0, suffix: 'png' })).data,
+        ).toEqual({ cloudPath: 'officer-error-reports/' + nonce + nonce + '-0.png', fileID: null })
         const one = { filePath: '/assets/ui/share-action-icon.png' }
         const two = { filePath: '/assets/ui/config-paper-texture.png' }
         expect((await cloud.uploadFile(one)).fileID).toBe(one.filePath)

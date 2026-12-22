@@ -238,3 +238,19 @@ it.each(['reset', 'limited', 'rejected'])(
     }
   },
 )
+
+it.each(['回覆', '拋錯'])('傳輸超時與個人拒絕同時出現在%s時，未知停領、不重發', async (mode) => {
+  const f = setup(8)
+  const send = vi.fn(async () => {
+    const mixed = { code: 'ETIMEDOUT', errCode: 43101 }
+    if (mode === '拋錯') throw mixed
+    return mixed
+  })
+  const result = await f.run(send)
+  expect(send.mock.calls.length).toBeGreaterThan(0)
+  expect(send.mock.calls.length).toBeLessThanOrEqual(4)
+  expect(result).toMatchObject({ stopped: true, unknown: send.mock.calls.length, failed: 0 })
+  const healthy = vi.fn(async () => ({ errCode: 0 }))
+  await f.run(healthy)
+  expect(healthy).toHaveBeenCalledTimes(8 - send.mock.calls.length)
+})

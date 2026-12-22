@@ -141,7 +141,9 @@ describe('錯誤回報小程序服務', () => {
       code: 'network',
     })
     expect(attempt.uploaded.size).toBe(0)
-    expect(callFunction).not.toHaveBeenCalled()
+    expect(
+      callFunction.mock.calls.every(([arg]) => arg.data.action === 'prepareReportScreenshot'),
+    ).toBe(true)
   })
 
   it('等待檔案資訊期間離開原編輯，阻止整批上傳', async () => {
@@ -173,6 +175,7 @@ describe('錯誤回報小程序服務', () => {
     const objects = new Map<string, string>()
     let lost = true
     uploadFile.mockReset().mockImplementation(async ({ cloudPath, filePath }) => {
+      if (objects.has(cloudPath)) throw Error('禁止覆寫')
       objects.set(cloudPath, filePath)
       if (filePath === 'b.png' && lost) {
         lost = false
@@ -183,9 +186,22 @@ describe('錯誤回報小程序服務', () => {
     await expect(service.uploadScreenshots(['a.png', 'b.png'], progress)).rejects.toMatchObject({
       code: 'network',
     })
+    const path = uploadFile.mock.calls[1]![0].cloudPath
+    const wrong = 'officer-error-reports/' + '8'.repeat(96) + '-1.png'
+    callFunction.mockResolvedValueOnce({
+      result: { ok: true, data: { cloudPath: wrong, fileID: 'cloud://env/' + wrong } },
+    })
+    await expect(service.uploadScreenshots(['b.png'], progress)).rejects.toMatchObject({
+      code: 'network',
+    })
+    expect(progress.uploaded.size).toBe(1)
+    callFunction.mockResolvedValueOnce({
+      result: { ok: true, data: { cloudPath: path, fileID: 'cloud://env/' + path } },
+    })
     const first = await service.uploadScreenshots(['a.png', 'b.png'], progress)
     expect(objects.size).toBe(2)
-    expect(uploadFile).toHaveBeenCalledTimes(3)
+    expect(uploadFile).toHaveBeenCalledTimes(2)
+    expect(first[1]).toBe('cloud://env/' + path)
     second = 'c'
     const changed = await service.uploadScreenshots(['b.png'], progress)
     expect(changed[0]).not.toBe(first[1])
@@ -194,6 +210,32 @@ describe('錯誤回報小程序服務', () => {
     expect(objects.size).toBe(4)
   })
 
+  it('未知結果保留待核路徑，實物衝突才單獨換路徑讓重選原件恢復', async () => {
+    const service = createOfficerErrorReportService()
+    const progress = { operationId: 'recover', uploaded: new Map<string, string>() }
+    Object.assign(wx, {
+      getFileSystemManager: () => ({
+        getFileInfo: ({ success }: { success: (v: object) => void }) =>
+          success({ size: 8, digest: 'a'.repeat(64) }),
+      }),
+    })
+    uploadFile
+      .mockReset()
+      .mockRejectedValueOnce(Error('失聯'))
+      .mockResolvedValueOnce({ fileID: 'cloud://new' })
+    const tryUpload = () => service.uploadScreenshots(['a.png'], progress)
+    await expect(tryUpload()).rejects.toMatchObject({ code: 'network' })
+    callFunction
+      .mockRejectedValueOnce(Error('失聯'))
+      .mockResolvedValueOnce({ result: { ok: false, code: 'conflict', message: '截圖內容不符' } })
+    await expect(tryUpload()).rejects.toMatchObject({ code: 'network' })
+    await expect(tryUpload()).rejects.toMatchObject({ code: 'network' })
+    expect(callFunction.mock.calls.map(([arg]) => arg.data.recover)).toEqual([false, true, true])
+    await expect(tryUpload()).resolves.toEqual(['cloud://new'])
+    expect(uploadFile.mock.calls[1]![0].cloudPath).not.toEqual(
+      uploadFile.mock.calls[0]![0].cloudPath,
+    )
+  })
   it('同航海士但正文錯誤、未新增補件或未更新版本，不得視為本次成功', async () => {
     const service = createOfficerErrorReportService()
     const valid = {
@@ -325,6 +367,22 @@ describe('錯誤回報小程序服務', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    callFunction.mockReset().mockImplementation(async ({ data }) => ({
+      result: {
+        ok: true,
+        data: {
+          cloudPath:
+            'officer-error-reports/' +
+            data.nonce +
+            data.nonce +
+            '-' +
+            data.index +
+            '.' +
+            data.suffix,
+          fileID: null,
+        },
+      },
+    }))
     getRandomValues.mockReset().mockImplementation(({ length, success }) => {
       success({
         randomValues: new Uint8Array(length).fill(getRandomValues.mock.calls.length).buffer,

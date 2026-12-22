@@ -372,6 +372,77 @@ describe('管理員錯誤回報審核', () => {
     expect(wx.previewImage).toHaveBeenCalledTimes(4)
     expect(original).toEqual(snapshot)
   })
+  it('重選和預覽重新驗權換短鏈，保留草稿，拒絕版本變動或切單後的晚回執', async () => {
+    const signed = (n: number) => ({
+      ...report(),
+      screenshotFileIds: ['https://example.invalid/' + n],
+    })
+    service.listAdmin.mockResolvedValue([signed(0), { ...report(), reportId: 'report_2' }])
+    service.detail
+      .mockResolvedValueOnce(signed(1))
+      .mockResolvedValueOnce(signed(2))
+      .mockResolvedValueOnce(signed(3))
+    const page = await loadPage()
+    await page.loadReports()
+    await page.onSelectReport(pick())
+    page.onReviewReplyInput(type('甲稿'))
+    await page.onSelectReport(pick())
+    expect(page.data.reviewReply).toBe('甲稿')
+    const preview = (n: number) =>
+      page.onPreviewEvidence({
+        currentTarget: {
+          dataset: { reportId: 'report_1', fileId: 'https://example.invalid/' + n },
+        },
+      } as never)
+    await preview(2)
+    expect(wx.previewImage).toHaveBeenCalledWith(
+      expect.objectContaining({ current: 'https://example.invalid/3' }),
+    )
+    expect(page.data).toMatchObject({ selectedReportId: 'report_1', reviewReply: '甲稿' })
+    service.detail.mockResolvedValueOnce({ ...signed(4), revision: 2 })
+    await preview(3)
+    expect(wx.previewImage).toHaveBeenCalledTimes(1)
+    expect(page.data).toMatchObject({ selectedReportId: 'report_1', reviewReply: '甲稿' })
+    let resolve!: (value: unknown) => void
+    service.detail.mockReturnValueOnce(
+      new Promise((r) => {
+        resolve = r
+      }),
+    )
+    const pending = preview(3)
+    await page.onSelectReport(pick('report_2'))
+    resolve(signed(5))
+    await pending
+    expect(wx.previewImage).toHaveBeenCalledTimes(1)
+    expect(page.data.selectedReportId).toBe('report_2')
+    expect(service.detail).toHaveBeenCalledTimes(5)
+  })
+  it('短鏈重選遇網路失敗保留原編輯，預覽撤權清掉全部資料', async () => {
+    const signed = { ...report(), screenshotFileIds: ['https://example.invalid/old'] }
+    service.listAdmin.mockResolvedValue([signed])
+    const page = await loadPage()
+    const { OfficerErrorReportError } =
+      await import('../../miniprogram/runtime/officer-error-report-service')
+    service.detail
+      .mockResolvedValueOnce(signed)
+      .mockRejectedValueOnce(new OfficerErrorReportError('network', '暫時失敗'))
+      .mockRejectedValueOnce(new OfficerErrorReportError('forbidden', '權限失效'))
+    await page.loadReports()
+    await page.onSelectReport(pick())
+    page.onReviewReplyInput(type('甲稿'))
+    await page.onSelectReport(pick())
+    expect(page.data).toMatchObject({ selectedReportId: 'report_1', reviewReply: '甲稿' })
+    await page.onPreviewEvidence({
+      currentTarget: { dataset: { reportId: 'report_1', fileId: signed.screenshotFileIds[0] } },
+    } as never)
+    expect(page.data).toMatchObject({
+      reports: [],
+      reviewForbidden: true,
+      selectedReportId: '',
+      reviewReply: '',
+    })
+    expect(wx.previewImage).not.toHaveBeenCalled()
+  })
   const deferred = () => {
     let resolve!: (value: ReturnType<typeof report>[]) => void
     let reject!: (reason: Error) => void

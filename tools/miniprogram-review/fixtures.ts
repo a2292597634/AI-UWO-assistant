@@ -218,6 +218,7 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
         else if(action==='getReportForAdmin'||action==='getMyReport')response=data.reportId===report.reportId?success(report):data.reportId===secondReport.reportId?success(secondReport):failure('not-found');
         else if (action === 'listMyReports') response = success([report]);
         else if (action === 'listReportsForAdmin') response = success(data.status === report.status ? [report] : []);
+        else if(action==='prepareReportScreenshot')response=success({cloudPath:'officer-error-reports/'+data.nonce+data.nonce+'-'+data.index+'.'+data.suffix,fileID:null});
         else if (action === 'createReport') { report = Object.assign({}, report, data, { reportId: 'fixture-report-1', status: 'pending' }); response = success(report); }
         else if (['appendReportSupplement', 'requestReportInfo', 'acceptReport', 'rejectReport', 'markReportFixed'].indexOf(action) >= 0) {
           if (data.reportId !== report.reportId) response = failure('not-found');
