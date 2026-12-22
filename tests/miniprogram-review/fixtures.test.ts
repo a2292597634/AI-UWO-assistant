@@ -30,22 +30,85 @@ const runtime = () => {
 }
 
 describe('固定 UI fixture 安全邊界', () => {
-  it.each(['coupon-recovery', 'error-report-conflict', 'error-report-retry'] as const)(
-    '%s 在舊端或無法核對 AppID 時，先拒絕再安裝',
-    async (name) => {
-      for (const legacy of [true, false]) {
-        const state = runtime()
-        const original = state.wx.cloud
-        if (legacy)
-          Object.assign(state.wx, {
-            getAccountInfoSync: () => ({ miniProgram: { appId: 'wx8f961bcd8b26996a' } }),
-          })
-        await expect(state.evaluate(fixtureInstallSource(name))).rejects.toThrow('新端')
-        expect(state.wx.cloud).toBe(original)
-        expect(state.wx).not.toHaveProperty('__uwoReviewFixture')
-      }
-    },
-  )
+  it.each([
+    'coupon-recovery',
+    'error-report-conflict',
+    'error-report-retry',
+    'report-connection',
+    'notice-connection',
+    'notice-public-detail',
+  ] as const)('%s 在舊端或無法核對 AppID 時，先拒絕再安裝', async (name) => {
+    for (const legacy of [true, false]) {
+      const state = runtime()
+      const original = state.wx.cloud
+      if (legacy)
+        Object.assign(state.wx, {
+          getAccountInfoSync: () => ({ miniProgram: { appId: 'wx8f961bcd8b26996a' } }),
+        })
+      await expect(state.evaluate(fixtureInstallSource(name))).rejects.toThrow('新端')
+      expect(state.wx.cloud).toBe(original)
+      expect(state.wx).not.toHaveProperty('__uwoReviewFixture')
+    }
+  })
+  it('海報驗收只讀指定的公開正文，制碼、訂閱、任意 ID 及上傳不會外送', async () => {
+    const state = runtime()
+    const original = state.wx.cloud
+    const read = vi.fn().mockResolvedValue({ result: { ok: true, data: '已核對' } })
+    Object.assign(original, { init: vi.fn(), callFunction: read })
+    Object.assign(state.wx, {
+      getAccountInfoSync: () => ({ miniProgram: { appId: 'wxd0bc7afdc9cd334a' } }),
+    })
+    await state.evaluate(fixtureInstallSource('notice-public-detail'))
+    const api = state.wx.cloud as unknown as {
+      callFunction: (v: object) => Promise<unknown>
+      uploadFile: (v: object) => Promise<unknown>
+    }
+    const id = '1796885370428028800'
+    const query = { name: 'game-announcements', data: { action: 'detail', id } }
+    expect(
+      await api.callFunction({ ...query, data: { ...query.data, extra: '不送出' } }),
+    ).toMatchObject({ result: { ok: true, data: '已核對' } })
+    for (const action of ['shareCode', 'subscribe', 'cancel', 'save']) {
+      expect(await api.callFunction({ ...query, data: { action, id } })).toMatchObject({
+        result: { ok: false },
+      })
+    }
+    expect(await api.callFunction({ ...query, name: 'other' })).toMatchObject({
+      result: { ok: false },
+    })
+    expect(
+      await api.callFunction({ ...query, data: { action: 'detail', id: '0000000000000000001' } }),
+    ).toMatchObject({ result: { ok: false } })
+    await expect(api.uploadFile({})).rejects.toThrow()
+    expect(read).toHaveBeenCalledExactlyOnceWith(query)
+    await state.evaluate(fixtureRestoreSource)
+    expect(state.wx.cloud).toBe(original)
+    expect(state.realCloud).not.toHaveBeenCalled()
+    expect(state.realWrite).not.toHaveBeenCalled()
+  })
+  it.each([
+    ['report-connection', 'officer-maintenance', 'pageMyReports'],
+    ['notice-connection', 'game-announcements', 'list'],
+  ] as const)('%s 只允許列表先失敗後恢復，禁止寫入', async (name, service, action) => {
+    const state = runtime()
+    const real = state.wx.cloud
+    Object.assign(real, { init: vi.fn() })
+    Object.assign(state.wx, {
+      getAccountInfoSync: () => ({ miniProgram: { appId: 'wxd0bc7afdc9cd334a' } }),
+    })
+    await state.evaluate(fixtureInstallSource(name))
+    const cloud = state.wx.cloud as unknown as { callFunction(input: object): Promise<unknown> }
+    const call = (a: string) => cloud.callFunction({ name: service, data: { action: a } })
+    await expect(call(action)).rejects.toThrow('離線驗收中斷')
+    expect(await call('createReport')).toMatchObject({ result: { ok: false } })
+    expect(await call(action)).toMatchObject({
+      result: { ok: true, data: { items: [expect.any(Object)] } },
+    })
+    await state.evaluate(fixtureRestoreSource)
+    expect(state.wx.cloud).toBe(real)
+    expect(state.realCloud).not.toHaveBeenCalled()
+    expect(state.realWrite).not.toHaveBeenCalled()
+  })
   it.each(['error-report-conflict', 'error-report-retry'] as const)(
     '回報 %s 只操作隔離的清單、計數與證據',
     async (name) => {

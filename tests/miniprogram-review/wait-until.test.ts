@@ -83,6 +83,17 @@ describe('waitUntil 相容性與有界等待', () => {
       ['error-report-conflict', '/subpkg-maintenance/pages/work-order-review/index'],
       ['error-report-retry', '/subpkg-maintenance/pages/work-orders/index'],
     ])
+    const releaseCases = ['catalog-name-consistency', 'notice-connection', 'report-connection'].map(
+      (n) => loadScenario(resolve(directory, n + '.json')),
+    )
+    for (const scenario of releaseCases) {
+      const matches = waits.filter((s) => s.name === scenario.name)
+      expect(matches).toHaveLength(1)
+      expect(scenario.steps.filter((s) => s.action === 'screenshot')).toHaveLength(2)
+      expect(scenario.steps.filter((s) => s.action === 'assertText')).toHaveLength(
+        scenario.fixture === 'report-connection' ? 3 : 2,
+      )
+    }
     const recoveries = waits.filter((s) => s.fixture === 'coupon-recovery')
     expect(recoveries.map((s) => s.entry)).toEqual(['/subpkg-coupon/pages/settings/index'])
     const configs = waits.filter((s) => s.fixture === 'fleet-config-load')
@@ -102,6 +113,7 @@ describe('waitUntil 相容性與有界等待', () => {
       waits.filter(
         (s) =>
           s.name !== adventure.name &&
+          !releaseCases.some((scenario) => scenario.name === s.name) &&
           !configs.includes(s) &&
           !reminders.includes(s) &&
           !reports.includes(s) &&

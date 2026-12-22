@@ -21,6 +21,32 @@ const scenario = (
 })
 
 describe('小程序页面变更触发器', () => {
+  it.each(['iterate', 'final'] as const)(
+    '在 %s 中明確關聯名鑑生成邏輯，忽略單純生成物與其他工具',
+    (mode) => {
+      const generator = 'tools/data-pipeline/build-runtime-data.ts'
+      const notWatched = 'tools/data-pipeline/load-officers.ts'
+      const generated = [
+        'miniprogram/generated/catalog.js',
+        'miniprogram/subpkg-detail/details-4.js',
+      ]
+      const view = scenario('catalog-name', 1, [generator, ...generated])
+      const plan = createTriggerPlan({
+        mode,
+        changedFiles: [notWatched, generator, ...generated],
+        scenarios: [view],
+      })
+      expect(plan.pageFiles).toEqual([generator])
+      expect(plan.scenarios).toEqual([view])
+      const unmatched = mode === 'iterate' ? 'skipped' : 'blocked'
+      expect(createTriggerPlan({ mode, changedFiles: generated, scenarios: [view] }).outcome).toBe(
+        unmatched,
+      )
+      expect(createTriggerPlan({ mode, changedFiles: [generator], scenarios: [] }).outcome).toBe(
+        unmatched,
+      )
+    },
+  )
   it.each(['iterate', 'final'] as const)('混合覆蓋在 %s 逐頁阻塞並保留候選場景', (mode) => {
     const plan = createTriggerPlan({
       mode,

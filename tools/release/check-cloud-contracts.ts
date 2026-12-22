@@ -8,29 +8,46 @@ import { checkOfficerReferences, localReferences } from './officer-references'
 
 type Kind = 'references' | 'fleet'
 
-function readJson(file: string, digest?: string) {
+export function readJson(file: string, digest?: string) {
   const bytes = readFileSync(file)
   if (digest !== undefined && createHash('sha256').update(bytes).digest('hex') !== digest)
     throw Error('快照檔案與讀回記錄不一致')
   return JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, '')) as Record<string, unknown>
 }
 
-function fingerprint(value: unknown) {
+export function fingerprint(value: unknown) {
   if (typeof value !== 'string' || !/^[0-9a-f]{64}$/.test(value))
     throw Error('讀回記錄缺少檔案指紋')
   return value
 }
 
-export function cloudProject() {
-  const { appid } = readJson('project.config.json')
-  const { envId } = readJson('cloudbaserc.json')
+export function cloudProject(root = process.cwd()) {
+  const { appid } = readJson(join(root, 'project.config.json'))
+  const { envId } = readJson(join(root, 'cloudbaserc.json'))
   if (appid !== 'wxd0bc7afdc9cd334a' || envId !== CLOUDBASE_ENV_ID) throw Error('新端工程資料不符')
   return { appid, envId }
 }
 
 // 僅讀取本機輸入。兩種檢查分開執行，結果只對指定快照有效。
 export function checkSnapshot(kind: Kind, dir: string, inventoryFile?: string) {
+  return openSnapshot(dir).check(kind, inventoryFile)
+}
+
+// 同一份回執只讀取一次。組合核對時各檔即使在途中被替換，也須符合原回執的指紋。
+export function openSnapshot(dir: string) {
   const meta = readJson(join(dir, 'readback.json'))
+  return {
+    meta,
+    check: (kind: Kind, inventoryFile?: string) => checkContents(kind, dir, meta, inventoryFile),
+  }
+}
+
+function checkContents(
+  kind: Kind,
+  dir: string,
+  meta: Record<string, unknown>,
+  inventoryFile?: string,
+) {
   const { envId, appid, capturedAt } = meta
   const project = cloudProject()
   if (

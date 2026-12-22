@@ -1,3 +1,4 @@
+import { cloudProject } from './release/check-cloud-contracts'
 import { loadOfficerMasterCollections } from './data-pipeline/load-officers'
 import {
   assertProjectPath,
@@ -5,26 +6,13 @@ import {
 } from './data-pipeline/generated-output-paths'
 /** 核准維護工單同步：完整記憶體轉換、驗證、可回復原子替換與發布門禁。 */
 import { execFileSync } from 'node:child_process'
-import { createHash, randomUUID } from 'node:crypto'
-import {
-  copyFileSync,
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-  renameSync,
-  unlinkSync,
-  openSync,
-  closeSync,
-} from 'node:fs'
+import { createHash } from 'node:crypto'
+import { invokeMaintenance } from './maintenance-cloud'
+import { runWithMaintenanceLock, pathExists, manifestReceipt } from './maintenance-transaction'
+import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
-import { tmpdir } from 'node:os'
 import sharp from 'sharp'
 import { assertPortraitHasTransparency } from './asset-pipeline/portrait-transparency'
 import type {
@@ -62,13 +50,21 @@ export interface ApprovedWorkOrder {
 type Invoker = (payload: Record<string, unknown>) => Promise<unknown> | unknown
 type Gate = 'data:check' | 'data:generate' | 'assets:manifest:check' | 'verify'
 export type MaintenanceReleaseCommand = 'assets:setup' | 'assets:publish' | 'data:generate'
+interface ManifestGuard {
+  verify(): void
+  installed(digest: string): void
+}
 export interface MaintenanceSyncOptions {
   masterDir?: string
   approved?: readonly ApprovedWorkOrder[]
   syncToken?: string
   invoke?: Invoker
   runGate?: (name: Gate) => Promise<void> | void
-  publish?: (datasetVersion: string) => Promise<void> | void
+  publish?: (
+    datasetVersion: string,
+    transactionId: string,
+    guard: ManifestGuard,
+  ) => Promise<void> | void
   portraitLoader?: (order: ApprovedWorkOrder) => Promise<Buffer>
   assetStagingDir?: string
   rollbackPaths?: readonly string[]
@@ -235,6 +231,28 @@ const validateReviewed = (data: MaintenanceOfficerData): void => {
   }
 }
 
+// 先驗證整份核准清單的識別資料。新單的業務基準只在輪到該批時與主資料比對。
+function validateOrderHeaders(orders: readonly ApprovedWorkOrder[]) {
+  const seen = new Set<string>()
+  for (const order of orders) {
+    if (
+      !order ||
+      typeof order.workOrderId !== 'string' ||
+      !order.workOrderId.trim() ||
+      seen.has(order.workOrderId) ||
+      order.status !== 'approvedPendingPublish' ||
+      !Number.isSafeInteger(order.revision) ||
+      order.revision < 1 ||
+      typeof order.updatedAt !== 'string' ||
+      !Number.isFinite(Date.parse(order.updatedAt)) ||
+      !order.reviewedData ||
+      (order.portraitFileId != null && typeof order.portraitFileId !== 'string')
+    )
+      throw Error('工單狀態、版本或審核資料無效')
+    seen.add(order.workOrderId)
+  }
+}
+
 /** 不修改輸入；候選 key 僅在所屬工單內解析，完成整批後才校驗所有引用。 */
 export const applyApprovedWorkOrders = (
   input: MaintenanceMaster,
@@ -243,8 +261,8 @@ export const applyApprovedWorkOrders = (
   validateMaster(input)
   const output = structuredClone(input)
   if (orders.length === 0) return output
+  validateOrderHeaders(orders)
   const ordered = [...orders].sort((a, b) => compare(a.workOrderId, b.workOrderId))
-  const workOrderIds = new Set<string>()
   const targets = new Set<string>()
   const used = new Set(
     [...output.officers, ...output.skills, ...Object.values(output.dictionaries).flat()].map(
@@ -263,19 +281,9 @@ export const applyApprovedWorkOrders = (
       remember(kind, item.name, item.id)
   }
   for (const order of ordered) {
-    if (
-      !order.workOrderId?.trim() ||
-      workOrderIds.has(order.workOrderId) ||
-      order.status !== 'approvedPendingPublish' ||
-      !Number.isInteger(order.revision) ||
-      order.revision < 1 ||
-      !Number.isFinite(Date.parse(order.updatedAt)) ||
-      !order.reviewedData
-    )
-      throw new Error('工單狀態、版本或審核資料無效')
+    if (!order.reviewedData) throw Error('工單缺少審核資料')
     if (order.operation === 'createOfficer' && !order.portraitFileId?.trim())
       throw new Error('新增航海士缺少已上傳頭像')
-    workOrderIds.add(order.workOrderId)
     let existing: CanonicalOfficer | undefined
     let baseConflict = false
     if (order.operation === 'updateOfficer') {
@@ -450,14 +458,7 @@ const cloudData = (response: unknown): unknown => {
     )
   return response.data
 }
-const defaultInvoke: Invoker = (payload) =>
-  JSON.parse(
-    execFileSync(
-      'tcb',
-      ['fn', 'invoke', 'officer-maintenance', '--params', JSON.stringify(payload)],
-      { cwd: ROOT, encoding: 'utf8', windowsHide: true },
-    ),
-  )
+const defaultInvoke: Invoker = (payload) => invokeMaintenance(payload)
 const defaultGate = (name: Gate) => {
   execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', name], {
     cwd: ROOT,
@@ -485,9 +486,33 @@ const defaultCommand: MaintenanceCommand = (name, env = {}) => {
 export const runMaintenanceRelease = async (
   datasetVersion: string,
   command: MaintenanceCommand = defaultCommand,
+  transactionId?: string,
+  guard?: ManifestGuard,
 ): Promise<void> => {
+  const { envId } = cloudProject()
+  const origin = 'https://' + envId + '.storage.tcloudbase.com'
+  const configured = process.env
+  if (
+    (configured.CLOUDBASE_ASSET_MANIFEST_PATH !== undefined &&
+      resolve(ROOT, configured.CLOUDBASE_ASSET_MANIFEST_PATH) !==
+        join(ROOT, 'data/assets/cloudbase-manifest.json')) ||
+    (configured.CLOUDBASE_ASSET_ROOT !== undefined &&
+      resolve(ROOT, configured.CLOUDBASE_ASSET_ROOT) !== join(ROOT, 'data/assets/staging')) ||
+    configured.CLOUDBASE_ASSET_LIMIT?.trim() ||
+    (configured.CLOUDBASE_ENV_ID && configured.CLOUDBASE_ENV_ID !== envId) ||
+    (configured.CLOUDBASE_CDN_ORIGIN && configured.CLOUDBASE_CDN_ORIGIN !== origin)
+  )
+    throw new Error('發布環境、清單或暫存路徑超出維護回復範圍')
   await command('assets:setup')
-  await command('assets:publish', { CLOUDBASE_CONTENT_VERSION: datasetVersion })
+  guard?.verify()
+  await command('assets:publish', {
+    CLOUDBASE_CONTENT_VERSION: datasetVersion,
+    CLOUDBASE_ENV_ID: envId,
+    CLOUDBASE_CDN_ORIGIN: origin,
+    ...(transactionId ? { UWO_MAINTENANCE_OPERATION: transactionId } : {}),
+  })
+  if (guard && transactionId)
+    guard.installed(readFileSync(manifestReceipt(ROOT, transactionId), 'utf8'))
   await command('data:generate')
 }
 
@@ -517,12 +542,14 @@ const stagePortraits = async (
   orders: readonly ApprovedWorkOrder[],
   stagingDir: string,
   loader: (order: ApprovedWorkOrder) => Promise<Buffer>,
+  beforeWrite: () => void,
 ): Promise<void> => {
   const portraitOrders = orders.filter(
     (order) => order.operation === 'createOfficer' || order.portraitFileId,
   )
   if (portraitOrders.length === 0) return
-  mkdirSync(stagingDir, { recursive: true })
+  // 原始目錄保持不動，全部下載和轉檔成功後才比對快照並寫入。
+  const prepared: { file: string; png: Buffer }[] = []
   for (const order of portraitOrders) {
     const officer =
       result.officers.find((item) => item.sourceRefs.workOrderId === order.workOrderId) ??
@@ -539,81 +566,45 @@ const stagePortraits = async (
     await assertPortraitHasTransparency(input, `工單 ${order.workOrderId}`)
     const png = await sharp(input).png({ compressionLevel: 9, effort: 10 }).toBuffer()
     if (png.length > 512 * 1024) throw new Error(`工單 ${order.workOrderId} 頭像不可超過 512 KB`)
-    writeFileSync(join(stagingDir, `${officer.id}.png`), png)
+    const file = assertProjectPath(stagingDir, join(stagingDir, `${officer.id}.png`))
+    prepared.push({ file, png })
   }
+  beforeWrite()
+  mkdirSync(stagingDir, { recursive: true })
+  for (const { file, png } of prepared) writeFileSync(assertProjectPath(stagingDir, file), png)
 }
 const MASTER_NAMES = ['officers', 'skills', 'dictionaries', 'dataset'] as const
-
-interface RollbackSnapshot {
-  sourcePath: string
-  backupPath: string
-  existed: boolean
-}
-
-const snapshotPaths = (
-  paths: readonly string[],
-  projectRoot: string,
-): { root: string; projectRoot: string; entries: RollbackSnapshot[] } => {
-  const root = mkdtempSync(join(tmpdir(), 'uwo-maintenance-rollback-'))
-  const entries = paths.map((rawPath, index) => {
-    const sourcePath = assertProjectPath(projectRoot, rawPath)
-    const backupPath = join(root, String(index))
-    const existed = existsSync(sourcePath)
-    if (existed) {
-      if (statSync(sourcePath).isDirectory()) cpSync(sourcePath, backupPath, { recursive: true })
-      else copyFileSync(sourcePath, backupPath)
-    }
-    return { sourcePath, backupPath, existed }
-  })
-  return { root, projectRoot, entries }
-}
-
-const restorePaths = (snapshot: {
-  projectRoot: string
-  entries: readonly RollbackSnapshot[]
-}): void => {
-  for (const entry of snapshot.entries) {
-    const sourcePath = assertProjectPath(snapshot.projectRoot, entry.sourcePath)
-    rmSync(sourcePath, { recursive: true, force: true })
-    if (!entry.existed) continue
-    if (statSync(entry.backupPath).isDirectory())
-      cpSync(entry.backupPath, entry.sourcePath, { recursive: true })
-    else {
-      mkdirSync(dirname(entry.sourcePath), { recursive: true })
-      copyFileSync(entry.backupPath, entry.sourcePath)
-    }
-  }
-}
 
 /** 所有暫存檔先寫完才替換；失敗時回復已替換檔案，鎖防止同步器並行覆寫。 */
 export const runMaintenanceSync = async (options: MaintenanceSyncOptions = {}) => {
   const masterDir = resolve(options.masterDir ?? join(ROOT, 'data/master'))
   const invoke = options.invoke ?? defaultInvoke
+  if (
+    !options.invoke &&
+    (options.approved === undefined || options.publish) &&
+    masterDir !== resolve(ROOT, 'data/master')
+  )
+    throw Error('同步的主資料目錄與工程不符')
   if ((options.approved === undefined || options.publish) && !options.syncToken?.trim())
     throw new Error('缺少 OFFICER_SYNC_TOKEN')
-  const fetched =
-    options.approved ??
-    cloudData(await invoke({ action: 'listApprovedForSync', syncToken: options.syncToken }))
-  if (!Array.isArray(fetched)) throw new Error('核准工單清單格式無效')
   const projectRoot =
     basename(masterDir) === 'master' && basename(dirname(masterDir)) === 'data'
       ? resolve(masterDir, '../..')
       : masterDir
   const rollbackPaths = options.rollbackPaths ?? getMaintenanceRollbackPaths(projectRoot)
   for (const path of rollbackPaths) assertProjectPath(projectRoot, path)
-  const lockPath = join(masterDir, '.maintenance-sync.lock')
-  const lock = openSync(lockPath, 'wx')
-  const transaction = randomUUID()
-  const replacements: {
-    path: string
-    temp: string
-    backup: string
-    existed: boolean
-    replaced: boolean
-  }[] = []
-  const workspaceSnapshot = snapshotPaths(rollbackPaths, projectRoot)
-  let publishedSuccessfully = false
-  try {
+  const stagingDir = assertProjectPath(
+    projectRoot,
+    resolve(options.assetStagingDir ?? join(projectRoot, 'data/assets/staging')),
+  )
+  return runWithMaintenanceLock(projectRoot, masterDir, async (tx) => {
+    const fetched =
+      options.approved ??
+      cloudData(await invoke({ action: 'listApprovedForSync', syncToken: options.syncToken }))
+    if (!Array.isArray(fetched)) throw new Error('核准工單清單格式無效')
+    tx.observeMaster(
+      [...MASTER_NAMES, 'custom-officers'].map((name) => join(masterDir, name + '.json')),
+    )
     const collections = loadOfficerMasterCollections(masterDir)
     const master = {
       ...Object.fromEntries(
@@ -624,25 +615,111 @@ export const runMaintenanceSync = async (options: MaintenanceSyncOptions = {}) =
       ),
       officers: [...collections.official, ...collections.custom],
     } as unknown as MaintenanceMaster
-    const result = applyApprovedWorkOrders(master, fetched as ApprovedWorkOrder[])
-    if (fetched.length === 0) return { master: result, published: [] as string[] }
-    const dataChanged = !isDeepStrictEqual(result, master)
-    const portraitOrders = (fetched as ApprovedWorkOrder[]).filter(
+    const all = fetched as ApprovedWorkOrder[]
+    validateOrderHeaders(all)
+    if (!all.length)
+      return {
+        master: applyApprovedWorkOrders(master, []),
+        published: [] as string[],
+        deferred: [] as string[],
+      }
+    const receipts = assertProjectPath(projectRoot, join(projectRoot, 'artifacts/maintenance-sync'))
+    const ticket = (
+      order: ApprovedWorkOrder,
+      type: 'release' | 'marked',
+      version = master.dataset.contentVersion,
+    ) => {
+      const key = createHash('sha256')
+        .update(
+          JSON.stringify([
+            version,
+            order.workOrderId,
+            order.revision,
+            order.updatedAt,
+            order.portraitFileId ?? null,
+            type,
+          ]),
+        )
+        .digest('hex')
+      const path = assertProjectPath(projectRoot, join(receipts, key + '.ok'))
+      return {
+        key,
+        path,
+        waiting: assertProjectPath(projectRoot, join(receipts, key + '.pending')),
+      }
+    }
+    // 純頭像更新可能沿用資料集版本，必須同時核對已確認的完整清單位元組。
+    const manifestFile = join(projectRoot, 'data/assets/cloudbase-manifest.json')
+    const releaseProof = (key: string) => {
+      const file = assertProjectPath(projectRoot, manifestFile)
+      if (!pathExists(file)) throw Error('發佈清單缺失，禁止補標記')
+      return JSON.stringify({
+        key,
+        manifestSha256: createHash('sha256').update(readFileSync(file)).digest('hex'),
+      })
+    }
+    const receipt = (
+      order: ApprovedWorkOrder,
+      type: 'release' | 'marked',
+      version = master.dataset.contentVersion,
+    ) => {
+      const { key, path } = ticket(order, type, version)
+      if (pathExists(path)) {
+        const expected = type === 'release' ? releaseProof(key) : key
+        if (readFileSync(path, 'utf8') !== expected)
+          throw Error('發佈回執或清單不符，請核對 ' + path)
+        return true
+      }
+      return false
+    }
+    // 補標與新發布分開。新單即使只換頭像、資料版本相同，也不能先換掉舊單所綁定的清單。
+    const remaining = options.publish ? all.filter((order) => !receipt(order, 'marked')) : [...all]
+    if (!remaining.length) return { master, published: [] as string[], deferred: [] as string[] }
+    const pending = options.publish
+      ? remaining.filter((order) => {
+          if (receipt(order, 'release')) return true
+          // 加入新單可令計算出的資料集版本改變，仍須先核實目前版本尚未完成的交接。
+          if (
+            pathExists(ticket(order, 'release').waiting) ||
+            pathExists(ticket(order, 'marked').waiting)
+          )
+            throw Error('上次發佈結果待確認，請先核對 ' + receipts)
+          return false
+        })
+      : []
+    const deferred = pending.length
+      ? remaining.filter((o) => !pending.includes(o)).map((o) => o.workOrderId)
+      : []
+    const orders = (pending.length ? pending : remaining).sort((a, b) =>
+      compare(a.workOrderId, b.workOrderId),
+    )
+    const result = applyApprovedWorkOrders(master, orders)
+    const version = result.dataset.contentVersion
+    const releaseTickets =
+      options.publish && !pending.length ? orders.map((o) => ticket(o, 'release', version)) : []
+    const needsRelease = releaseTickets.length > 0
+    if (
+      options.publish &&
+      ((pending.length && !isDeepStrictEqual(result, master)) ||
+        (version !== master.dataset.contentVersion &&
+          orders.some((o) => receipt(o, 'release', version))))
+    )
+      throw Error('主資料已變更，請先核對既有發佈回執')
+    for (const { waiting } of releaseTickets) {
+      if (pathExists(waiting)) throw Error('上次發佈結果待確認，請先核對 ' + waiting)
+    }
+    tx.snapshot([...releaseTickets.map((r) => r.waiting), ...rollbackPaths, stagingDir])
+    const portraitOrders = orders.filter(
       (order) => order.operation === 'createOfficer' || order.portraitFileId,
     )
-    if (portraitOrders.length > 0) {
+    if ((!options.publish || needsRelease) && portraitOrders.length > 0) {
       const loader =
         options.portraitLoader ??
         (masterDir === resolve(join(ROOT, 'data/master'))
           ? (order: ApprovedWorkOrder) => portraitFromCloud(order, options.syncToken!, invoke)
           : undefined)
       if (!loader) throw new Error('新增航海士同步缺少頭像下載器')
-      await stagePortraits(
-        result,
-        fetched as ApprovedWorkOrder[],
-        resolve(options.assetStagingDir ?? join(ROOT, 'data/assets/staging')),
-        loader,
-      )
+      await stagePortraits(result, orders, stagingDir, loader, tx.beforeFirstWrite(stagingDir))
     }
     const writeback = {
       ...result,
@@ -655,84 +732,120 @@ export const runMaintenanceSync = async (options: MaintenanceSyncOptions = {}) =
     }
     for (const name of [...MASTER_NAMES, 'custom-officers'] as const) {
       const path = join(masterDir, `${name}.json`)
-      const existed = existsSync(path)
+      const existed = pathExists(path)
       if (
         (!existed && name === 'custom-officers' && writeback[name].length === 0) ||
         (existed && isDeepStrictEqual(readJson(path), writeback[name]))
       )
         continue
-      const temp = `${path}.${transaction}.tmp`
-      const backup = `${path}.${transaction}.backup`
-      replacements.push({ path, temp, backup, existed, replaced: false })
-      writeFileSync(temp, JSON.stringify(writeback[name], null, 2) + '\n', { flag: 'wx' })
-      if (existed) writeFileSync(backup, readFileSync(path), { flag: 'wx' })
+      tx.replace(path, JSON.stringify(writeback[name], null, 2) + '\n')
     }
-    for (const file of replacements) {
-      renameSync(file.temp, file.path)
-      file.replaced = true
-    }
+    tx.apply()
     const gate = options.runGate ?? defaultGate
     await gate('data:check')
-    if (options.publish && dataChanged) {
-      await options.publish(result.dataset.contentVersion)
-      await gate('assets:manifest:check')
-      await gate('verify')
-      publishedSuccessfully = true
-    } else if (options.publish) {
-      // 剩餘工單若已在上一輪寫入，重試只需驗證並補回寫，不重複發布資產。
-      await gate('assets:manifest:check')
-      await gate('verify')
-      publishedSuccessfully = true
-    } else {
-      await gate('data:generate')
-      await gate('assets:manifest:check')
-      await gate('verify')
-    }
+    tx.verify()
+    if (options.publish) {
+      if (needsRelease) {
+        mkdirSync(receipts, { recursive: true })
+        for (const { key, waiting } of releaseTickets) {
+          writeFileSync(waiting, key, { flag: 'wx' })
+          if (readFileSync(waiting, 'utf8') !== key) throw Error('發佈記錄寫入不完整')
+        }
+        await options.publish(version, tx.id, {
+          verify: () => tx.verify(),
+          installed: (digest) => tx.manifestInstalled(digest),
+        })
+      }
+    } else await gate('data:generate')
+    await gate('assets:manifest:check')
+    await gate('verify')
+    tx.verify()
     const published: string[] = []
     if (options.publish) {
-      for (const order of [...(fetched as ApprovedWorkOrder[])].sort((a, b) =>
-        compare(a.workOrderId, b.workOrderId),
-      )) {
-        cloudData(
-          await invoke({
-            action: 'markPublished',
-            syncToken: options.syncToken,
-            workOrderId: order.workOrderId,
-            revision: order.revision,
-            updatedAt: order.updatedAt,
-            datasetVersion: result.dataset.contentVersion,
-          }),
+      // 確認通過完整門禁後才允許標記。回寫失敗時保留已發布的版本及已確認回執。
+      const proofs = releaseTickets.map(({ key }) => releaseProof(key))
+      tx.verify()
+      tx.commit()
+      for (const [index, { waiting, path, key }] of releaseTickets.entries()) {
+        if (readFileSync(assertProjectPath(projectRoot, waiting), 'utf8') !== key)
+          throw Error('發佈回執待確認，請核對 ' + waiting)
+        const proof = proofs[index]!
+        writeFileSync(assertProjectPath(projectRoot, path), proof, { flag: 'wx', flush: true })
+        if (readFileSync(path, 'utf8') !== proof) throw Error('發佈回執寫入失敗，請核對 ' + path)
+      }
+      for (const order of orders) {
+        if (receipt(order, 'marked', version)) continue
+        tx.verify()
+        if (!receipt(order, 'release', version)) throw Error('發佈回執缺失，禁止補標記')
+        const complete = ticket(order, 'release', version)
+        if (pathExists(complete.waiting)) {
+          if (readFileSync(complete.waiting, 'utf8') !== complete.key)
+            throw Error('待確認發佈回執不符，請核對 ' + complete.waiting)
+          unlinkSync(complete.waiting)
+        }
+        const { key, path, waiting } = ticket(order, 'marked', version)
+        if (pathExists(waiting)) {
+          // 正式重試重新取得雲端核准清單，以原修訂號確認仍可標記，靜態樣本不可代替這一步。
+          if (options.approved !== undefined || readFileSync(waiting, 'utf8') !== key)
+            throw Error('工單回寫待確認，請先核對 ' + waiting)
+        } else writeFileSync(waiting, key, { flag: 'wx' })
+        if (readFileSync(waiting, 'utf8') !== key)
+          throw Error('工單回寫記錄不完整，請核對 ' + waiting)
+        const response = await invoke({
+          action: 'markPublished',
+          syncToken: options.syncToken,
+          workOrderId: order.workOrderId,
+          revision: order.revision,
+          updatedAt: order.updatedAt,
+          datasetVersion: result.dataset.contentVersion,
+        })
+        if (
+          plain(response) &&
+          response.ok === false &&
+          ['conflict', 'invalid-state', 'invalid-data', 'not-found', 'forbidden'].includes(
+            String(response.code),
+          )
         )
+          try {
+            unlinkSync(waiting)
+          } catch (error) {
+            throw Object.assign(
+              new Error(
+                '雲端同步失敗 ' + String(response.code) + '，清理待確認記錄失敗 ' + waiting,
+              ),
+              { cause: error },
+            )
+          }
+        const acknowledgement = cloudData(response)
+        if (
+          !plain(acknowledgement) ||
+          acknowledgement.status !== 'published' ||
+          acknowledgement.workOrderId !== order.workOrderId ||
+          acknowledgement.publishedDatasetVersion !== version
+        )
+          throw Error('雲端回執與本次工單不符，請核對發布狀態')
+        renameSync(waiting, path)
         published.push(order.workOrderId)
       }
     }
-    return { master: result, published }
-  } catch (error) {
-    if (!publishedSuccessfully) {
-      restorePaths(workspaceSnapshot)
-      for (const file of [...replacements].reverse())
-        if (file.replaced) {
-          if (file.existed) renameSync(file.backup, file.path)
-          else unlinkSync(file.path)
-        }
-    }
-    throw error
-  } finally {
-    for (const file of replacements)
-      for (const path of [file.temp, file.backup]) if (existsSync(path)) unlinkSync(path)
-    closeSync(lock)
-    unlinkSync(lockPath)
-    rmSync(workspaceSnapshot.root, { recursive: true, force: true })
-  }
+    return { master: result, published, deferred }
+  })
 }
 
 // CLI 是正式 maintenance 發布入口：資產、生成與完整門禁成功後才回寫 published。
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   runMaintenanceSync({
     syncToken: process.env.OFFICER_SYNC_TOKEN,
-    publish: (datasetVersion) => runMaintenanceRelease(datasetVersion),
+    publish: (datasetVersion, transactionId, guard) =>
+      runMaintenanceRelease(datasetVersion, defaultCommand, transactionId, guard),
   })
     .then((result) => {
+      if (result.deferred.length)
+        console.log(
+          '已優先補標上次發布。另有 ' +
+            result.deferred.length +
+            ' 份新工單留待下一批，請重新讀取核准清單後同步。',
+        )
       console.log(
         `同步完成：${result.master.dataset.contentVersion}；標記發布 ${result.published.length} 份工單`,
       )

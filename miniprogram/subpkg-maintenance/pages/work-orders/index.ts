@@ -10,6 +10,7 @@ import {
 } from '../../../runtime/officer-error-report-service'
 import { chooseReportImages, ReportEdit } from '../../../runtime/report-edit'
 import { foreground, inVisit, markLocalOperation, type Visit } from '../../../runtime/foreground'
+import { retryCloudInitialization } from '../../../runtime/shared-cloud-client'
 import { getCatalog } from '../../../runtime/main-data-store'
 
 const STATUS_LABELS: Readonly<Record<OfficerErrorReportStatus, string>> = {
@@ -90,7 +91,30 @@ Page({
     wx.setNavigationBarTitle({ title: '我的回報' })
   },
 
+  hidden: false,
+  readEpoch: 0,
+  currentRead(visit: Visit) {
+    const epoch = this.readEpoch
+    return () => !this.disposed && !this.hidden && epoch === this.readEpoch && inVisit(visit)
+  },
+
+  onHide() {
+    // 頁面跳轉不一定觸發應用退到背景。讓原先的讀取與權限查詢失效，保留未送出的草稿。
+    this.hidden = true
+    this.readEpoch++
+    this.reconnecting = false
+  },
+
   onShow() {
+    if (this.hidden) {
+      this.hidden = false
+      this.setData({
+        loading: false,
+        checkingAdmin: false,
+        adminReviewVisible: false,
+        adminReviewCount: 0,
+      })
+    }
     if (this.lastVisit && !inVisit(this.lastVisit)) {
       // 保留尚未送出的編輯，雲端確認仍可補充同一張工單後才再顯示。
       this.setData({
@@ -133,7 +157,7 @@ Page({
 
   async loadReports(more = false) {
     const visit = foreground()
-    const current = () => !this.disposed && inVisit(visit)
+    const current = this.currentRead(visit)
     if (!current() || this.data.loading || this.data.submittingSupplement) return
     this.lastVisit = visit
     this.setData({ loading: true, loadError: '' })
@@ -195,7 +219,7 @@ Page({
 
   async onReadReport(event: WechatMiniprogram.BaseEvent) {
     const visit = foreground()
-    const current = () => !this.disposed && inVisit(visit)
+    const current = this.currentRead(visit)
     const id = String(event.currentTarget.dataset['id'] ?? '')
     if (
       !current() ||
@@ -224,7 +248,8 @@ Page({
   async checkAdminPermission() {
     if (this.data.checkingAdmin) return
     const visit = foreground()
-    const current = () => !this.disposed && inVisit(visit)
+    const current = this.currentRead(visit)
+    if (!current()) return
     this.setData({ checkingAdmin: true })
     try {
       const count = await getOfficerErrorReportService().countPending()
@@ -236,8 +261,26 @@ Page({
     }
   },
 
-  onRetry() {
-    void this.loadReports()
+  reconnecting: false,
+  async onRetry() {
+    if (this.reconnecting || this.data.loading || this.disposed) return
+    const visit = foreground()
+    const current = this.currentRead(visit)
+    if (!current() || (this.lastVisit && !inVisit(this.lastVisit))) return
+    const epoch = this.readEpoch
+    this.reconnecting = true
+    try {
+      await retryCloudInitialization()
+    } catch {
+      if (current()) this.setData({ loadError: '雲端連線尚未恢復，請核對網路後再試。' })
+      return
+    } finally {
+      if (epoch === this.readEpoch) this.reconnecting = false
+    }
+    if (!current()) return
+    // 權限查詢另有去重，不影響列表再次重試。
+    void this.checkAdminPermission()
+    await this.loadReports()
   },
 
   onNewReport() {

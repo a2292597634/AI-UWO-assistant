@@ -18,7 +18,7 @@ export interface Visit {
 const initial: Visit = { id: {}, visible: true }
 const visits = new WeakMap<object, { current: Visit; storage: unknown }>()
 // 同一 wx 物件可以重新綁定本機資料區。比較已登記的存取方法，不呼叫 getter 或讀取使用者資料。
-function storageAdapter() {
+export function storageAdapter() {
   try {
     const d = Object.getOwnPropertyDescriptor(wx, 'getStorageSync')
     return d?.get ?? d?.value

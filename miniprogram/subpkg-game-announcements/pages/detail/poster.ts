@@ -1,4 +1,4 @@
-import { announcements } from '../../reading'
+import type { announcements } from '../../reading'
 import { getShareCode } from '../../../runtime/game-announcements-service'
 
 export function posterLines(
@@ -41,17 +41,30 @@ function loadImage(canvas: WechatMiniprogram.Canvas, src: string) {
   })
 }
 
-async function renderPoster(canvas: WechatMiniprogram.Canvas, id: string, title: string) {
+async function renderPoster(
+  canvas: WechatMiniprogram.Canvas,
+  id: string,
+  title: string,
+  reader: ReturnType<typeof announcements>,
+) {
+  // 畫布和制碼皆可晚於切換資料區。延用發起時的讀取器，禁止在另一區繼續操作。
+  const check = () => {
+    if (!reader.isCurrent()) throw Error('公告請求已失效')
+  }
+  check()
   canvas.width = 750
   canvas.height = 990
   const ctx = canvas.getContext('2d')
-  const reader = announcements()
   const [cover, code] = await Promise.all([
     loadImage(canvas, '/assets/ui/home-share-chat.jpg'),
     getShareCode({ target: 'announcement', id }, (error) => reader.invalidate(id, error)).then(
-      (src) => loadImage(canvas, src),
+      (src) => {
+        check()
+        return loadImage(canvas, src)
+      },
     ),
   ])
+  check()
   ctx.fillStyle = '#F5EFE0'
   ctx.fillRect(0, 0, 750, 990)
   ctx.fillStyle = '#26332F'
@@ -83,6 +96,7 @@ async function renderPoster(canvas: WechatMiniprogram.Canvas, id: string, title:
       resolve()
     })
   })
+  check()
   const file = await new Promise<string>((resolve, reject) => {
     wx.canvasToTempFilePath({
       canvas,
@@ -100,6 +114,7 @@ export async function createAnnouncementPoster(
   query: WechatMiniprogram.SelectorQuery,
   id: string,
   title: string,
+  reader: ReturnType<typeof announcements>,
 ) {
   const task = new Promise<WechatMiniprogram.Canvas>((resolve, reject) => {
     query
@@ -110,7 +125,7 @@ export async function createAnnouncementPoster(
         if (canvas) resolve(canvas)
         else reject(new Error('无法加载画布'))
       })
-  }).then((canvas) => renderPoster(canvas, id, title))
+  }).then((canvas) => renderPoster(canvas, id, title, reader))
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     return await Promise.race([

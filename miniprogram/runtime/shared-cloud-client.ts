@@ -1,3 +1,4 @@
+import { foreground, inVisit } from './foreground'
 import { CLOUDBASE_ENV_ID, LEGACY_CLOUDBASE_ENV_ID } from './cloudbase-config'
 
 interface FunctionInput {
@@ -10,6 +11,7 @@ interface UploadInput {
 }
 export interface CloudConnection {
   init(): Promise<void>
+  retryInitialization(): Promise<void>
   callFunction(input: FunctionInput): Promise<ICloud.CallFunctionResult>
   uploadFile(input: UploadInput): Promise<ICloud.UploadFileResult>
 }
@@ -25,6 +27,21 @@ const functions = new Set([
   'major-event-reminder',
 ])
 
+function temporaryFailure(error: unknown) {
+  if (!error || typeof error !== 'object') return false
+  const { code, errCode, errMsg } = error as { code?: unknown; errCode?: unknown; errMsg?: unknown }
+  if (errCode !== undefined) return false
+  if (code !== undefined)
+    return (
+      typeof code === 'string' &&
+      ['ETIMEDOUT', 'ECONNRESET', 'ENETUNREACH', 'ENETDOWN', 'EAI_AGAIN'].includes(code)
+    )
+  return (
+    typeof errMsg === 'string' &&
+    /^cloud\.init:fail (?:timeout|network (?:timeout|unavailable))$/i.test(errMsg)
+  )
+}
+
 export const createCloudConnection = (appId: string): CloudConnection => {
   if (appId !== RESOURCE_APP_ID && appId !== CONSUMER_APP_ID) {
     throw unavailable()
@@ -32,10 +49,21 @@ export const createCloudConnection = (appId: string): CloudConnection => {
   const env = appId === CONSUMER_APP_ID ? CLOUDBASE_ENV_ID : LEGACY_CLOUDBASE_ENV_ID
   let ready: Promise<void> | undefined
   let initialized = false
+  let retryable = false
+  let recovering = false
+  const runtime = wx
+  let bound = typeof runtime.getAccountInfoSync === 'function'
+  const sameApp = () => {
+    if (runtime !== wx) return false
+    if (typeof wx.getAccountInfoSync !== 'function') return !bound
+    bound = true
+    return wx.getAccountInfoSync().miniProgram.appId === appId
+  }
   const init = (): Promise<void> => {
-    // 保留失敗的初始化結果，禁止切換環境或自動重送業務寫入。
+    // 一般呼叫永遠沿用既有結果。只有使用者點選重試，且已確認是短暫故障時才重新初始化。
     if (!ready) {
       try {
+        if (!sameApp()) throw unavailable()
         const pending: void | Promise<void> = wx.cloud.init({ env })
         initialized = pending === undefined
         ready = Promise.resolve(pending).then(() => {
@@ -44,26 +72,53 @@ export const createCloudConnection = (appId: string): CloudConnection => {
       } catch (error) {
         ready = Promise.reject(error)
       }
+      void ready.then(
+        () => {
+          recovering = false
+        },
+        (error: unknown) => {
+          retryable = temporaryFailure(error)
+          recovering = false
+        },
+      )
     }
     return ready
   }
   return {
     init,
+    async retryInitialization() {
+      if (!sameApp()) throw unavailable()
+      if (!retryable || appId !== CONSUMER_APP_ID) return ready
+      ready = undefined
+      retryable = false
+      recovering = true
+      return init()
+    },
     async callFunction({ name, data }) {
       const isNewAppAnnouncement =
         appId === CONSUMER_APP_ID &&
         (name === 'game-announcements' || name === 'game-announcement-subscriptions')
       if (!functions.has(name) && !isNewAppAnnouncement) throw unavailable()
-      if (appId === CONSUMER_APP_ID && !ready) init()
-      if (ready && !initialized) await ready
+      if (recovering || !sameApp()) throw unavailable()
+      if (!initialized) {
+        const visit = foreground()
+        if (appId === CONSUMER_APP_ID && !ready) init()
+        if (ready && !initialized) await ready
+        if (!sameApp() || !inVisit(visit)) throw unavailable()
+      }
       return wx.cloud.callFunction({ name, data })
     },
     async uploadFile({ cloudPath, filePath }) {
       if (!/^officer-error-reports\/\d+-[0-2]\.(png|jpg)$/.test(cloudPath)) {
         throw unavailable()
       }
-      if (appId === CONSUMER_APP_ID && !ready) init()
-      if (ready && !initialized) await ready
+      if (recovering || !sameApp()) throw unavailable()
+      if (!initialized) {
+        const visit = foreground()
+        if (appId === CONSUMER_APP_ID && !ready) init()
+        if (ready && !initialized) await ready
+        if (!sameApp() || !inVisit(visit)) throw unavailable()
+      }
       return wx.cloud.uploadFile({ cloudPath, filePath })
     },
   }
@@ -85,6 +140,10 @@ const currentConnection = (): CloudConnection => {
 }
 
 export const initializeCloudConnection = async (): Promise<void> => currentConnection().init()
+// 僅供明確點按「重試」的讀取入口。此處不接收任何業務 payload。
+export async function retryCloudInitialization() {
+  await connections.get(wx)?.retryInitialization()
+}
 export const callSharedCloudFunction = (
   input: FunctionInput,
 ): Promise<ICloud.CallFunctionResult> => {

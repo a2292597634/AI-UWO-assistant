@@ -1,0 +1,54 @@
+{
+  "name": "公告列表暫時失敗後僅重讀當頁",
+  "entry": "/subpkg-game-announcements/pages/list/index",
+  "fixture": "notice-connection",
+  "watchPaths": [
+    "miniprogram/runtime/shared-cloud-client.ts",
+    "miniprogram/subpkg-game-announcements/pages/list/index.ts",
+    "tools/miniprogram-review/fixtures.ts"
+  ],
+  "state": "normal",
+  "devices": ["iphone-small", "iphone-standard", "android-large"],
+  "steps": [
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".notice-state button",
+        "equals": "重試"
+      },
+      "timeoutMs": 15000
+    },
+    {
+      "action": "assertText",
+      "selector": ".notice-state button",
+      "equals": "重試"
+    },
+    {
+      "action": "screenshot",
+      "name": "notice-connection-error"
+    },
+    {
+      "action": "tap",
+      "selector": ".notice-state button"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".notice-row__title",
+        "equals": "維護公告"
+      },
+      "timeoutMs": 15000
+    },
+    {
+      "action": "assertText",
+      "selector": ".notice-row__title",
+      "equals": "維護公告"
+    },
+    {
+      "action": "screenshot",
+      "name": "notice-connection-restored"
+    }
+  ]
+}

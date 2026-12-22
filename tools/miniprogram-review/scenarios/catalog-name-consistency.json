@@ -1,0 +1,66 @@
+{
+  "name": "維托里奧的搜尋姓名與詳情一致",
+  "entry": "/pages/catalog/index",
+  "watchPaths": [
+    "miniprogram/pages/catalog/",
+    "miniprogram/subpkg-detail/pages/detail/",
+    "miniprogram/domain/catalog-query.ts",
+    "data/master/officers.json",
+    "data/master/custom-officers.json",
+    "tools/data-pipeline/build-runtime-data.ts"
+  ],
+  "state": "normal",
+  "devices": ["iphone-small", "iphone-standard", "android-large"],
+  "steps": [
+    {
+      "action": "input",
+      "selector": ".catalog-page__search-input",
+      "value": "維托里奧·薩托里"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".catalog-page__officer-name",
+        "equals": "維托里奧·薩托里"
+      },
+      "timeoutMs": 15000
+    },
+    {
+      "action": "assertText",
+      "selector": ".catalog-page__officer-name",
+      "equals": "維托里奧·薩托里"
+    },
+    {
+      "action": "screenshot",
+      "name": "catalog-name-result"
+    },
+    {
+      "action": "tap",
+      "selector": ".catalog-page__officer-row"
+    },
+    {
+      "action": "waitUntil",
+      "condition": { "kind": "page", "path": "/subpkg-detail/pages/detail/index" },
+      "timeoutMs": 15000
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".dossier-name",
+        "equals": "維托里奧·薩托里"
+      },
+      "timeoutMs": 15000
+    },
+    {
+      "action": "assertText",
+      "selector": ".dossier-name",
+      "equals": "維托里奧·薩托里"
+    },
+    {
+      "action": "screenshot",
+      "name": "catalog-name-detail"
+    }
+  ]
+}

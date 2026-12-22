@@ -1,3 +1,12 @@
+import { createPgAssets } from './pg-assets'
+import { CLOUDBASE_ENV_ID } from '../../miniprogram/runtime/cloudbase-config'
+
+import type {
+  AssetReleasePlan,
+  PublishedAssetManifest,
+  AssetReleasePlanAsset,
+  PublishedAsset,
+} from './cloudbase-manifest'
 export interface CloudBaseCommandResult {
   code: number
   stdout: string
@@ -17,6 +26,14 @@ export interface CloudBaseUploadInput {
 }
 
 export interface CloudBaseCli {
+  inspectAssets?(plan: AssetReleasePlan | PublishedAssetManifest): Promise<{
+    existing: Map<string, string>
+    tags: Map<string, string>
+    present: (AssetReleasePlanAsset | PublishedAsset)[]
+    listed: number
+    base: string
+    sendMissing?: (input: CloudBaseUploadInput) => Promise<void>
+  }>
   assertPublicReadAdminWrite?(): Promise<void>
   assertCloudPathAbsent?(cloudPath: string): Promise<void>
   assertCloudPrefixAbsent?(cloudPathPrefix: string): Promise<void>
@@ -92,6 +109,7 @@ export const createCloudBaseCli = ({
   run,
 }: CloudBaseCliOptions): CloudBaseCli => {
   if (!envId.trim()) throw new Error('CloudBase CLI requires an environment ID')
+  if (envId === CLOUDBASE_ENV_ID) return createPgAssets(command, run)
 
   const execute = async (args: readonly string[]): Promise<CloudBaseCommandResult> =>
     run(command, args)
@@ -121,9 +139,20 @@ export const createCloudBaseCli = ({
     const entries = payload.data
     const count = Array.isArray(entries)
       ? entries.length
-      : entries && typeof entries === 'object' && 'total' in entries
-        ? Number(entries.total)
-        : 0
+      : entries &&
+          typeof entries === 'object' &&
+          Object.keys(entries).length === 1 &&
+          'total' in entries
+        ? entries.total
+        : null
+    if (
+      typeof count !== 'number' ||
+      !Number.isSafeInteger(count) ||
+      count < 0 ||
+      payload.error ||
+      payload.success === false
+    )
+      throw new Error('無法確認舊版素材目錄是否空白')
     if (count > 0) {
       throw new Error(
         `CloudBase path prefix already contains objects and cannot be overwritten: ${cloudPathPrefix}`,
