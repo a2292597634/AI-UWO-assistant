@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const service = vi.hoisted(() => ({
   listAdmin: vi.fn(),
+  pageAdmin: vi.fn(),
+  detail: vi.fn(),
   requestInfo: vi.fn(),
   accept: vi.fn(),
   reject: vi.fn(),
@@ -32,6 +34,8 @@ interface TestPage {
       }>
     }>
     selectedReportId: string
+    nextCursor: string | null
+    comparison: { latestReply: string; latestRevision: number; originalRevision: number } | null
     reviewReply: string
     datasetVersion: string
     loading: boolean
@@ -42,6 +46,8 @@ interface TestPage {
   }
   setData(update: Record<string, unknown>): void
   loadReports(): Promise<void>
+  onLoadMore(): Promise<void>
+  onConfirmMerge(): void
   onReturnToMyReports(): void
   onStatusTap(event: WechatMiniprogram.BaseEvent): void
   onUnload(): void
@@ -103,10 +109,169 @@ beforeEach(() => {
   vi.resetModules()
   vi.resetAllMocks()
   service.listAdmin.mockResolvedValue([report()])
+  service.pageAdmin.mockImplementation(async (status) => ({
+    items: await service.listAdmin(status),
+    nextCursor: null,
+  }))
 })
 afterEach(() => vi.unstubAllGlobals())
 
 describe('管理員錯誤回報審核', () => {
+  it('標記暫時讀不到時遮蔽但保留草稿，恢復可讀後重選同單取回', async () => {
+    const page = (await loadPage()) as TestPage & { onShow(): void }
+    let hide!: () => void, show!: () => void
+    const area = new Map<string, string>()
+    let blank = false
+    Object.assign(wx, {
+      getStorageSync: (k: string) => (blank ? '' : area.get(k)),
+      getStorageInfoSync: () => ({ keys: [...area.keys()] }),
+      setStorageSync: (k: string, v: string) => area.set(k, v),
+      removeStorageSync: (k: string) => area.delete(k),
+      onAppHide: (cb: () => void) => {
+        hide = cb
+      },
+      onAppShow: (cb: () => void) => {
+        show = cb
+      },
+    })
+    await page.loadReports()
+    page.onSelectReport(pick())
+    page.onReviewReplyInput(type('保留草稿'))
+    hide()
+    blank = true
+    show()
+    page.onShow()
+    await vi.waitFor(() => expect(page.data.loading).toBe(false))
+    expect(page.data.reviewReply).toBe('')
+    blank = false
+    await page.loadReports()
+    await page.onSelectReport(pick())
+    expect(page.data.reviewReply).toBe('保留草稿')
+    blank = true
+    page.onReviewReplyInput(type('最新編輯'))
+    page.onDatasetVersionInput(type('資料版本'))
+    await page.onRequestInfo()
+    expect(service.requestInfo).not.toHaveBeenCalled()
+    blank = false
+    service.requestInfo.mockResolvedValue({ ...report('needsInfo'), revision: 2 })
+    await page.onRequestInfo()
+    expect(service.requestInfo).toHaveBeenCalledWith(expect.objectContaining({ reply: '最新編輯' }))
+    page.onUnload()
+    expect(area.size).toBe(0)
+  })
+  const pick = (id = 'report_1') => ({ currentTarget: { dataset: { id } } }) as never
+  const type = (value: string) => ({ detail: { value } }) as never
+  it('兩人同時要求補件，第二次直接點擊不能覆蓋新回覆，核對合併後用最新版本', async () => {
+    const { OfficerErrorReportError } =
+      await import('../../miniprogram/runtime/officer-error-report-service')
+    const current = { ...report('needsInfo'), reviewReply: '原文' }
+    const latest = { ...current, revision: 2, updatedAt: 't2', reviewReply: '乙已回覆' }
+    service.listAdmin.mockResolvedValueOnce([current]).mockResolvedValue([latest])
+    service.detail.mockResolvedValue(latest)
+    const page = await loadPage()
+    page.setData({ activeStatus: 'needsInfo' })
+    await page.loadReports()
+    page.onSelectReport(pick())
+    page.onReviewReplyInput(type('甲的草稿'))
+    service.requestInfo
+      .mockRejectedValueOnce(new OfficerErrorReportError('conflict', '已更新'))
+      .mockResolvedValue({ ...latest, revision: 3 })
+    await page.onRequestInfo()
+    await page.onRequestInfo()
+    await page.onAccept()
+    expect(service.requestInfo).toHaveBeenCalledTimes(1)
+    expect(service.accept).not.toHaveBeenCalled()
+    expect(page.data).toMatchObject({
+      reviewReply: '甲的草稿',
+      comparison: { originalRevision: 1, latestRevision: 2, latestReply: '乙已回覆' },
+    })
+    page.onSelectReport(pick())
+    page.onReviewReplyInput(type('甲乙已合併'))
+    await page.onRequestInfo()
+    expect(service.requestInfo).toHaveBeenCalledTimes(1)
+    page.onConfirmMerge()
+    await page.onRequestInfo()
+    expect(service.requestInfo).toHaveBeenLastCalledWith({
+      reportId: 'report_1',
+      revision: 2,
+      updatedAt: 't2',
+      reply: '甲乙已合併',
+    })
+    expect(page.data.selectedReportId).toBe('')
+    expect(page.data.comparison).toBeNull()
+  })
+
+  it('切換工單或展開另一頁後仍保留各自的草稿與原版本，不會將舊稿套到新內容', async () => {
+    const page = await loadPage()
+    const a = report(),
+      b = { ...report(), reportId: 'report_2', reviewReply: '乙的回覆' }
+    service.pageAdmin
+      .mockResolvedValueOnce({ items: [a], nextCursor: 'next' })
+      .mockResolvedValueOnce({ items: [b], nextCursor: null })
+    await page.loadReports()
+    page.onSelectReport(pick())
+    page.onReviewReplyInput(type('甲稿'))
+    await page.onLoadMore()
+    expect(service.pageAdmin).toHaveBeenLastCalledWith('pending', 'next')
+    expect(page.data.reports).toHaveLength(2)
+    page.onSelectReport(pick('report_2'))
+    expect(page.data.reviewReply).toBe('乙的回覆')
+    page.onReviewReplyInput(type('乙稿'))
+    page.onSelectReport(pick())
+    expect(page.data.reviewReply).toBe('甲稿')
+    page.onSelectReport(pick('report_2'))
+    expect(page.data.reviewReply).toBe('乙稿')
+    service.pageAdmin.mockResolvedValueOnce({
+      items: [{ ...b, revision: 3, updatedAt: 't2', reviewReply: '新版' }],
+      nextCursor: null,
+    })
+    await page.loadReports()
+    expect(page.data).toMatchObject({
+      reviewReply: '乙稿',
+      comparison: { latestReply: '新版', originalRevision: 1, latestRevision: 3 },
+    })
+    await page.onReject()
+    expect(service.reject).not.toHaveBeenCalled()
+  })
+
+  it('只讀首筆與點選項的證據，失權時立即收起，未取得最新詳情時不能處理', async () => {
+    const { OfficerErrorReportError } =
+      await import('../../miniprogram/runtime/officer-error-report-service')
+    const first = report()
+    const second = { ...first, reportId: 'r2' }
+    const summary = ({
+      reportId,
+      status,
+      revision,
+      updatedAt,
+      officerId,
+      errorTypes,
+      createdAt,
+    }: typeof first) => ({
+      reportId,
+      status,
+      revision,
+      updatedAt,
+      officerId,
+      errorTypes,
+      createdAt,
+    })
+    service.pageAdmin.mockResolvedValueOnce({
+      items: [summary(first), summary(second)],
+      nextCursor: null,
+    })
+    service.detail
+      .mockResolvedValueOnce(first)
+      .mockRejectedValueOnce(new OfficerErrorReportError('forbidden', '權限失效'))
+    const page = await loadPage()
+    await page.loadReports()
+    expect(service.detail).toHaveBeenCalledExactlyOnceWith('report_1', true)
+    expect(page.data.reports[0]?.evidence).toHaveLength(1)
+    await page.onSelectReport(pick('r2'))
+    expect(page.data).toMatchObject({ reports: [], reviewForbidden: true, selectedReportId: '' })
+    await page.onAccept()
+    expect(service.accept).not.toHaveBeenCalled()
+  })
   it('失去審核權限時收起審核資料，其他載入錯誤保留重試', async () => {
     const page = await loadPage()
     const { OfficerErrorReportError } =

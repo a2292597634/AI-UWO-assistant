@@ -69,7 +69,7 @@ const isValidResultData = (value: unknown): value is CouponRedemptionResult => {
     RESULT_CODES.has(value.code as CouponRedemptionServiceCode) &&
     value.code !== 'unknown' &&
     typeof value.message === 'string' &&
-    value.message.length > 0 &&
+    value.message.trim().length > 0 &&
     value.message.length <= 200
   )
 }
@@ -79,15 +79,19 @@ const isValidFailure = (
 ): value is Record<string, unknown> & FunctionFailure =>
   hasOnlyKeys(value, ['ok', 'code', 'message']) &&
   value.ok === false &&
+  value.code !== 'success' &&
   RESULT_CODES.has(value.code as CouponRedemptionServiceCode) &&
   typeof value.message === 'string' &&
-  value.message.length > 0 &&
+  value.message.trim().length > 0 &&
   value.message.length <= 200
 
 const isValidSuccess = (
   value: Record<string, unknown>,
 ): value is Record<string, unknown> & FunctionSuccess =>
-  hasOnlyKeys(value, ['ok', 'data']) && value.ok === true && isValidResultData(value.data)
+  hasOnlyKeys(value, ['ok', 'data']) &&
+  value.ok === true &&
+  isValidResultData(value.data) &&
+  value.data.code === 'success'
 
 const createUnknownError = (): CouponRedemptionError =>
   new CouponRedemptionError('unknown', UNKNOWN_RESULT_MESSAGE)
@@ -110,13 +114,16 @@ const readEnvelope = async (input: object): Promise<Record<string, unknown>> => 
     if (
       'action' in input &&
       hasOnlyKeys(result, ['ok', 'code', 'message']) &&
+      typeof result.message === 'string' &&
+      !!result.message.trim() &&
+      result.message.length <= 200 &&
       (batchCode === 'batch-invalid' || batchCode === 'batch-unavailable')
     ) {
       const message =
         batchCode === 'batch-invalid' ? '玩家清單無效，請重新選擇。' : '批次兌換暫時無法使用。'
       throw new CouponRedemptionError('retry-later', message)
     }
-    if (!isValidFailure(result)) throw createUnknownError()
+    if ('action' in input || !isValidFailure(result)) throw createUnknownError()
     if (result.code === 'unknown') throw createUnknownError()
     throw new CouponRedemptionError(result.code, result.message)
   }

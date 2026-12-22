@@ -1,6 +1,7 @@
 <view wx:if="{{editorLocked}}" class="report-complete" aria-live="polite">
   <text class="report-complete__title">暫時無法核對原回報</text>
   <text class="report-complete__copy">請回到原帳號繼續編輯，或返回後重新進入。</text>
+  <button class="ui-button ui-button--secondary report-complete__button" bindtap="onShow">重新核對</button>
 </view>
 <scroll-view wx:else class="report-page" scroll-y enhanced show-scrollbar="{{false}}" scroll-into-view="{{errorAnchor}}">
   <view wx:if="{{submittedReportId}}" class="report-complete">
@@ -24,7 +25,7 @@
       <view class="report-header">
         <text class="report-header__title ui-display-title">回報航海士資料錯誤</text>
         <text class="report-header__hint">選擇錯誤類型並填寫兩項說明，即可快速完成回報。</text>
-        <button class="report-header__entry" bindtap="onMyReportsTap">
+        <button class="report-header__entry" disabled="{{submitting || choosing}}" bindtap="onMyReportsTap">
           <text class="report-header__entry-title">查看我的回報與處理進度</text>
           <text class="report-header__entry-arrow" aria-hidden="true">›</text>
         </button>
@@ -48,7 +49,7 @@
             value="{{officerQuery}}"
             type="text"
             placeholder="搜尋航海士姓名、ID 或別名"
-            bindinput="onOfficerSearchInput"
+            disabled="{{submitting || choosing}}" bindinput="onOfficerSearchInput"
           />
           <scroll-view wx:if="{{officerCandidates.length > 0}}" scroll-y class="officer-candidates {{officerCandidates.length > 3 ? 'officer-candidates--scroll' : ''}}">
             <view
@@ -56,7 +57,7 @@
               wx:key="id"
               class="officer-candidate"
               data-id="{{item.id}}"
-              bindtap="onOfficerCandidateTap"
+              aria-disabled="{{submitting || choosing}}" bindtap="onOfficerCandidateTap"
             >
               <view class="officer-candidate__portrait-wrap">
                 <view wx:if="{{paidFrames[item.id]}}" class="prism" aria-hidden="true"></view>
@@ -136,7 +137,7 @@
             <text class="officer-identity__meta">{{officerIdentity.typeName}} · {{officerIdentity.jobName}} · {{officerIdentity.genderLabel}}</text>
             <text class="officer-identity__meta">{{officerIdentity.nationalityName}} · {{officerIdentity.languageSummary}}</text>
           </view>
-          <button class="officer-identity__change" bindtap="onChangeOfficer" aria-label="更換航海士">更換</button>
+          <button class="officer-identity__change" disabled="{{submitting || choosing}}" bindtap="onChangeOfficer" aria-label="更換航海士">更換</button>
         </view>
         <text wx:if="{{fieldErrors.officerId}}" class="field-error" id="report-officer-error" aria-role="alert" aria-live="polite">錯誤：{{fieldErrors.officerId}}</text>
       </view>
@@ -152,7 +153,7 @@
               wx:for="{{errorTypeOptions}}"
               wx:key="id"
               data-id="{{item.id}}"
-              bindtap="onErrorTypeTap"
+              disabled="{{submitting || choosing}}" bindtap="onErrorTypeTap"
               class="type-chip {{item.selected ? 'type-chip--selected' : ''}}"
               aria-pressed="{{item.selected}}"
             >{{item.name}}</button>
@@ -178,7 +179,7 @@
             value="{{draft.description}}"
             maxlength="500"
             placeholder="請說明哪項資料有誤，以及目前顯示的內容"
-            bindinput="onDescriptionInput"
+            disabled="{{submitting || choosing}}" bindinput="onDescriptionInput"
           ></textarea>
           <text wx:if="{{fieldErrors.description}}" class="field-error" id="report-description-error" aria-role="alert" aria-live="polite">錯誤：{{fieldErrors.description}}</text>
         </view>
@@ -201,7 +202,7 @@
             value="{{draft.suggestedCorrection}}"
             maxlength="500"
             placeholder="請填寫你認為正確的資料內容"
-            bindinput="onCorrectionInput"
+            disabled="{{submitting || choosing}}" bindinput="onCorrectionInput"
           ></textarea>
           <text wx:if="{{fieldErrors.suggestedCorrection}}" class="field-error" id="report-correction-error" aria-role="alert" aria-live="polite">錯誤：{{fieldErrors.suggestedCorrection}}</text>
         </view>
@@ -209,7 +210,7 @@
         <view id="field-sourceUrl" class="report-form__field">
           <button
             class="evidence-toggle"
-            bindtap="onToggleEvidence"
+            disabled="{{submitting || choosing}}" bindtap="onToggleEvidence"
             aria-expanded="{{evidenceExpanded}}"
             aria-label="{{evidenceExpanded ? '收合' : '展開'}}來源與截圖"
           >
@@ -256,7 +257,7 @@
                 value="{{draft.sourceUrl}}"
                 type="text"
                 placeholder="貼上來源網頁地址"
-                bindinput="onSourceUrlInput"
+                disabled="{{submitting || choosing}}" bindinput="onSourceUrlInput"
               />
               <text wx:if="{{fieldErrors.sourceUrl}}" class="field-error" id="report-source-url-error" aria-role="alert" aria-live="polite">錯誤：{{fieldErrors.sourceUrl}}</text>
             </view>
@@ -272,14 +273,14 @@
                   <button
                     class="screenshot-remove"
                     data-index="{{index}}"
-                    bindtap="onRemoveScreenshot"
+                    disabled="{{submitting || choosing}}" bindtap="onRemoveScreenshot"
                     aria-label="移除第 {{index + 1}} 張證據截圖"
                   >移除</button>
                 </view>
                 <button
                   wx:if="{{screenshotTempPaths.length < 3}}"
                   class="screenshot-add"
-                  bindtap="onChooseScreenshots"
+                  disabled="{{submitting || choosing}}" bindtap="onChooseScreenshots"
                 >添加截圖</button>
               </view>
               <text wx:if="{{fieldErrors.screenshotFileIds}}" class="field-error" aria-role="alert" aria-live="polite">錯誤：{{fieldErrors.screenshotFileIds}}</text>
@@ -297,7 +298,7 @@
       <button
         class="ui-button ui-button--primary report-actions__submit"
         loading="{{submitting}}"
-        disabled="{{submitting}}"
+        disabled="{{submitting || choosing || identityLoading}}"
         bindtap="onSubmit"
       >{{submitting ? '正在提交回報…' : '提交回報'}}</button>
     </view>

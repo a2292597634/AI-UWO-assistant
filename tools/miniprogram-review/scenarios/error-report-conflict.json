@@ -1,0 +1,158 @@
+{
+  "state": "error",
+  "devices": ["iphone-standard"],
+  "name": "管理員回覆衝突後比較並確認草稿",
+  "fixture": "error-report-conflict",
+  "entry": "/subpkg-maintenance/pages/work-order-review/index",
+  "watchPaths": [
+    "miniprogram/subpkg-maintenance/pages/work-order-review/",
+    "miniprogram/runtime/foreground.ts",
+    "miniprogram/runtime/officer-error-report-service.ts",
+    "miniprogram/runtime/report-edit.ts",
+    "miniprogram/contracts/officer-error-report.ts",
+    "tools/miniprogram-review/fixtures.ts"
+  ],
+  "steps": [
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".status-tab[data-status='needsInfo']",
+        "exists": true
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".status-tab[data-status='needsInfo']"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".review-card",
+        "exists": true
+      }
+    },
+    {
+      "action": "tap",
+      "selector": ".review-card"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".review-textarea",
+        "exists": true
+      }
+    },
+    {
+      "action": "scrollElement",
+      "selector": ".review-page",
+      "distance": 920
+    },
+    {
+      "action": "input",
+      "selector": ".review-textarea",
+      "value": "甲的補充建議"
+    },
+    {
+      "action": "tap",
+      "selector": ".review-actions__request-info"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".review-comparison__latest",
+        "contains": "管理員乙已回覆"
+      }
+    },
+    {
+      "action": "assertExists",
+      "selector": ".review-actions__request-info",
+      "exists": false
+    },
+    {
+      "action": "scrollElement",
+      "selector": ".review-page",
+      "distance": 940
+    },
+    {
+      "action": "assertText",
+      "selector": ".review-comparison__latest",
+      "contains": "管理員乙已回覆"
+    },
+    {
+      "action": "screenshot",
+      "name": "compare-replies"
+    },
+    {
+      "action": "input",
+      "selector": ".review-textarea",
+      "value": "已核對，請補充來源與截圖。"
+    },
+    {
+      "action": "tap",
+      "selector": ".review-comparison__confirm"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".review-actions__request-info",
+        "exists": true
+      }
+    },
+    {
+      "action": "assertExists",
+      "selector": ".review-comparison",
+      "exists": false
+    },
+    {
+      "action": "assertText",
+      "selector": ".review-actions__request-info",
+      "contains": "要求補充"
+    },
+    {
+      "action": "screenshot",
+      "name": "checked-reply"
+    },
+    {
+      "action": "tap",
+      "selector": ".review-actions__request-info"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".review-actions",
+        "exists": false
+      }
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".review-card__status",
+        "contains": "需要補充"
+      }
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".review-card__reply",
+        "contains": "已核對，請補充來源與截圖。"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".review-card__reply",
+      "contains": "已核對，請補充來源與截圖。"
+    },
+    {
+      "action": "screenshot",
+      "name": "submitted-after-merge"
+    }
+  ]
+}

@@ -37,12 +37,12 @@ const ERROR_CODE_MAP = {
   UNAVAILABLE_GAME_SERVER: 'server-unavailable',
   GAME_UNDER_INSPECTION: 'maintenance',
   SYSTEM_MAINTENANCE: 'maintenance',
-  FAIL_GIVE_ITEM_API: 'retry-later',
-  FAIL_BRIDGE_USERINFO_FAIL: 'retry-later',
-  SYSTEM_ERROR: 'retry-later',
-  SYSTEM_ERROR_COUPON: 'retry-later',
-  EXTERNAL_API_ERROR: 'retry-later',
-  NOT_NORMAL: 'retry-later',
+  FAIL_GIVE_ITEM_API: 'unknown',
+  FAIL_BRIDGE_USERINFO_FAIL: 'unknown',
+  SYSTEM_ERROR: 'unknown',
+  SYSTEM_ERROR_COUPON: 'unknown',
+  EXTERNAL_API_ERROR: 'unknown',
+  NOT_NORMAL: 'unknown',
 }
 
 const createMemoryRateLimiter = () => {
@@ -74,9 +74,14 @@ const validateInput = (input) => {
 }
 
 const mapOfficialResponse = (response) => {
-  if (!response || response.kind === 'timeout') return failure('unknown')
-  if (response.kind !== 'response' || response.statusCode < 200 || response.statusCode >= 300) {
-    return failure('retry-later')
+  if (response?.stage === 'prepare') return failure('retry-later')
+  if (
+    response?.kind !== 'response' ||
+    !Number.isInteger(response.statusCode) ||
+    response.statusCode < 200 ||
+    response.statusCode >= 300
+  ) {
+    return failure('unknown')
   }
 
   let body
@@ -86,11 +91,14 @@ const mapOfficialResponse = (response) => {
     return failure('unknown')
   }
 
-  if (body?.isSuccess === true)
+  const knownError =
+    typeof body?.errorCdStr === 'string' &&
+    Object.prototype.hasOwnProperty.call(ERROR_CODE_MAP, body.errorCdStr)
+  if (body?.isSuccess === true && !knownError)
     return { ok: true, data: { code: 'success', message: MESSAGES.success } }
-  if (body?.isSuccess !== false || typeof body.errorCdStr !== 'string') return failure('unknown')
+  if (body?.isSuccess !== false || !knownError) return failure('unknown')
 
-  return failure(ERROR_CODE_MAP[body.errorCdStr] ?? 'unknown')
+  return failure(ERROR_CODE_MAP[body.errorCdStr])
 }
 
 const playerKey = ({ gameServerId, userNo }) => JSON.stringify([gameServerId, userNo.trim()])

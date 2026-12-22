@@ -2,12 +2,14 @@ import type {
   OfficerErrorReport,
   OfficerErrorReportStatus,
   OfficerErrorType,
+  ReportSummary,
 } from '../../../contracts/officer-error-report'
 import {
   getOfficerErrorReportService,
   OfficerErrorReportError,
 } from '../../../runtime/officer-error-report-service'
-import { foreground, inVisit, type Visit } from '../../../runtime/foreground'
+import { chooseReportImages, ReportEdit } from '../../../runtime/report-edit'
+import { foreground, inVisit, markLocalOperation, type Visit } from '../../../runtime/foreground'
 import { getCatalog } from '../../../runtime/main-data-store'
 
 const STATUS_LABELS: Readonly<Record<OfficerErrorReportStatus, string>> = {
@@ -28,7 +30,10 @@ const TYPE_LABELS: Readonly<Record<OfficerErrorType, string>> = {
   other: '其他',
 }
 
-interface ReportRow extends OfficerErrorReport {
+interface ReportRow extends ReportSummary {
+  readonly loaded: boolean
+  readonly description: string
+  readonly suggestedCorrection: string
   readonly officerName: string
   readonly statusLabel: string
   readonly errorTypeText: string
@@ -37,22 +42,34 @@ interface ReportRow extends OfficerErrorReport {
 }
 
 const presentReport = (
-  report: OfficerErrorReport,
+  report: OfficerErrorReport | ReportSummary,
   officerNames: ReadonlyMap<string, string>,
 ): ReportRow => ({
   ...report,
   officerName: officerNames.get(report.officerId) ?? report.officerId,
   statusLabel: STATUS_LABELS[report.status],
   errorTypeText: report.errorTypes.map((type) => TYPE_LABELS[type]).join('、'),
-  canSupplement: report.status === 'needsInfo',
-  reviewReply: report.reviewReply?.trim() ?? '',
+  loaded: 'description' in report,
+  description: 'description' in report ? report.description : '',
+  suggestedCorrection: 'suggestedCorrection' in report ? report.suggestedCorrection : '',
+  canSupplement: 'description' in report && report.status === 'needsInfo',
+  reviewReply: 'reviewReply' in report ? (report.reviewReply?.trim() ?? '') : '',
 })
 
 Page({
   lastVisit: undefined as Visit | undefined,
   disposed: false,
+  edit: undefined as ReportEdit | undefined,
+  supplementMarker: undefined as ReturnType<typeof markLocalOperation>,
+  supplementVisit: undefined as Visit | undefined,
+  base: undefined as { revision: number; updatedAt: string } | undefined,
   data: {
     rows: [] as ReportRow[],
+    nextCursor: null as string | null,
+    supplementNeedsReview: false,
+    supplementIssue: '',
+    supplementLatestReply: '',
+    choosing: false,
     loading: false,
     loadError: '',
     adminReviewVisible: false,
@@ -78,6 +95,7 @@ Page({
       // 保留尚未送出的編輯，雲端確認仍可補充同一張工單後才再顯示。
       this.setData({
         rows: [],
+        nextCursor: null,
         adminReviewVisible: false,
         adminReviewCount: 0,
         loading: false,
@@ -93,22 +111,71 @@ Page({
 
   onUnload() {
     this.disposed = true
+    this.endEdit()
   },
-  async loadReports() {
+
+  endEdit() {
+    this.supplementMarker?.release()
+    this.supplementMarker = undefined
+    this.supplementVisit = undefined
+    this.edit = undefined
+    this.base = undefined
+  },
+
+  sameEditor() {
+    return (
+      !this.disposed &&
+      !!this.edit &&
+      !!this.supplementVisit &&
+      (this.supplementMarker ? this.supplementMarker.matches() : inVisit(this.supplementVisit))
+    )
+  },
+
+  async loadReports(more = false) {
     const visit = foreground()
     const current = () => !this.disposed && inVisit(visit)
-    if (this.data.loading) return
+    if (!current() || this.data.loading || this.data.submittingSupplement) return
+    this.lastVisit = visit
     this.setData({ loading: true, loadError: '' })
     try {
       const names = new Map(getCatalog().map(({ id, name }) => [id, name]))
-      const records = await getOfficerErrorReportService().listMine()
+      const service = getOfficerErrorReportService()
+      const page =
+        more && this.data.nextCursor
+          ? await service.pageMine(this.data.nextCursor)
+          : await service.pageMine()
       if (!current()) return
-      const rows = records.map((record) => presentReport(record, names))
+      const rows = more ? [...this.data.rows] : []
+      const seen = new Set(rows.map((row) => row.reportId))
+      for (const item of page.items)
+        if (!seen.has(item.reportId)) {
+          rows.push(presentReport(item, names))
+          seen.add(item.reportId)
+        }
+      const editing = this.sameEditor() ? this.data.supplementReportId : ''
+      if (!more) {
+        const id = editing && (seen.has(editing) || page.nextCursor) ? editing : rows[0]?.reportId
+        const index = rows.findIndex((r) => r.reportId === id)
+        if (id && !rows[index]?.loaded) {
+          const detail = await service.detail(id, false)
+          if (!current()) return
+          const row = presentReport(detail, names)
+          if (index < 0) rows.unshift(row)
+          else rows[index] = row
+        }
+      }
+      const editingRow = rows.find((r) => r.reportId === editing)
+      const show =
+        !!editingRow?.canSupplement && this.sameEditor() && editing === this.data.supplementReportId
       this.setData({
         rows,
-        supplementHidden:
-          !!this.data.supplementReportId &&
-          !rows.some((row) => row.canSupplement && row.reportId === this.data.supplementReportId),
+        nextCursor: page.nextCursor,
+        supplementHidden: !!this.data.supplementReportId && !show,
+        supplementNeedsReview:
+          show &&
+          (editingRow.revision !== this.base?.revision ||
+            editingRow.updatedAt !== this.base?.updatedAt),
+        supplementLatestReply: show ? editingRow.reviewReply : '',
       })
     } catch (error) {
       if (!current()) return
@@ -121,14 +188,47 @@ Page({
     }
   },
 
+  async onLoadMore() {
+    if (!this.data.nextCursor || this.data.loading) return
+    await this.loadReports(true)
+  },
+
+  async onReadReport(event: WechatMiniprogram.BaseEvent) {
+    const visit = foreground()
+    const current = () => !this.disposed && inVisit(visit)
+    const id = String(event.currentTarget.dataset['id'] ?? '')
+    if (
+      !current() ||
+      this.data.loading ||
+      this.data.submittingSupplement ||
+      !this.data.rows.some((row) => row.reportId === id)
+    )
+      return
+    this.setData({ loading: true, loadError: '' })
+    try {
+      const detail = await getOfficerErrorReportService().detail(id, false)
+      if (!current()) return
+      const names = new Map(getCatalog().map(({ id, name }) => [id, name]))
+      this.setData({
+        rows: this.data.rows.map((row) =>
+          row.reportId === id ? presentReport(detail, names) : row,
+        ),
+      })
+    } catch {
+      if (current()) this.setData({ loadError: '回報詳情載入失敗，請重試' })
+    } finally {
+      if (current()) this.setData({ loading: false })
+    }
+  },
+
   async checkAdminPermission() {
     if (this.data.checkingAdmin) return
     const visit = foreground()
     const current = () => !this.disposed && inVisit(visit)
     this.setData({ checkingAdmin: true })
     try {
-      const records = await getOfficerErrorReportService().listAdmin('pending')
-      if (current()) this.setData({ adminReviewVisible: true, adminReviewCount: records.length })
+      const count = await getOfficerErrorReportService().countPending()
+      if (current()) this.setData({ adminReviewVisible: true, adminReviewCount: count })
     } catch {
       if (current()) this.setData({ adminReviewVisible: false, adminReviewCount: 0 })
     } finally {
@@ -150,11 +250,45 @@ Page({
   },
 
   onOpenSupplement(event: WechatMiniprogram.BaseEvent) {
-    if (this.data.submittingSupplement) return
+    if (
+      this.disposed ||
+      this.data.submittingSupplement ||
+      this.data.loading ||
+      !foreground().visible ||
+      (this.lastVisit && !inVisit(this.lastVisit))
+    )
+      return
     const reportId = String(event.currentTarget.dataset['id'] ?? '')
     const row = this.data.rows.find((item) => item.reportId === reportId)
     if (!row?.canSupplement) return
+    const identity = this.supplementMarker?.status()
+    if (identity === 'unavailable') {
+      this.setData({ loadError: '暫時無法核對補件草稿，請重試載入。' })
+      return
+    }
+    if (
+      reportId === this.data.supplementReportId &&
+      this.edit &&
+      (identity === 'same' || (!identity && this.supplementVisit && inVisit(this.supplementVisit)))
+    ) {
+      this.setData({
+        supplementHidden: false,
+        supplementLatestReply: row.reviewReply,
+        supplementNeedsReview:
+          this.base?.revision !== row.revision || this.base.updatedAt !== row.updatedAt,
+      })
+      return
+    }
+    this.endEdit()
+    this.edit = new ReportEdit()
+    this.supplementVisit = foreground()
+    this.supplementMarker = markLocalOperation('report-supplement')
+    this.base = { revision: row.revision, updatedAt: row.updatedAt }
     this.setData({
+      choosing: false,
+      supplementNeedsReview: false,
+      supplementLatestReply: row.reviewReply,
+      supplementIssue: '',
       supplementHidden: false,
       supplementReportId: reportId,
       supplementContentError: '',
@@ -166,20 +300,54 @@ Page({
     })
   },
 
+  onConfirmSupplementVersion() {
+    const row = this.data.rows.find((item) => item.reportId === this.data.supplementReportId)
+    if (
+      !this.sameEditor() ||
+      !row?.canSupplement ||
+      this.data.loading ||
+      this.data.supplementHidden ||
+      this.data.submittingSupplement
+    )
+      return
+    this.base = { revision: row.revision, updatedAt: row.updatedAt }
+    this.setData({ supplementNeedsReview: false })
+  },
+
   onCloseSupplement() {
     if (this.data.submittingSupplement) return
-    this.setData({ supplementReportId: '', supplementTempPaths: [], focusedSupplementField: '' })
+    this.endEdit()
+    this.setData({
+      supplementReportId: '',
+      supplementTempPaths: [],
+      focusedSupplementField: '',
+      supplementText: '',
+      supplementSourceUrl: '',
+      supplementLatestReply: '',
+      choosing: false,
+    })
   },
 
   noop() {},
 
+  editingVisible() {
+    return (
+      !!this.edit &&
+      !this.disposed &&
+      !this.data.submittingSupplement &&
+      !this.data.supplementHidden &&
+      !!this.lastVisit &&
+      inVisit(this.lastVisit)
+    )
+  },
+
   onSupplementInput(event: WechatMiniprogram.Input) {
-    if (this.data.submittingSupplement) return
+    if (!this.editingVisible()) return
     this.setData({ supplementText: event.detail.value, supplementContentError: '' })
   },
 
   onSupplementSourceInput(event: WechatMiniprogram.Input) {
-    if (this.data.submittingSupplement) return
+    if (!this.editingVisible()) return
     this.setData({
       supplementSourceUrl: event.detail.value,
       supplementSourceError: '',
@@ -194,31 +362,39 @@ Page({
   },
 
   async onChooseSupplementScreenshots() {
-    if (this.data.submittingSupplement) return
-    const reportId = this.data.supplementReportId
-    const remaining = 3 - this.data.supplementTempPaths.length
-    if (remaining <= 0) return
-    const result = await wx.chooseMedia({
-      count: remaining,
-      mediaType: ['image'],
-      sourceType: ['album', 'camera'],
-    })
+    const edit = this.edit
     if (
-      !result.tempFiles.length ||
+      !edit ||
+      !this.sameEditor() ||
+      this.data.supplementHidden ||
       this.data.submittingSupplement ||
-      this.data.supplementReportId !== reportId
+      this.data.choosing
     )
       return
-    this.setData({
-      supplementContentError: '',
-      supplementTempPaths: this.data.supplementTempPaths.concat(
-        result.tempFiles.map(({ tempFilePath }) => tempFilePath),
-      ),
-    })
+    const remaining = 3 - this.data.supplementTempPaths.length
+    if (remaining <= 0) return
+    const current = () => edit === this.edit && this.sameEditor() && !this.data.submittingSupplement
+    this.setData({ choosing: true })
+    try {
+      const paths = await chooseReportImages(remaining, current)
+      if (!current() || !paths.length) return
+      this.setData({
+        supplementContentError: '',
+        supplementTempPaths: this.data.supplementTempPaths.concat(paths),
+      })
+    } finally {
+      if (!this.disposed && this.edit === edit) this.setData({ choosing: false })
+    }
   },
 
   onRemoveSupplementScreenshot(event: WechatMiniprogram.BaseEvent) {
-    if (this.data.submittingSupplement) return
+    if (
+      this.data.submittingSupplement ||
+      this.data.choosing ||
+      this.data.supplementHidden ||
+      !this.sameEditor()
+    )
+      return
     const index = Number(event.currentTarget.dataset['index'])
     this.setData({
       supplementTempPaths: this.data.supplementTempPaths.filter(
@@ -228,9 +404,20 @@ Page({
   },
 
   async onSubmitSupplement() {
-    if (this.data.submittingSupplement || this.data.supplementHidden) return
+    const edit = this.edit
+    if (
+      !edit ||
+      this.data.loading ||
+      this.data.choosing ||
+      this.data.submittingSupplement ||
+      this.data.supplementHidden ||
+      this.data.supplementNeedsReview ||
+      !this.sameEditor()
+    )
+      return
     const visit = foreground()
-    const active = () => !this.disposed && inVisit(visit)
+    const active = () => !this.disposed && inVisit(visit) && this.edit === edit
+    const currentEdit = () => active() && this.sameEditor()
     const text = this.data.supplementText.trim()
     const sourceUrl = this.data.supplementSourceUrl.trim()
     const hasContent =
@@ -251,43 +438,74 @@ Page({
       return
     }
     const current = this.data.rows.find(({ reportId }) => reportId === this.data.supplementReportId)
-    if (!current?.canSupplement) return
+    if (
+      !current?.canSupplement ||
+      this.base?.revision !== current.revision ||
+      this.base?.updatedAt !== current.updatedAt
+    )
+      return
 
-    this.setData({ submittingSupplement: true, focusedSupplementField: '' })
+    this.setData({ submittingSupplement: true, focusedSupplementField: '', supplementIssue: '' })
+    let submitted = false
     wx.showLoading({ title: '正在提交', mask: true })
     try {
       const service = getOfficerErrorReportService()
-      const screenshotFileIds = await service.uploadScreenshots(this.data.supplementTempPaths)
-      if (!active()) return
-      const updated = await service.appendSupplement({
+      const screenshotFileIds = await service.uploadScreenshots(
+        [...this.data.supplementTempPaths],
+        edit.uploads,
+        currentEdit,
+      )
+      if (!currentEdit()) return
+      const submission = {
         reportId: current.reportId,
         revision: current.revision,
         updatedAt: current.updatedAt,
         text,
         sourceUrl,
         screenshotFileIds,
+      }
+      submitted = true
+      const updated = await service.appendSupplement({
+        ...submission,
+        operationId: edit.operationFor(submission),
       })
-      if (!active()) return
+      if (!currentEdit()) return
       const names = new Map(getCatalog().map(({ id, name }) => [id, name]))
       this.setData({
         rows: this.data.rows.map((row) =>
           row.reportId === updated.reportId ? presentReport(updated, names) : row,
         ),
+        submittingSupplement: false,
         supplementReportId: '',
+        supplementLatestReply: '',
         supplementText: '',
         supplementSourceUrl: '',
         supplementTempPaths: [],
       })
+      this.endEdit()
       wx.showToast({ title: '補充資料已提交', icon: 'success' })
     } catch (error) {
       if (!active()) return
+      this.setData({
+        supplementIssue: submitted
+          ? '已保留補充內容，請核對回報進度後再試。'
+          : '已保留圖文，請重試上傳。',
+      })
+      if (error instanceof OfficerErrorReportError && error.code === 'conflict') {
+        this.setData({ submittingSupplement: false })
+        await this.loadReports()
+      }
       wx.showToast({
         title: error instanceof Error ? error.message : '提交失敗，請稍後再試',
         icon: 'none',
       })
     } finally {
       wx.hideLoading()
-      if (active()) this.setData({ submittingSupplement: false })
+      if (active())
+        this.setData({
+          submittingSupplement: false,
+          supplementHidden: !this.sameEditor() || this.data.supplementHidden,
+        })
     }
   },
 })

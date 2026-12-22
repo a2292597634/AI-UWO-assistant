@@ -2,6 +2,16 @@
 
 const COLLECTION = 'officer_error_reports'
 const QUERY_PAGE_SIZE = 100
+const SUMMARY_FIELDS = {
+  _id: true,
+  reportId: true,
+  officerId: true,
+  errorTypes: true,
+  status: true,
+  revision: true,
+  updatedAt: true,
+  createdAt: true,
+}
 
 const newestFirst = (records) =>
   [...records].sort((left, right) =>
@@ -22,16 +32,79 @@ function createErrorReportRepository(db) {
     collectionReady = true
   }
 
-  async function getAll(filter) {
+  // _id 唯一且不因補充、狀態變更而移動。不可依當下的陣列位置跳過已讀頁數。
+  async function select(filter, after, size) {
     await ensureCollection()
+    const where = after ? { ...filter, _id: db.command.gt(after) } : filter
+    const { data } = await collection.where(where).orderBy('_id', 'asc').limit(size).get()
+    if (
+      !Array.isArray(data) ||
+      data.length > size ||
+      data.some(
+        (row, i) =>
+          typeof row._id !== 'string' || !row._id || row._id <= (i ? data[i - 1]._id : after),
+      )
+    )
+      throw new Error('回報清單游標異常')
+    return data
+  }
+
+  async function getAll(filter) {
     const records = []
-    let offset = 0
+    let after = ''
     while (true) {
-      const result = await collection.where(filter).skip(offset).limit(QUERY_PAGE_SIZE).get()
-      records.push(...result.data)
-      if (result.data.length < QUERY_PAGE_SIZE) return records
-      offset += result.data.length
+      const rows = await select(filter, after, QUERY_PAGE_SIZE)
+      records.push(...rows)
+      if (rows.length < QUERY_PAGE_SIZE) return records
+      after = rows[rows.length - 1]._id
     }
+  }
+
+  async function readPage(filter, after, limit) {
+    if (!Number.isInteger(limit) || limit < 1 || limit >= QUERY_PAGE_SIZE)
+      throw new Error('回報分頁筆數無效')
+    // 新版摘要保留更新倒序，同時間由唯一鍵打破平手。游標保存上頁結尾原值，不必再找到該行。
+    await ensureCollection()
+    const where = after
+      ? db.command.or([
+          { ...filter, updatedAt: db.command.lt(after.updatedAt) },
+          { ...filter, updatedAt: after.updatedAt, _id: db.command.gt(after.id) },
+        ])
+      : filter
+    const { data } = await collection
+      .where(where)
+      .field(SUMMARY_FIELDS)
+      .orderBy('updatedAt', 'desc')
+      .orderBy('_id', 'asc')
+      .limit(limit + 1)
+      .get()
+    if (!Array.isArray(data) || data.length > limit + 1) throw new Error('回報分頁無效')
+    const cursor = (row) => ({ updatedAt: row.updatedAt, id: row._id })
+    let previous = after
+    for (const row of data) {
+      if (
+        typeof row._id !== 'string' ||
+        !row._id ||
+        typeof row.updatedAt !== 'string' ||
+        !row.updatedAt ||
+        (previous &&
+          (row.updatedAt > previous.updatedAt ||
+            (row.updatedAt === previous.updatedAt && row._id <= previous.id)))
+      )
+        throw new Error('回報清單游標異常')
+      previous = cursor(row)
+    }
+    return {
+      items: data.slice(0, limit),
+      after: data.length > limit ? cursor(data[limit - 1]) : null,
+    }
+  }
+
+  async function countPending() {
+    await ensureCollection()
+    const result = await collection.where({ status: 'pending' }).count()
+    if (!Number.isSafeInteger(result.total) || result.total < 0) throw new Error('回報筆數無效')
+    return result.total
   }
 
   async function insert(record) {
@@ -76,7 +149,9 @@ function createErrorReportRepository(db) {
   }
 
   async function findByReportId(reportId) {
-    return (await getAll({ reportId }))[0] ?? null
+    await ensureCollection()
+    const { data } = await collection.where({ reportId }).limit(1).get()
+    return data[0] ?? null
   }
 
   async function listByOwner(ownerOpenId) {
@@ -100,7 +175,16 @@ function createErrorReportRepository(db) {
     return findByReportId(reportId)
   }
 
-  return { insert, insertOnce, findByReportId, listByOwner, listByStatus, updateIfCurrent }
+  return {
+    insert,
+    insertOnce,
+    findByReportId,
+    readPage,
+    countPending,
+    listByOwner,
+    listByStatus,
+    updateIfCurrent,
+  }
 }
 
 module.exports = { createErrorReportRepository }

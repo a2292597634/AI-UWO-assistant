@@ -1,0 +1,77 @@
+{
+  "name": "玩家名單損壞時先核對再復原",
+  "entry": "/subpkg-coupon/pages/settings/index",
+  "fixture": "coupon-recovery",
+  "watchPaths": [
+    "miniprogram/subpkg-coupon/pages/settings/",
+    "miniprogram/runtime/coupon-profile-store.ts",
+    "miniprogram/subpkg-coupon/runtime/profile-session.ts",
+    "miniprogram/runtime/foreground.ts",
+    "tools/miniprogram-review/fixtures.ts"
+  ],
+  "state": "error",
+  "devices": ["iphone-standard"],
+  "steps": [
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".coupon-settings__confirm-copy",
+        "contains": "1 筆資料無法使用"
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".coupon-settings__profile-name",
+      "contains": "fixture-user-a"
+    },
+    {
+      "action": "assertExists",
+      "selector": ".coupon-settings__profile-actions",
+      "exists": false
+    },
+    {
+      "action": "assertText",
+      "selector": ".coupon-settings__recover",
+      "contains": "備份並復原"
+    },
+    {
+      "action": "screenshot",
+      "name": "before-recovery"
+    },
+    {
+      "action": "tap",
+      "selector": ".coupon-settings__recover"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".coupon-settings__profile-actions",
+        "exists": true
+      }
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".coupon-settings__recover",
+        "exists": false
+      }
+    },
+    {
+      "action": "assertExists",
+      "selector": ".coupon-settings__profile-state",
+      "exists": false
+    },
+    {
+      "action": "assertText",
+      "selector": ".coupon-settings__profile-name",
+      "contains": "fixture-user-a"
+    },
+    {
+      "action": "screenshot",
+      "name": "after-recovery"
+    }
+  ]
+}

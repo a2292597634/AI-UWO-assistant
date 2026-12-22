@@ -201,3 +201,22 @@
   font-size: var(--uwo-font-size-supporting);
   line-height: 1.5;
 }
+.review-actions--compare {
+  position: static;
+}
+
+.review-comparison {
+  padding: var(--uwo-space-3);
+  background: var(--uwo-color-surface-muted);
+  border-radius: var(--uwo-radius-control);
+}
+
+.review-comparison__latest {
+  display: block;
+  margin-top: var(--uwo-space-2);
+  white-space: pre-wrap;
+}
+
+.review-more {
+  margin-bottom: var(--uwo-space-4);
+}

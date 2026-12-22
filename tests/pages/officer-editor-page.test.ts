@@ -235,8 +235,12 @@ it('上傳期間真實編輯事件不改變已校驗的提交正文與圖片快�
       errorTypes: ['skill'],
       screenshotFileIds: ['cloud://original-proof'],
     })
-    expect(page.data.draft.description).toBe('等待時的新正文')
-    expect(page.data.screenshotTempPaths).toEqual(['/tmp/b.png'])
+    expect(page.data.draft).toMatchObject({
+      description: '原技能資料有誤',
+      suggestedCorrection: '原正確技能',
+      errorTypes: ['skill'],
+    })
+    expect(page.data.screenshotTempPaths).toEqual(['/tmp/a.png'])
   } finally {
     vi.unstubAllGlobals()
     vi.doUnmock('../../miniprogram/runtime/officer-error-report-service')

@@ -20,6 +20,104 @@ const createMemoryStorage = (): SyncStorage & { value: unknown } => ({
 })
 
 describe('本機兌換設定儲存', () => {
+  const key = 'coupon_profiles_v1'
+  const one = { id: 'a', ...profileInput('甲') }
+  const bad = { id: 'b', ...profileInput('乙'), gameServerId: 'old' }
+  const restoreCase = (raw: unknown) => {
+    const values = new Map<string, unknown>([[key, raw]])
+    const storage: SyncStorage = {
+      getStorageSync: (k) => values.get(k),
+      setStorageSync: (k, v) => {
+        values.set(k, v)
+      },
+    }
+    return { values, storage, store: createCouponProfileStore(storage) }
+  }
+
+  it.each([
+    [{ profiles: [one, bad], activeProfileId: 'a' }, 1],
+    [JSON.stringify({ profiles: [one], activeProfileId: 'lost' }), 0],
+    [{ profiles: [one, one], activeProfileId: 'a' }, 1],
+    ['{', 1],
+  ] as const)('資料異常保留原件，檢閱後才可備份復原與重新選用 %#', (raw, invalidCount) => {
+    const { values, store, storage } = restoreCase(raw)
+    for (const write of [
+      () => store.saveProfile(profileInput('丙')),
+      () => store.updateProfile('a', profileInput('丙')),
+      () => store.deleteProfile('a'),
+      () => store.setActiveProfile('a'),
+    ])
+      expect(write).toThrow(/復原/)
+    expect(values.size).toBe(1)
+    expect(values.get(key)).toBe(raw)
+    const before = store.inspect()
+    expect(before).toMatchObject({
+      status: 'damaged',
+      invalidCount,
+      store: { activeProfileId: null },
+    })
+    expect(before.store.profiles).toHaveLength(raw === '{' ? 0 : 1)
+    store.recover(before)
+    expect([...values.entries()].filter(([k]) => k !== key).map(([, v]) => v)).toEqual([raw])
+    const again = createCouponProfileStore(storage)
+    expect(again.inspect()).toMatchObject({ status: 'ready', store: before.store })
+    if (raw !== '{') {
+      again.setActiveProfile('a')
+      expect(again.saveProfile(profileInput('丙')).profiles.map((p) => p.userNo)).toEqual([
+        '甲',
+        '丙',
+      ])
+    }
+  })
+
+  it('四筆玩家只遺失目前選擇時全部可復原，未選用前不預選', () => {
+    const profiles = ['甲', '乙', '丙', '丁'].map((userNo, i) => ({
+      ...profileInput(userNo),
+      id: String(i),
+    }))
+    const { store } = restoreCase({ profiles, activeProfileId: 'gone' })
+    expect(store.recover(store.inspect())).toMatchObject({ profiles, activeProfileId: null })
+  })
+
+  it('讀取失敗、回讀不一致或備份失敗時不能覆寫，舊備份也不可覆寫', () => {
+    const raw = JSON.stringify({ profiles: [one, bad], activeProfileId: 'a' })
+    const { store, storage, values } = restoreCase(raw)
+    const initial = store.inspect()
+    const read = storage.getStorageSync
+    storage.getStorageSync = () => {
+      throw Error('private')
+    }
+    expect(store.inspect().status).toBe('unavailable')
+    expect(() => store.saveProfile(profileInput('丙'))).toThrow(/讀取/)
+    storage.getStorageSync = read
+    storage.setStorageSync = () => {
+      throw Error('private')
+    }
+    expect(() => store.recover(initial)).toThrow(/備份/)
+    storage.setStorageSync = () => {}
+    expect(() => store.recover(initial)).toThrow(/備份/)
+    expect(values.get(key)).toEqual(raw)
+    storage.setStorageSync = (k, v) => {
+      values.set(k, v)
+    }
+    store.recover(initial)
+    const next = raw + ' '
+    values.set(key, next)
+    expect(() => store.recover(initial)).toThrow(/變更/)
+    expect(values.get(key)).toBe(next)
+    store.recover(store.inspect())
+    expect([...values.values()]).toEqual(expect.arrayContaining([raw, next]))
+  })
+
+  it('區分空白新裝置與已有同名項目卻讀成空字串，並拒絕假成功', () => {
+    const { store, storage } = restoreCase('')
+    expect(store.inspect().status).toBe('missing')
+    Object.assign(storage, { getStorageInfoSync: () => ({ keys: [key] }) })
+    expect(store.inspect().status).toBe('unavailable')
+    Object.assign(storage, { getStorageInfoSync: () => ({ keys: [] }) })
+    storage.setStorageSync = () => {}
+    expect(() => store.saveProfile(profileInput('乙'))).toThrow(/保存/)
+  })
   let memoryStorage: ReturnType<typeof createMemoryStorage>
 
   beforeEach(() => {

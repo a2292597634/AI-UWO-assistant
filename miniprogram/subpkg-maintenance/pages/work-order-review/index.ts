@@ -1,6 +1,7 @@
 import type {
   OfficerErrorReport,
   OfficerErrorReportStatus,
+  ReportSummary,
 } from '../../../contracts/officer-error-report'
 import {
   getOfficerErrorReportService,
@@ -19,25 +20,61 @@ const STATUS_LABELS: Readonly<Record<OfficerErrorReportStatus, string>> = {
   rejected: '不採納',
 }
 
-interface AdminReport extends OfficerErrorReport {
+interface ReplyDraft {
+  revision: number
+  updatedAt: string
+  reply: string
+  dataset: string
+  conflict: boolean
+}
+interface AdminReport extends ReportSummary {
+  readonly loaded: boolean
   readonly officerName: string
   readonly statusLabel: string
   readonly evidence: readonly ErrorReportEvidence[]
+  readonly reviewReply: string | null
+  readonly fixedDatasetVersion: string | null
+  readonly suggestedCorrection: string
 }
-
-const present = (report: OfficerErrorReport, names: ReadonlyMap<string, string>): AdminReport => ({
-  ...report,
-  officerName: names.get(report.officerId) ?? report.officerId,
-  statusLabel: STATUS_LABELS[report.status],
-  evidence: buildErrorReportEvidence(report),
+interface ReplyComparison {
+  originalRevision: number
+  latestRevision: number
+  latestReply: string
+  latestDataset: string
+  canMerge: boolean
+}
+const emptyEditor = () => ({
+  selectedReportId: '',
+  reviewReply: '',
+  datasetVersion: '',
+  reviewReplyError: '',
+  datasetVersionError: '',
+  focusedField: '',
+  comparison: null as ReplyComparison | null,
 })
+
+const present = (
+  report: ReportSummary | OfficerErrorReport,
+  names: ReadonlyMap<string, string>,
+): AdminReport => {
+  const detail = 'description' in report ? report : undefined
+  return {
+    ...report,
+    loaded: !!detail,
+    officerName: names.get(report.officerId) ?? report.officerId,
+    statusLabel: STATUS_LABELS[report.status],
+    evidence: detail ? buildErrorReportEvidence(detail) : [],
+    reviewReply: detail?.reviewReply ?? null,
+    fixedDatasetVersion: detail?.fixedDatasetVersion ?? null,
+    suggestedCorrection: detail?.suggestedCorrection ?? '',
+  }
+}
 
 Page({
   lastVisit: undefined as Visit | undefined,
   disposed: false,
   editorMarker: undefined as ReturnType<typeof markLocalOperation>,
-  heldReply: undefined as
-    { id: string; revision: number; updatedAt: string; reply: string; dataset: string } | undefined,
+  drafts: undefined as Map<string, ReplyDraft> | undefined,
   listRequestVersion: 0,
   data: {
     statusTabs: [
@@ -49,12 +86,8 @@ Page({
     ],
     activeStatus: 'pending' as OfficerErrorReportStatus,
     reports: [] as AdminReport[],
-    selectedReportId: '',
-    reviewReply: '',
-    datasetVersion: '',
-    reviewReplyError: '',
-    datasetVersionError: '',
-    focusedField: '',
+    ...emptyEditor(),
+    nextCursor: null as string | null,
     loading: false,
     actionLoading: false,
     loadError: '',
@@ -67,36 +100,128 @@ Page({
     void this.loadReports()
   },
 
+  rememberDraft(force = false) {
+    const row = this.selectedReport()
+    if (!row?.loaded) return
+    const old = this.drafts?.get(row.reportId)
+    const reply = this.data.reviewReply,
+      dataset = this.data.datasetVersion
+    if (
+      !old &&
+      !force &&
+      reply === (row.reviewReply ?? '') &&
+      dataset === (row.fixedDatasetVersion ?? '')
+    )
+      return
+    this.drafts ??= new Map<string, ReplyDraft>()
+    this.drafts.set(row.reportId, {
+      reply,
+      dataset,
+      revision: old?.revision ?? row.revision,
+      updatedAt: old?.updatedAt ?? row.updatedAt,
+      conflict: force || !!old?.conflict,
+    })
+  },
+
+  showEditor(row: AdminReport) {
+    if (!row.loaded) return
+    if (!this.editorMarker) this.editorMarker = markLocalOperation('report-edit')
+    const draft = this.drafts?.get(row.reportId)
+    const changed = draft && (draft.revision !== row.revision || draft.updatedAt !== row.updatedAt)
+    this.setData({
+      selectedReportId: row.reportId,
+      reviewReplyError: '',
+      datasetVersionError: '',
+      focusedField: '',
+      reviewReply: draft?.reply ?? row.reviewReply ?? '',
+      datasetVersion: draft?.dataset ?? row.fixedDatasetVersion ?? '',
+      comparison:
+        draft && (draft.conflict || changed)
+          ? {
+              originalRevision: draft.revision,
+              latestRevision: row.revision,
+              latestReply: row.reviewReply ?? '',
+              latestDataset: row.fixedDatasetVersion ?? '',
+              canMerge: row.revision > draft.revision,
+            }
+          : null,
+    })
+  },
+
+  onConfirmMerge() {
+    const current = this.selectedReport()
+    if (
+      !current ||
+      this.data.actionLoading ||
+      this.data.loading ||
+      !this.data.comparison?.canMerge ||
+      this.data.comparison.latestRevision !== current.revision ||
+      !this.canEdit()
+    )
+      return
+    this.drafts?.delete(current.reportId)
+    this.setData({ comparison: null })
+    this.rememberDraft()
+  },
+
   onShow() {
     if (!this.lastVisit || inVisit(this.lastVisit)) return
-    const selected = this.selectedReport()
-    if (
-      selected &&
-      !this.data.actionLoading &&
-      (this.data.reviewReply !== (selected.reviewReply ?? '') ||
-        this.data.datasetVersion !== (selected.fixedDatasetVersion ?? ''))
-    ) {
-      this.heldReply = {
-        id: selected.reportId,
-        revision: selected.revision,
-        updatedAt: selected.updatedAt,
-        reply: this.data.reviewReply,
-        dataset: this.data.datasetVersion,
-      }
+    this.rememberDraft()
+    const resume = this.data.selectedReportId
+    const identity = this.editorMarker?.status()
+    if (!identity || identity === 'different') {
+      this.drafts = undefined
+      this.editorMarker?.release()
+      this.editorMarker = undefined
     }
     this.setData({
+      ...emptyEditor(),
       reports: [],
-      selectedReportId: '',
-      reviewReply: '',
-      datasetVersion: '',
+      nextCursor: null,
       actionLoading: false,
       evidenceImageErrors: {},
     })
-    void this.loadReports()
+    if (identity === 'unavailable') {
+      this.listRequestVersion++
+      this.setData({ loading: false, loadError: '暫時無法核對原草稿，請重試載入。' })
+      return
+    }
+    void this.loadReports(false, resume)
   },
-  async loadReports() {
+
+  handleLoadError(error: unknown) {
+    const reviewForbidden =
+      error instanceof OfficerErrorReportError &&
+      (error.code === 'forbidden' || error.code === 'unauthenticated')
+    if (reviewForbidden) {
+      this.drafts = undefined
+      this.editorMarker?.release()
+      this.editorMarker = undefined
+    }
+    this.setData({
+      loadError: error instanceof Error ? error.message : '審核列表載入失敗，請重試',
+      reviewForbidden,
+      ...(reviewForbidden
+        ? { ...emptyEditor(), reports: [], nextCursor: null, evidenceImageErrors: {} }
+        : {}),
+    })
+  },
+
+  async loadReports(more = false, resume = '') {
     const visit = foreground()
+    if (!visit.visible || this.disposed) return
+    const identity = this.editorMarker?.status()
+    if (identity === 'unavailable') {
+      this.setData({ loadError: '暫時無法核對原草稿，請重試載入。' })
+      return
+    }
+    if (identity === 'different') {
+      this.editorMarker = undefined
+      this.drafts = undefined
+      this.setData({ ...emptyEditor(), reports: [], nextCursor: null, evidenceImageErrors: {} })
+    }
     this.lastVisit = visit
+    this.rememberDraft()
     const requestedStatus = this.data.activeStatus
     const requestVersion = ++this.listRequestVersion
     const isCurrent = () =>
@@ -104,78 +229,85 @@ Page({
       inVisit(visit) &&
       requestVersion === this.listRequestVersion &&
       requestedStatus === this.data.activeStatus
+    const selected = this.data.selectedReportId
+    const cursor = more ? this.data.nextCursor : null
     this.setData({ loading: true, loadError: '', reviewForbidden: false })
     try {
       const names = new Map(getCatalog().map(({ id, name }) => [id, name]))
-      const records = await getOfficerErrorReportService().listAdmin(requestedStatus)
+      const service = getOfficerErrorReportService()
+      const page = cursor
+        ? await service.pageAdmin(requestedStatus, cursor)
+        : await service.pageAdmin(requestedStatus)
       if (!isCurrent()) return
-      const reports = records.map((record) => present(record, names))
-      let selectedReportId = reports.some(({ reportId }) => reportId === this.data.selectedReportId)
-        ? this.data.selectedReportId
-        : ''
-      const draft = this.heldReply
-      const canRestore =
-        draft &&
-        this.editorMarker?.matches() &&
-        reports.some(
-          (row) =>
-            row.reportId === draft.id &&
-            row.revision === draft.revision &&
-            row.updatedAt === draft.updatedAt,
+      const reports = more ? [...this.data.reports] : []
+      const seen = new Set(reports.map((r) => r.reportId))
+      for (const item of page.items)
+        if (!seen.has(item.reportId)) {
+          reports.push(present(item, names))
+          seen.add(item.reportId)
+        }
+      // 首次只展開一筆。衝突重讀指定工單時，即使它已不在第一頁也要核對。
+      if (!more) {
+        const target = selected || resume
+        const index = Math.max(
+          0,
+          reports.findIndex((r) => r.reportId === target),
         )
-      if (draft && canRestore) {
-        selectedReportId = draft.id
-        this.heldReply = undefined
-      } else if (draft) {
-        wx.showToast?.({ title: '原回報或身分未核實，暫不恢復編輯', icon: 'none' })
+        const row = reports[index]
+        if (row && !row.loaded) {
+          const detail = await service.detail(row.reportId, true)
+          if (!isCurrent()) return
+          if (detail.status === requestedStatus) reports[index] = present(detail, names)
+          else reports.splice(index, 1)
+        }
+        if (target && !seen.has(target) && this.drafts?.has(target)) {
+          const detail = await service.detail(target, true)
+          if (!isCurrent()) return
+          if (detail.status === requestedStatus) reports.unshift(present(detail, names))
+        }
       }
-      this.setData({
-        reports,
-        selectedReportId,
-        ...(draft && canRestore ? { reviewReply: draft.reply, datasetVersion: draft.dataset } : {}),
-        ...(selectedReportId
-          ? {}
-          : { reviewReplyError: '', datasetVersionError: '', focusedField: '' }),
-      })
+      this.setData({ reports, nextCursor: page.nextCursor })
+      if (!more) {
+        const row = reports.find((r) => r.reportId === (selected || resume))
+        const draft = row && this.drafts?.get(row.reportId)
+        const canResume =
+          draft &&
+          draft.revision === row?.revision &&
+          draft.updatedAt === row.updatedAt &&
+          this.editorMarker?.matches()
+        if (row?.loaded && (selected || canResume)) this.showEditor(row)
+        else this.setData(emptyEditor())
+      }
     } catch (error) {
-      if (!isCurrent()) return
-      const reviewForbidden = error instanceof OfficerErrorReportError && error.code === 'forbidden'
-      this.setData({
-        loadError: error instanceof Error ? error.message : '審核列表載入失敗，請重試',
-        reviewForbidden,
-        ...(reviewForbidden && {
-          reports: [],
-          selectedReportId: '',
-          reviewReply: '',
-          datasetVersion: '',
-          evidenceImageErrors: {},
-        }),
-      })
+      if (isCurrent()) this.handleLoadError(error)
     } finally {
       if (isCurrent()) this.setData({ loading: false })
     }
   },
 
+  async onLoadMore() {
+    if (!this.data.nextCursor || this.data.loading || this.data.actionLoading) return
+    await this.loadReports(true)
+  },
+
   onUnload() {
     this.disposed = true
     this.editorMarker?.release()
-    this.heldReply = undefined
-    this.listRequestVersion += 1
+    this.drafts = undefined
+    this.listRequestVersion++
   },
 
   onStatusTap(event: WechatMiniprogram.BaseEvent) {
+    if (this.data.actionLoading) return
     const status = String(event.currentTarget.dataset['status']) as OfficerErrorReportStatus
     if (!Object.prototype.hasOwnProperty.call(STATUS_LABELS, status)) return
+    this.rememberDraft()
     this.setData({
+      ...emptyEditor(),
       activeStatus: status,
-      reviewReplyError: '',
-      datasetVersionError: '',
-      focusedField: '',
       reports: [],
       evidenceImageErrors: {},
-      selectedReportId: '',
-      reviewReply: '',
-      datasetVersion: '',
+      nextCursor: null,
     })
     void this.loadReports()
   },
@@ -220,28 +352,69 @@ Page({
     this.setData({ evidenceImageErrors: { ...this.data.evidenceImageErrors, [fileId]: true } })
   },
 
-  onSelectReport(event: WechatMiniprogram.BaseEvent) {
+  editingVisible() {
+    return (
+      !this.disposed && !!this.lastVisit && inVisit(this.lastVisit) && !this.data.reviewForbidden
+    )
+  },
+
+  canEdit() {
+    return this.editingVisible() && (!this.editorMarker || this.editorMarker.matches())
+  },
+
+  async onSelectReport(event: WechatMiniprogram.BaseEvent) {
+    if (this.data.actionLoading || this.data.loading || !this.canEdit()) return
     const reportId = String(event.currentTarget.dataset['id'] ?? '')
-    const report = this.data.reports.find((item) => item.reportId === reportId)
+    const report = this.data.reports.find((r) => r.reportId === reportId)
     if (!report) return
-    this.heldReply = undefined
-    this.editorMarker?.release()
-    this.editorMarker = markLocalOperation('report-edit')
-    this.setData({
-      selectedReportId: reportId,
-      reviewReplyError: '',
-      datasetVersionError: '',
-      focusedField: '',
-      reviewReply: report.reviewReply ?? '',
-      datasetVersion: report.fixedDatasetVersion ?? '',
-    })
+    this.rememberDraft()
+    if (report.loaded) {
+      this.showEditor(report)
+      return
+    }
+    const visit = foreground()
+    const version = ++this.listRequestVersion
+    const active = () => !this.disposed && inVisit(visit) && version === this.listRequestVersion
+    this.setData({ ...emptyEditor(), loading: true, loadError: '' })
+    try {
+      const detail = await getOfficerErrorReportService().detail(reportId, true)
+      if (!active()) return
+      if (detail.status !== this.data.activeStatus) {
+        this.setData({
+          reports: this.data.reports.filter((r) => r.reportId !== reportId),
+          loadError: '此回報已轉至其他狀態，請重新載入。',
+        })
+        return
+      }
+      const row = present(detail, new Map(getCatalog().map(({ id, name }) => [id, name])))
+      this.setData({ reports: this.data.reports.map((r) => (r.reportId === reportId ? row : r)) })
+      this.showEditor(row)
+    } catch (error) {
+      if (active()) this.handleLoadError(error)
+    } finally {
+      if (active()) this.setData({ loading: false })
+    }
   },
 
   onReviewReplyInput(event: WechatMiniprogram.Input) {
+    if (
+      this.data.actionLoading ||
+      this.data.loading ||
+      !this.editingVisible() ||
+      !this.data.selectedReportId
+    )
+      return
     this.setData({ reviewReply: event.detail.value, reviewReplyError: '' })
   },
 
   onDatasetVersionInput(event: WechatMiniprogram.Input) {
+    if (
+      this.data.actionLoading ||
+      this.data.loading ||
+      !this.editingVisible() ||
+      !this.data.selectedReportId
+    )
+      return
     this.setData({ datasetVersion: event.detail.value, datasetVersionError: '' })
   },
 
@@ -256,11 +429,20 @@ Page({
   },
 
   async executeAction(action: 'requestInfo' | 'accept' | 'reject' | 'markFixed'): Promise<void> {
-    if (this.data.actionLoading) return
+    if (this.data.actionLoading || this.data.loading || this.data.comparison || !this.canEdit())
+      return
     const visit = foreground()
     const current = () => !this.disposed && inVisit(visit)
     const report = this.selectedReport()
-    if (!report) return
+    if (!report?.loaded) return
+    const draft = this.drafts?.get(report.reportId)
+    if (
+      draft &&
+      (draft.conflict || draft.revision !== report.revision || draft.updatedAt !== report.updatedAt)
+    ) {
+      this.showEditor(report)
+      return
+    }
     const reply = this.data.reviewReply.trim()
     if ((action === 'requestInfo' || action === 'reject') && !reply) {
       this.setData({
@@ -307,13 +489,21 @@ Page({
               item.reportId === updated.reportId ? present(updated, names) : item,
             )
           : this.data.reports.filter(({ reportId }) => reportId !== updated.reportId)
-      this.setData({ reports, selectedReportId: '', reviewReply: '', datasetVersion: '' })
+      this.drafts?.delete(report.reportId)
+      this.setData({ reports, ...emptyEditor() })
       wx.showToast({ title: '處理完成', icon: 'success' })
     } catch (error) {
       if (!current()) return
       if (error instanceof OfficerErrorReportError && error.code === 'conflict') {
+        this.rememberDraft(true)
+        this.showEditor(report)
         wx.showToast({ title: '回報已更新，正在重新載入', icon: 'none' })
         await this.loadReports()
+      } else if (
+        error instanceof OfficerErrorReportError &&
+        (error.code === 'forbidden' || error.code === 'unauthenticated')
+      ) {
+        this.handleLoadError(error)
       } else {
         wx.showToast({ title: error instanceof Error ? error.message : '操作失敗', icon: 'none' })
       }

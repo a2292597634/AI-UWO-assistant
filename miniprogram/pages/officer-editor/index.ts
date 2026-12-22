@@ -1,4 +1,5 @@
 import { foreground, inVisit, markLocalOperation, type Visit } from '../../runtime/foreground'
+import { ReportEdit, chooseReportImages } from '../../runtime/report-edit'
 import { paidFrames } from '../../runtime/paid-store'
 import type {
   OfficerErrorReportDraft,
@@ -65,15 +66,13 @@ const evidenceSummary = (sourceUrl: string, screenshotCount: number): string => 
 
 Page({
   identityVersion: 0,
+  heldImages: undefined as string[] | undefined,
   disposed: false,
   editorVisit: undefined as Visit | undefined,
   editorMarker: undefined as ReturnType<typeof markLocalOperation>,
-  pendingReport: null as {
-    signature: string
-    operationId: string
-    screenshotFileIds?: readonly string[]
-  } | null,
+  edit: undefined as ReportEdit | undefined,
   data: {
+    choosing: false,
     editorLocked: false,
     paidFrames,
     officerOptions: [] as OfficerReportOfficerOption[],
@@ -112,7 +111,19 @@ Page({
     if (hasRequestedOfficer) await this.loadOfficerIdentity(requestedId)
   },
 
+  canEdit() {
+    return (
+      !this.disposed &&
+      !this.data.editorLocked &&
+      !this.data.submitting &&
+      !this.data.submittedReportId &&
+      !this.data.choosing &&
+      (!this.editorVisit || inVisit(this.editorVisit))
+    )
+  },
+
   async loadOfficerIdentity(officerId: string) {
+    if (!this.canEdit()) return
     const catalogEntry = getCatalog().find(({ id }) => id === officerId)
     if (!catalogEntry) return
     const version = ++this.identityVersion
@@ -148,10 +159,18 @@ Page({
   },
 
   onShow() {
-    if (!this.editorVisit || inVisit(this.editorVisit)) return
+    if (
+      !this.editorVisit ||
+      (inVisit(this.editorVisit) && !this.data.editorLocked && !this.heldImages)
+    )
+      return
     const locked = !this.editorMarker?.matches()
     // 僅原儲存區可繼續編輯，提交則必須由玩家再次確認。舊回包不能接續送件。
-    if (!locked) this.editorVisit = foreground()
+    if (!locked) {
+      this.editorVisit = foreground()
+      if (this.heldImages) this.addScreenshots(this.heldImages)
+      this.heldImages = undefined
+    }
     this.setData({
       editorLocked: locked,
       submitting: false,
@@ -161,10 +180,12 @@ Page({
   onUnload() {
     this.disposed = true
     this.editorMarker?.release()
+    this.edit = undefined
     this.identityVersion++
   },
 
   onOfficerSearchInput(event: WechatMiniprogram.Input) {
+    if (!this.canEdit()) return
     const officerQuery = String(event.detail.value ?? '')
     this.setData({
       officerQuery,
@@ -175,6 +196,7 @@ Page({
   },
 
   async onOfficerCandidateTap(event: WechatMiniprogram.BaseEvent) {
+    if (!this.canEdit()) return
     const officerId = String(event.currentTarget.dataset['id'] ?? '')
     if (!officerId) return
     await this.loadOfficerIdentity(officerId)
@@ -188,6 +210,7 @@ Page({
   },
 
   onChangeOfficer() {
+    if (!this.canEdit()) return
     this.identityVersion++
     this.setData({
       identityLoading: false,
@@ -202,6 +225,7 @@ Page({
   },
 
   onErrorTypeTap(event: WechatMiniprogram.BaseEvent) {
+    if (!this.canEdit()) return
     const id = event.currentTarget.dataset['id'] as OfficerErrorType | undefined
     if (!id) return
     const errorTypeOptions = this.data.errorTypeOptions.map((item) =>
@@ -216,6 +240,7 @@ Page({
   },
 
   onDescriptionInput(event: WechatMiniprogram.Input) {
+    if (!this.canEdit()) return
     const value = String(event.detail.value ?? '')
     this.setData({
       'draft.description': value,
@@ -226,6 +251,7 @@ Page({
   },
 
   onCorrectionInput(event: WechatMiniprogram.Input) {
+    if (!this.canEdit()) return
     const value = String(event.detail.value ?? '')
     this.setData({
       'draft.suggestedCorrection': value,
@@ -236,6 +262,7 @@ Page({
   },
 
   onSourceUrlInput(event: WechatMiniprogram.Input) {
+    if (!this.canEdit()) return
     const value = String(event.detail.value ?? '')
     this.setData({
       'draft.sourceUrl': value,
@@ -252,6 +279,7 @@ Page({
   },
 
   onToggleEvidence() {
+    if (!this.canEdit()) return
     this.setData({
       evidenceExpanded: !this.data.evidenceExpanded,
       evidenceSummary: evidenceSummary(
@@ -261,18 +289,8 @@ Page({
     })
   },
 
-  async onChooseScreenshots() {
-    const remaining = 3 - this.data.screenshotTempPaths.length
-    if (remaining <= 0) return
-    const result = await wx.chooseMedia({
-      count: remaining,
-      mediaType: ['image'],
-      sourceType: ['album', 'camera'],
-    })
-    if (this.disposed || this.data.editorLocked) return
-    const screenshotTempPaths = this.data.screenshotTempPaths.concat(
-      result.tempFiles.map(({ tempFilePath }) => tempFilePath),
-    )
+  addScreenshots(files: string[]) {
+    const screenshotTempPaths = this.data.screenshotTempPaths.concat(files).slice(0, 3)
     this.setData({
       screenshotTempPaths,
       evidenceSummary: evidenceSummary(this.data.draft.sourceUrl, screenshotTempPaths.length),
@@ -280,7 +298,30 @@ Page({
     })
   },
 
+  async onChooseScreenshots() {
+    if (!this.canEdit()) return
+    const remaining = 3 - this.data.screenshotTempPaths.length
+    if (remaining <= 0) return
+    this.setData({ choosing: true })
+    const current = () =>
+      !this.disposed &&
+      !this.data.editorLocked &&
+      !this.data.submitting &&
+      (this.editorMarker
+        ? this.editorMarker.matches()
+        : !this.editorVisit || inVisit(this.editorVisit))
+    try {
+      const files = await chooseReportImages(remaining, current)
+      if (!current() || !files.length) return
+      if (this.editorVisit && !inVisit(this.editorVisit)) this.heldImages = files
+      else this.addScreenshots(files)
+    } finally {
+      if (!this.disposed) this.setData({ choosing: false })
+    }
+  },
+
   onRemoveScreenshot(event: WechatMiniprogram.BaseEvent) {
+    if (!this.canEdit()) return
     const index = Number(event.currentTarget.dataset['index'])
     const screenshotTempPaths = this.data.screenshotTempPaths.filter(
       (_, itemIndex) => itemIndex !== index,
@@ -293,6 +334,7 @@ Page({
   },
 
   onMyReportsTap() {
+    if (this.data.submitting || this.data.choosing || this.data.editorLocked) return
     wx.navigateTo({ url: '/subpkg-maintenance/pages/work-orders/index' })
   },
 
@@ -316,13 +358,11 @@ Page({
   },
 
   async onSubmit() {
-    if (
-      this.disposed ||
-      this.data.submitting ||
-      this.data.editorLocked ||
-      (this.editorVisit && !inVisit(this.editorVisit))
-    )
+    if (!this.canEdit() || this.data.identityLoading) return
+    if (this.editorMarker && !this.editorMarker.matches()) {
+      this.setData({ editorLocked: true })
       return
+    }
     const visit = foreground()
     const active = () => !this.disposed && inVisit(visit) && !this.data.editorLocked
     const draft = {
@@ -370,24 +410,22 @@ Page({
     this.setData({ submitting: true, submitError: '', errorAnchor: '', focusedField: '' })
     try {
       const service = getOfficerErrorReportService()
-      const signature = JSON.stringify([draft, screenshotTempPaths])
-      if (this.pendingReport?.signature !== signature) {
-        this.pendingReport = {
-          signature,
-          operationId: `report-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`,
-        }
-      }
-      const attempt = this.pendingReport
-      const uploaded =
-        attempt.screenshotFileIds ?? (await service.uploadScreenshots(screenshotTempPaths))
+      const edit = (this.edit ??= new ReportEdit())
+      const current = () =>
+        active() && this.edit === edit && (!this.editorMarker || this.editorMarker.matches())
+      const screenshotFileIds = screenshotTempPaths.length
+        ? await service.uploadScreenshots(screenshotTempPaths, edit.uploads, current)
+        : await service.uploadScreenshots([])
       if (!active()) return
-      attempt.screenshotFileIds = uploaded
+      if (!current()) throw new Error('請重新確認原回報。')
+      const submission = { ...draft, screenshotFileIds }
       const report = await service.createReport({
-        ...draft,
-        screenshotFileIds: attempt.screenshotFileIds,
-        operationId: attempt.operationId,
+        ...submission,
+        operationId: edit.operationFor(submission),
       })
       if (!active()) return
+      if (!current()) throw new Error('請核對回報進度，確認後再提交。')
+      this.edit = undefined
       this.setData({ submittedReportId: report.reportId, submitting: false })
     } catch (error) {
       if (!active()) return

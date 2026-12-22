@@ -79,6 +79,238 @@ beforeEach(() => {
 })
 
 describe('兌換結果與發起玩家綁定', () => {
+  it.each(['marker', 'profiles', 'both', 'other'])(
+    '回執遇到 %s 暫時讀不到時停發，只有核對同號後才恢復',
+    async (failure) => {
+      const profiles = ['甲', '乙', '丙'].map((userNo, i) => ({
+        id: 'p' + i,
+        userNo,
+        gameServerId: 'UWOGL-US-01',
+      }))
+      const key = 'coupon_profiles_v1'
+      const store = () => new Map([[key, JSON.stringify({ profiles, activeProfileId: 'p0' })]])
+      let area = store()
+      let unreadable = false
+      vi.stubGlobal('wx', {
+        ...wxStub,
+        getStorageSync: (k: string) => {
+          if (
+            unreadable &&
+            (failure === 'both' || failure === 'other' || (failure === 'profiles') === (k === key))
+          )
+            throw Error()
+          return area.get(k)
+        },
+        setStorageSync: (k: string, v: string) => area.set(k, v),
+        removeStorageSync: (k: string) => area.delete(k),
+      })
+      try {
+        const page = createPageInstance()
+        page.onLoad()
+        page.onShow()
+        page.onToggleAll()
+        mockCallFunction.mockImplementationOnce(async () => {
+          unreadable = true
+          return {
+            result: {
+              ok: true,
+              data: [
+                { code: 'success', message: '已送達' },
+                { code: 'unknown', message: '核對' },
+              ],
+            },
+          }
+        })
+        await page.onSubmit()
+        expect(page.data).toMatchObject({ isSubmitting: false, couponNo: '', submitDisabled: true })
+        if (failure !== 'profiles') expect(page.data.results).toEqual([])
+        unreadable = false
+        if (failure === 'other') area = store()
+        page.onShow()
+        expect(mockCallFunction).toHaveBeenCalledTimes(1)
+        expect(page.data.results.map((r) => r.result?.label)).toEqual(
+          failure === 'other' ? [] : ['兌換成功', '需復核', '未送出'],
+        )
+        expect(page.data.isSubmitting).toBe(false)
+      } finally {
+        vi.stubGlobal('wx', wxStub)
+      }
+    },
+  )
+  it.each([true, false])(
+    '切入背景暫停後續批次，保住同號回執，即使回包前已回前台 %s',
+    async (resume) => {
+      const profiles = ['甲', '乙', '丙'].map((userNo, i) => ({
+        id: 'p' + i,
+        userNo,
+        gameServerId: 'UWOGL-US-01',
+      }))
+      const storage = new Map([
+        ['coupon_profiles_v1', JSON.stringify({ profiles, activeProfileId: 'p0' })],
+      ])
+      let hide!: () => void, show!: () => void
+      vi.stubGlobal('wx', {
+        ...wxStub,
+        onAppHide: (fn: () => void) => {
+          hide = fn
+        },
+        onAppShow: (fn: () => void) => {
+          show = fn
+        },
+        getStorageSync: (key: string) => storage.get(key),
+        setStorageSync: (key: string, value: string) => storage.set(key, value),
+        removeStorageSync: (key: string) => storage.delete(key),
+      })
+      try {
+        const page = createPageInstance()
+        page.onLoad()
+        page.onShow()
+        page.onToggleAll()
+        mockCallFunction.mockImplementationOnce(async () => {
+          hide()
+          if (resume) {
+            show()
+            page.onShow()
+          }
+          return {
+            result: {
+              ok: true,
+              data: [
+                { code: 'success', message: '已送達' },
+                { code: 'unknown', message: '核對' },
+              ],
+            },
+          }
+        })
+        await page.onSubmit()
+        if (!resume) {
+          show()
+          page.onShow()
+        }
+        expect(mockCallFunction).toHaveBeenCalledTimes(1)
+        expect(page.data.results.map((r) => r.result?.label)).toEqual([
+          '兌換成功',
+          '需復核',
+          '未送出',
+        ])
+        expect(page.data).toMatchObject({
+          selectedCount: 0,
+          isSubmitting: false,
+          submitDisabled: true,
+          completedCount: 2,
+        })
+      } finally {
+        vi.stubGlobal('wx', wxStub)
+      }
+    },
+  )
+  it('點擊前讀取失敗、選擇變更或名單局部損壞均不送出', async () => {
+    for (const kind of ['read', 'changed', 'damaged']) {
+      seedProfile()
+      const page = createPageInstance()
+      page.onLoad()
+      page.onShow()
+      if (kind === 'read')
+        wxStub.getStorageSync.mockImplementationOnce(() => {
+          throw Error('read')
+        })
+      if (kind === 'changed') changeProfile('userNo', '其他人')
+      if (kind === 'damaged') {
+        const store = JSON.parse(String(storageValue))
+        store.profiles.push({ id: 'another' })
+        storageValue = JSON.stringify(store)
+      }
+      await page.onSubmit()
+      expect(mockCallFunction).not.toHaveBeenCalled()
+      expect(page.data.selectedCount).toBe(0)
+      expect(page.data.submitDisabled).toBe(true)
+    }
+  })
+
+  it('同號回前台保留選擇，換號即使複製同名單也要清除上次輸入並重選', async () => {
+    seedProfile()
+    const settings = String(storageValue)
+    const area = () => new Map([['coupon_profiles_v1', settings]])
+    let storage = area()
+    let hide!: () => void, show!: () => void
+    vi.stubGlobal('wx', {
+      ...wxStub,
+      onAppHide: (fn: () => void) => {
+        hide = fn
+      },
+      onAppShow: (fn: () => void) => {
+        show = fn
+      },
+      getStorageSync: (key: string) => storage.get(key),
+      setStorageSync: (key: string, value: string) => storage.set(key, value),
+      removeStorageSync: (key: string) => storage.delete(key),
+    })
+    try {
+      const page = createPageInstance()
+      page.onLoad()
+      page.onShow()
+      page.data.couponNo = 'test'
+      hide()
+      show()
+      page.onShow()
+      expect(page.data.selectedCount).toBe(1)
+      expect(page.data.couponNo).toBe('test')
+      hide()
+      storage = area()
+      show()
+      page.onShow()
+      expect(page.data.selectedCount).toBe(0)
+      expect(page.data.couponNo).toBe('')
+      await page.onSubmit()
+      expect(mockCallFunction).not.toHaveBeenCalled()
+    } finally {
+      vi.stubGlobal('wx', wxStub)
+    }
+  })
+
+  it.each(['userNo', 'gameServerId'] as const)('同 ID 變更 %s 不繼承舊勾選', async (field) => {
+    seedProfile()
+    const page = createPageInstance()
+    page.onLoad()
+    page.onShow()
+    changeProfile(field, field === 'userNo' ? '另一位' : 'UWOGL-US-02')
+    page.onShow()
+    expect(page.data.selectedCount).toBe(0)
+    await page.onSubmit()
+    expect(mockCallFunction).not.toHaveBeenCalled()
+  })
+  it('一批回來時若名單已失效，不能繼續送出下一批', async () => {
+    const profiles = ['甲', '乙', '丙'].map((userNo, i) => ({
+      id: 'p' + i,
+      userNo,
+      gameServerId: 'UWOGL-US-01',
+    }))
+    storageValue = JSON.stringify({ profiles, activeProfileId: 'p0' })
+    const page = createPageInstance()
+    page.onLoad()
+    page.onShow()
+    page.onToggleAll()
+    mockCallFunction.mockImplementationOnce(async () => {
+      storageValue = '{'
+      return {
+        result: {
+          ok: true,
+          data: [
+            { code: 'success', message: '成功' },
+            { code: 'unknown', message: '核對' },
+          ],
+        },
+      }
+    })
+    await page.onSubmit()
+    expect(mockCallFunction).toHaveBeenCalledTimes(1)
+    expect(page.data.isSubmitting).toBe(false)
+    expect(page.data.submitDisabled).toBe(true)
+    expect(page.data.results.map((r) => r.result?.label)).toEqual(['兌換成功', '需復核', '未送出'])
+    expect(page.data).toMatchObject({ completedCount: 2, couponNo: '' })
+    page.onShow()
+    expect(page.data.results).toHaveLength(3)
+  })
   const success = { result: { ok: true, data: { code: 'success', message: '獎勵已發送。' } } }
   it('首次進入只讀一次玩家並合併提交，返回時重新讀取', () => {
     seedProfile()

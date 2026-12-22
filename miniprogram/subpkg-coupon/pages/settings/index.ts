@@ -5,7 +5,11 @@ import {
   getServerName,
   type CouponProfileInput,
 } from '../../../contracts/coupon-redemption'
-import { createCouponProfileStore } from '../../../runtime/coupon-profile-store'
+import { openProfileSession } from '../../runtime/profile-session'
+import {
+  createCouponProfileStore,
+  type ProfileSnapshot,
+} from '../../../runtime/coupon-profile-store'
 import {
   buildCouponSettingsViewModel,
   type CouponSettingsProfileViewModel,
@@ -17,7 +21,12 @@ const emptyForm = (): CouponProfileInput => ({
 })
 
 Page({
+  session: undefined as ReturnType<typeof openProfileSession> | undefined,
+  preview: undefined as ProfileSnapshot | undefined,
+  editingOriginal: '',
   data: {
+    storageNotice: '',
+    canRecover: false,
     gameServers: GAME_SERVERS,
     maxProfiles: MAX_COUPON_PROFILES,
     profiles: [] as CouponSettingsProfileViewModel[],
@@ -34,6 +43,7 @@ Page({
   },
 
   onLoad() {
+    this.session = openProfileSession('coupon-profiles')
     this.refresh()
   },
 
@@ -41,21 +51,95 @@ Page({
     this.refresh()
   },
 
+  onUnload() {
+    this.session?.release()
+    this.preview = undefined
+  },
+
   refresh() {
-    const viewModel = buildCouponSettingsViewModel(createCouponProfileStore(wx).load())
-    if (
-      this.data.editingId &&
-      !viewModel.profiles.some((profile) => profile.id === this.data.editingId)
-    ) {
-      this.onAddProfile()
+    const identity = this.session?.status()
+    if (identity === 'unavailable') {
+      this.onCancelDeleteProfile()
+      this.setData({
+        profiles: [],
+        isEmpty: true,
+        storageNotice: '無法讀取玩家設定。請重新讀取後再操作。',
+        canRecover: false,
+      })
+      return
     }
+    if (identity === 'different') {
+      this.session?.release()
+      this.session = openProfileSession('coupon-profiles')
+      this.onAddProfile()
+      this.onCancelDeleteProfile()
+    }
+    const snapshot = createCouponProfileStore(wx).inspect()
+    if (this.preview?.original !== snapshot.original || this.preview.status !== snapshot.status)
+      this.onCancelDeleteProfile()
+    this.preview = snapshot
+    const viewModel = buildCouponSettingsViewModel(snapshot.store)
+    const damaged = snapshot.status === 'damaged'
+    const unavailable = snapshot.status === 'unavailable'
+    if (
+      !unavailable &&
+      !damaged &&
+      this.data.editingId &&
+      !viewModel.profiles.some((p) => p.id === this.data.editingId)
+    )
+      this.onAddProfile()
+    const issue = snapshot.invalidCount
+      ? snapshot.invalidCount + ' 筆資料無法使用。'
+      : '目前選擇已失效。'
     this.setData({
       profiles: viewModel.profiles,
       isEmpty: viewModel.isEmpty,
+      storageNotice: unavailable
+        ? '無法讀取玩家設定。請重新讀取後再操作。'
+        : damaged
+          ? issue +
+            '可復原 ' +
+            viewModel.profiles.length +
+            ' 位玩家。請核對清單，原件將另存於此裝置，復原後需重新選用。'
+          : '',
+      canRecover: damaged,
     })
   },
 
+  canWrite() {
+    if (this.data.storageNotice) return false
+    if (this.session && !this.session.current()) {
+      this.refresh()
+      return false
+    }
+    const latest = createCouponProfileStore(wx).inspect()
+    if (
+      latest.status === 'unavailable' ||
+      latest.status === 'damaged' ||
+      (this.preview &&
+        (this.preview.original !== latest.original || this.preview.status !== latest.status))
+    ) {
+      this.refresh()
+      wx.showToast({ title: '設定已變更，請重新核對', icon: 'none' })
+      return false
+    }
+    return true
+  },
+
+  onRecoverProfiles() {
+    if (!this.data.canRecover || !this.preview || !this.session?.current()) return
+    try {
+      createCouponProfileStore(wx).recover(this.preview)
+      this.onCancelDeleteProfile()
+      wx.showToast({ title: '已備份並復原', icon: 'success' })
+    } catch (error) {
+      wx.showToast({ title: error instanceof Error ? error.message : '無法復原設定', icon: 'none' })
+    }
+    this.refresh()
+  },
+
   onAddProfile() {
+    this.editingOriginal = ''
     this.setData({
       form: emptyForm(),
       serverError: '',
@@ -68,12 +152,14 @@ Page({
   },
 
   onEditProfile(event: WechatMiniprogram.BaseEvent) {
+    if (!this.canWrite()) return
     const id = event.currentTarget.dataset.id
     if (typeof id !== 'string') return
     const profile = createCouponProfileStore(wx)
       .load()
       .profiles.find((item) => item.id === id)
     if (!profile) return
+    this.editingOriginal = JSON.stringify(profile)
     this.setData({
       editingId: id,
       serverError: '',
@@ -109,6 +195,7 @@ Page({
   },
 
   onSaveProfile() {
+    if (!this.canWrite()) return
     const { gameServerId, userNo } = this.data.form
     const nickname = userNo.trim()
     const serverError = GAME_SERVERS.some(({ id }) => id === gameServerId)
@@ -126,6 +213,13 @@ Page({
     const store = createCouponProfileStore(wx)
     try {
       if (this.data.editingId) {
+        if (
+          this.editingOriginal !==
+          JSON.stringify(store.load().profiles.find((item) => item.id === this.data.editingId))
+        ) {
+          wx.showToast({ title: '玩家已變更，請重新編輯', icon: 'none' })
+          return
+        }
         store.updateProfile(this.data.editingId, this.data.form)
       } else {
         store.saveProfile(this.data.form)
@@ -142,6 +236,7 @@ Page({
   },
 
   onUseProfile(event: WechatMiniprogram.BaseEvent) {
+    if (!this.canWrite()) return
     const id = event.currentTarget.dataset.id
     if (typeof id !== 'string') return
     try {
@@ -156,6 +251,7 @@ Page({
   },
 
   onRequestDeleteProfile(event: WechatMiniprogram.BaseEvent) {
+    if (!this.canWrite()) return
     const id = event.currentTarget.dataset.id
     if (typeof id !== 'string') return
     const profile = createCouponProfileStore(wx)
@@ -170,7 +266,7 @@ Page({
   },
 
   onConfirmDeleteProfile() {
-    if (!this.data.deleteTargetId) return
+    if (!this.data.deleteTargetId || !this.canWrite()) return
     try {
       createCouponProfileStore(wx).deleteProfile(this.data.deleteTargetId)
       wx.showToast({ title: '設定已刪除', icon: 'success' })

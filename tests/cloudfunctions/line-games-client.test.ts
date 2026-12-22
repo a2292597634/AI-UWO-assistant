@@ -13,6 +13,98 @@ const validInput = {
 }
 
 describe('LINE Games 兌換 HTTP client', () => {
+  const {
+    createCouponRedemptionService,
+  } = require('../../cloudfunctions/coupon-redemption/coupon-redemption-service')
+  const session = { kind: 'response', statusCode: 200, headers: { 'set-cookie': ['sid=fake'] } }
+  const success = { kind: 'response', statusCode: 200, body: JSON.stringify({ isSuccess: true }) }
+  const dispatch = (request: ReturnType<typeof vi.fn>) =>
+    createCouponRedemptionService({
+      client: createLineGamesClient({ request }),
+    })
+
+  it.each([
+    ['斷線', { kind: 'network' }],
+    [
+      '宣稱成功又回覆拒絕',
+      { ...success, body: JSON.stringify({ isSuccess: true, errorCdStr: 'NOT_EXIST_USER' }) },
+    ],
+    [
+      '無法確認發獎',
+      { ...success, body: JSON.stringify({ isSuccess: false, errorCdStr: 'FAIL_GIVE_ITEM_API' }) },
+    ],
+    ['逾時', { kind: 'timeout' }],
+    ['502', { ...success, statusCode: 502 }],
+    ['不完整回應', { kind: 'response', body: success.body }],
+    ['沒有可核對的答覆', { ...success, body: '???' }],
+    [
+      '非業務代碼',
+      { ...success, body: JSON.stringify({ isSuccess: false, errorCdStr: 'constructor' }) },
+    ],
+  ])('POST 後%s只提示核對，且不重送', async (_name, response) => {
+    const request = vi.fn().mockResolvedValueOnce(session).mockResolvedValueOnce(response)
+    await expect(dispatch(request).dispatch(validInput, 'a')).resolves.toMatchObject({
+      ok: false,
+      code: 'unknown',
+      message: expect.stringContaining('先到官方'),
+    })
+    expect(request.mock.calls.map(([input]) => input.method)).toEqual(['GET', 'POST'])
+  })
+
+  it.each([
+    { kind: 'network' },
+    { kind: 'timeout' },
+    { ...session, statusCode: 502 },
+    { ...session, headers: {} },
+    new Error('offline'),
+  ])('GET 未建好工作階段即可提示重試 %#', async (response) => {
+    const request = vi.fn(async () => {
+      if (response instanceof Error) throw response
+      return response
+    })
+    await expect(dispatch(request).dispatch(validInput, 'a')).resolves.toMatchObject({
+      ok: false,
+      code: 'retry-later',
+    })
+    expect(request).toHaveBeenCalledTimes(1)
+  })
+
+  it('同批保留成功與失聯的個別結果且每人只送一次', async () => {
+    const request = vi.fn(async (input: { method: string; body: string }) =>
+      input.method === 'GET'
+        ? session
+        : new URLSearchParams(input.body).get('userNo') === '甲'
+          ? success
+          : { kind: 'network' },
+    )
+    const players = ['甲', '乙'].map((userNo) => ({ ...validInput, userNo }))
+    await expect(
+      dispatch(request).dispatch(
+        { action: 'redeemBatch', players, couponNo: validInput.couponNo },
+        'a',
+        true,
+      ),
+    ).resolves.toMatchObject({ ok: true, data: [{ code: 'success' }, { code: 'unknown' }] })
+    expect(request).toHaveBeenCalledTimes(4)
+  })
+
+  it.each(['aborted', 'error'])('接收回應中途 %s 即收束，不認領截斷的成功內容', async (event) => {
+    const { EventEmitter } = await import('node:events')
+    const response = new EventEmitter()
+    const request = new EventEmitter()
+    const result = requestHttps(
+      { method: 'POST' },
+      (_options: unknown, accept: (value: unknown) => void) => {
+        accept(response)
+        return Object.assign(request, { end: vi.fn() })
+      },
+    )
+    response.emit('data', Buffer.from(success.body))
+    // 未處理的 error 會令雲函數拋錯。
+    response.emit(event)
+    response.emit('end')
+    await expect(result).resolves.toEqual({ kind: 'network' })
+  })
   it('HTTP 請求使用絕對 timeout，而非只限制 socket 閒置時間', async () => {
     vi.useFakeTimers()
     const handlers = new Map<string, () => void>()
@@ -135,7 +227,7 @@ describe('LINE Games 兌換 HTTP client', () => {
 
     await expect(
       createLineGamesClient({ request, timeoutMs: 3000 }).redeem(validInput),
-    ).resolves.toEqual({ kind: 'network' })
+    ).resolves.toEqual({ kind: 'network', stage: 'prepare' })
     expect(request).toHaveBeenCalledTimes(1)
   })
 
@@ -152,7 +244,7 @@ describe('LINE Games 兌換 HTTP client', () => {
 
     await expect(
       createLineGamesClient({ request, timeoutMs: 3000 }).redeem(validInput),
-    ).resolves.toEqual({ kind: 'timeout' })
+    ).resolves.toEqual({ kind: 'timeout', stage: 'submitted' })
     expect(request).toHaveBeenCalledTimes(2)
   })
 
@@ -188,7 +280,7 @@ describe('LINE Games 兌換 HTTP client', () => {
 
     await expect(
       createLineGamesClient({ request, timeoutMs: 3000 }).redeem(validInput),
-    ).resolves.toEqual({ kind: 'timeout' })
+    ).resolves.toEqual({ kind: 'timeout', stage: 'prepare' })
     expect(request).toHaveBeenCalledTimes(1)
   })
 })

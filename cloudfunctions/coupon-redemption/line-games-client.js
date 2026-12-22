@@ -35,15 +35,18 @@ const requestHttps = (options, requestFactory = https.request) =>
       },
       (response) => {
         const chunks = []
+        response.on('aborted', () => finish({ kind: 'network' }))
+        response.on('error', () => finish({ kind: 'network' }))
         response.on('data', (chunk) => chunks.push(Buffer.from(chunk)))
-        response.on('end', () =>
+        response.on('end', () => {
+          if (response.complete === false) return finish({ kind: 'network' })
           finish({
             kind: 'response',
             statusCode: response.statusCode ?? 0,
             headers: response.headers,
             body: Buffer.concat(chunks).toString('utf8'),
-          }),
-        )
+          })
+        })
       },
     )
 
@@ -67,6 +70,26 @@ const getCookieHeader = (headers) => {
 
 const getRemainingTimeoutMs = (deadline) => Math.max(0, deadline - Date.now())
 
+// 只有能確認尚未進入 POST 的錯誤可直接重試，其他異常一律交由使用者核對。
+const prepare = async (request, options) => {
+  try {
+    const page = await request(options)
+    if (page?.kind === 'timeout') return { kind: 'timeout', stage: 'prepare' }
+    if (
+      page?.kind === 'response' &&
+      Number.isInteger(page.statusCode) &&
+      page.statusCode >= 200 &&
+      page.statusCode < 300
+    ) {
+      const cookie = getCookieHeader(page.headers)
+      if (cookie) return { cookie }
+    }
+  } catch {
+    // 尚未送出兌換，不回傳網站原始錯誤。
+  }
+  return { kind: 'network', stage: 'prepare' }
+}
+
 const createLineGamesClient = ({
   request = requestHttps,
   timeoutMs = DEFAULT_TIMEOUT_MS,
@@ -74,9 +97,9 @@ const createLineGamesClient = ({
   async redeem(input) {
     const deadline = Date.now() + timeoutMs
     const pageTimeoutMs = getRemainingTimeoutMs(deadline)
-    if (pageTimeoutMs <= 0) return { kind: 'timeout' }
+    if (pageTimeoutMs <= 0) return { kind: 'timeout', stage: 'prepare' }
 
-    const pageResponse = await request({
+    const page = await prepare(request, {
       method: 'GET',
       hostname: OFFICIAL_HOST,
       path: OFFICIAL_PAGE_PATH,
@@ -88,13 +111,7 @@ const createLineGamesClient = ({
       },
     })
 
-    if (
-      pageResponse?.kind !== 'response' ||
-      pageResponse.statusCode < 200 ||
-      pageResponse.statusCode >= 300
-    ) {
-      return pageResponse
-    }
+    if (!page.cookie) return page
 
     const body = new URLSearchParams({
       gameServerId: input.gameServerId,
@@ -104,13 +121,10 @@ const createLineGamesClient = ({
       appStoreCd: '',
     }).toString()
 
-    const cookie = getCookieHeader(pageResponse.headers)
-    if (!cookie) return { kind: 'network' }
-
     const postTimeoutMs = getRemainingTimeoutMs(deadline)
-    if (postTimeoutMs <= 0) return { kind: 'timeout' }
+    if (postTimeoutMs <= 0) return { kind: 'timeout', stage: 'prepare' }
 
-    return request({
+    const result = await request({
       method: 'POST',
       hostname: OFFICIAL_HOST,
       path: OFFICIAL_PATH,
@@ -123,10 +137,11 @@ const createLineGamesClient = ({
         'content-length': Buffer.byteLength(body),
         'user-agent': OFFICIAL_USER_AGENT,
         'x-requested-with': 'XMLHttpRequest',
-        ...(cookie ? { cookie } : {}),
+        cookie: page.cookie,
       },
       body,
     })
+    return { ...result, stage: 'submitted' }
   },
 })
 

@@ -3,7 +3,9 @@ import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const listMine = vi.hoisted(() => vi.fn())
-const listAdmin = vi.hoisted(() => vi.fn())
+const countPending = vi.hoisted(() => vi.fn())
+const pageMine = vi.hoisted(() => vi.fn())
+const detail = vi.hoisted(() => vi.fn())
 const appendSupplement = vi.hoisted(() => vi.fn())
 const uploadScreenshots = vi.hoisted(() => vi.fn())
 const navigateTo = vi.hoisted(() => vi.fn())
@@ -12,7 +14,9 @@ vi.mock('../../miniprogram/runtime/officer-error-report-service', async (origina
   ...(await original<object>()),
   getOfficerErrorReportService: () => ({
     listMine,
-    listAdmin,
+    countPending,
+    pageMine,
+    detail,
     appendSupplement,
     uploadScreenshots,
   }),
@@ -39,6 +43,10 @@ interface TestPage {
     supplementTempPaths: string[]
     submittingSupplement: boolean
     adminReviewVisible: boolean
+    adminReviewCount: number
+    nextCursor: string | null
+    supplementHidden: boolean
+    supplementNeedsReview: boolean
   }
   setData(update: Record<string, unknown>): void
   loadReports(): Promise<void>
@@ -48,6 +56,11 @@ interface TestPage {
   onSupplementSourceInput(event: WechatMiniprogram.Input): void
   onSubmitSupplement(): Promise<void>
   onAdminReview(): void
+  onLoadMore(): Promise<void>
+  onReadReport(event: WechatMiniprogram.BaseEvent): Promise<void>
+  onConfirmSupplementVersion(): void
+  onChooseSupplementScreenshots(): Promise<void>
+  onCloseSupplement(): void
 }
 
 const report = (status: string, overrides: Record<string, unknown> = {}) => ({
@@ -95,10 +108,239 @@ const loadPage = async (): Promise<TestPage> => {
 beforeEach(() => {
   vi.resetModules()
   vi.clearAllMocks()
+  pageMine
+    .mockReset()
+    .mockImplementation(async () => ({ items: await listMine(), nextCursor: null }))
+  countPending.mockReset()
+  detail.mockReset()
 })
 afterEach(() => vi.unstubAllGlobals())
 
 describe('我的錯誤回報', () => {
+  it('標記短暫空讀後，重新打開同一補件保留原稿、操作號及圖片', async () => {
+    const page = (await loadPage()) as TestPage & { onShow(): void; onUnload(): void }
+    let hide!: () => void, show!: () => void
+    const area = new Map<string, string>()
+    let blank = false
+    const read = vi.fn((key: string) => (blank ? '' : area.get(key)))
+    Object.assign(wx, {
+      getStorageSync: read,
+      getStorageInfoSync: () => ({ keys: [...area.keys()] }),
+      setStorageSync: (k: string, v: string) => area.set(k, v),
+      removeStorageSync: (k: string) => area.delete(k),
+      onAppHide: (cb: () => void) => {
+        hide = cb
+      },
+      onAppShow: (cb: () => void) => {
+        show = cb
+      },
+    })
+    listMine.mockResolvedValue([report('needsInfo')])
+    await page.loadReports()
+    page.onOpenSupplement(tap('report_needsInfo'))
+    page.setData({ supplementText: '保存補件', supplementTempPaths: ['a.png'] })
+    const marker = [...area.keys()]
+    hide()
+    blank = true
+    show()
+    page.onShow()
+    await vi.waitFor(() => expect(page.data.loading).toBe(false))
+    expect(page.data.supplementHidden).toBe(true)
+    blank = false
+    read
+      .mockClear()
+      .mockImplementationOnce((k) => area.get(k))
+      .mockImplementationOnce(() => '')
+    page.onOpenSupplement(tap('report_needsInfo'))
+    expect(page.data).toMatchObject({
+      supplementHidden: false,
+      supplementText: '保存補件',
+      supplementTempPaths: ['a.png'],
+    })
+    expect([...area.keys()]).toEqual(marker)
+    expect(read).toHaveBeenCalledTimes(1)
+    read.mockImplementation(() => '')
+    page.onSupplementInput({ detail: { value: '已編輯' } } as never)
+    page.onSupplementSourceInput({ detail: { value: 'https://example.invalid/v2' } } as never)
+    expect(page.data).toMatchObject({
+      supplementText: '已編輯',
+      supplementSourceUrl: 'https://example.invalid/v2',
+    })
+    read.mockImplementation((k) => area.get(k))
+    page.onUnload()
+  })
+  it('第二張上傳失敗時明示保留圖文，下次成功再關閉補件表單', async () => {
+    const page = await loadPage()
+    listMine.mockResolvedValue([report('needsInfo')])
+    await page.loadReports()
+    page.onOpenSupplement({ currentTarget: { dataset: { id: 'report_needsInfo' } } } as never)
+    page.setData({ supplementText: '請核對', supplementTempPaths: ['1.png', '2.png'] })
+    uploadScreenshots
+      .mockRejectedValueOnce(new Error('無回應'))
+      .mockResolvedValueOnce(['cloud://1', 'cloud://2'])
+    await page.onSubmitSupplement()
+    expect(page.data).toMatchObject({
+      supplementIssue: expect.stringContaining('已保留'),
+      supplementText: '請核對',
+      supplementTempPaths: ['1.png', '2.png'],
+      submittingSupplement: false,
+    })
+    expect(appendSupplement).not.toHaveBeenCalled()
+    appendSupplement.mockResolvedValueOnce(
+      report('pending', { reportId: 'report_needsInfo', revision: 2 }),
+    )
+    await page.onSubmitSupplement()
+    expect(page.data).toMatchObject({ supplementReportId: '', supplementIssue: '' })
+  })
+  const tap = (id: string) => ({ currentTarget: { dataset: { id } } }) as never
+  it('按需載入個人證據與下一頁，重複請求不會重複行', async () => {
+    const page = await loadPage()
+    const a = report('pending'),
+      b = report('needsInfo')
+    const summary = ({
+      reportId,
+      officerId,
+      status,
+      revision,
+      createdAt,
+      updatedAt,
+      errorTypes,
+    }: typeof a) => ({ reportId, officerId, status, revision, createdAt, updatedAt, errorTypes })
+    pageMine
+      .mockResolvedValueOnce({ items: [summary(a)], nextCursor: 'next' })
+      .mockResolvedValueOnce({ items: [summary(a), summary(b)], nextCursor: null })
+    detail.mockResolvedValueOnce(a).mockResolvedValueOnce({ ...b, reviewReply: '補件' })
+    await page.loadReports()
+    expect(detail).toHaveBeenCalledExactlyOnceWith(a.reportId, false)
+    await Promise.all([page.onLoadMore(), page.onLoadMore()])
+    expect(pageMine).toHaveBeenCalledTimes(2)
+    expect(pageMine).toHaveBeenLastCalledWith('next')
+    expect(page.data.rows.map((r) => r.reportId)).toEqual([a.reportId, b.reportId])
+    expect(page.data.rows[1]).toMatchObject({ loaded: false, canSupplement: false })
+    await page.onReadReport(tap(b.reportId))
+    expect(page.data.rows[1]).toMatchObject({
+      loaded: true,
+      canSupplement: true,
+      reviewReply: '補件',
+    })
+    expect(page.data.nextCursor).toBeNull()
+  })
+
+  it('補充成功回執遺失，按原圖原文重試共用進度與操作號，改文另起操作', async () => {
+    const page = await loadPage()
+    listMine.mockResolvedValue([report('needsInfo')])
+    uploadScreenshots.mockResolvedValue(['cloud://x'])
+    appendSupplement.mockRejectedValue(new Error('未收到'))
+    await page.loadReports()
+    page.onOpenSupplement(tap('report_needsInfo'))
+    page.setData({ supplementTempPaths: ['x.png'] })
+    await page.onSubmitSupplement()
+    await page.onSubmitSupplement()
+    expect(uploadScreenshots.mock.calls[0]![1]).toMatchObject({ operationId: expect.any(String) })
+    expect(uploadScreenshots.mock.calls[1]![1]).toBe(uploadScreenshots.mock.calls[0]![1])
+    const first = appendSupplement.mock.calls[0]![0]
+    expect(first.operationId).toEqual(expect.any(String))
+    expect(appendSupplement.mock.calls[1]![0]).toEqual(first)
+    page.setData({ supplementText: '新增說明' })
+    await page.onSubmitSupplement()
+    expect(appendSupplement.mock.calls[2]![0].operationId).not.toBe(first.operationId)
+  })
+
+  it('補充選圖取消、拒絕存取及關閉重開相同工單，不把上次遲到的圖片放入新表單', async () => {
+    const page = await loadPage()
+    listMine.mockResolvedValue([report('needsInfo')])
+    await page.loadReports()
+    page.onOpenSupplement(tap('report_needsInfo'))
+    let pick!: (v: unknown) => void
+    Object.assign(wx, {
+      chooseMedia: vi
+        .fn()
+        .mockRejectedValueOnce({ errMsg: 'chooseMedia:fail cancel' })
+        .mockRejectedValueOnce({ errMsg: 'chooseMedia:fail auth deny' })
+        .mockImplementationOnce(
+          () =>
+            new Promise((yes) => {
+              pick = yes
+            }),
+        ),
+    })
+    await page.onChooseSupplementScreenshots()
+    expect(wx.showToast).not.toHaveBeenCalled()
+    await page.onChooseSupplementScreenshots()
+    expect(wx.showToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: expect.stringContaining('權限') }),
+    )
+    const old = page.onChooseSupplementScreenshots()
+    page.onCloseSupplement()
+    page.onOpenSupplement(tap('report_needsInfo'))
+    pick({ tempFiles: [{ tempFilePath: 'stale.png' }] })
+    await old
+    expect(page.data.supplementTempPaths).toEqual([])
+  })
+
+  it('換號拿到相同回報編號也不能解鎖他人補充，原號回來仍保有原稿', async () => {
+    const page = (await loadPage()) as TestPage & { onShow(): void; onUnload(): void }
+    let hide!: () => void, show!: () => void
+    let area = new Map<string, string>()
+    const initial = area
+    Object.assign(wx, {
+      getStorageSync: (k: string) => area.get(k),
+      setStorageSync: (k: string, v: string) => area.set(k, v),
+      removeStorageSync: (k: string) => area.delete(k),
+      onAppHide: (cb: () => void) => {
+        hide = cb
+      },
+      onAppShow: (cb: () => void) => {
+        show = cb
+      },
+    })
+    listMine.mockResolvedValue([report('needsInfo')])
+    page.onShow()
+    await vi.waitFor(() => expect(page.data.rows).toHaveLength(1))
+    page.onOpenSupplement(tap('report_needsInfo'))
+    page.setData({ supplementText: '甲的資料' })
+    hide()
+    area = new Map()
+    show()
+    page.onShow()
+    await vi.waitFor(() => expect(page.data.loading).toBe(false))
+    expect(page.data.supplementHidden).toBe(true)
+    await page.onSubmitSupplement()
+    expect(uploadScreenshots).not.toHaveBeenCalled()
+    hide()
+    area = initial
+    show()
+    page.onShow()
+    await vi.waitFor(() => expect(page.data.supplementHidden).toBe(false))
+    expect(page.data.supplementText).toBe('甲的資料')
+    page.onUnload()
+    expect(initial.size).toBe(0)
+  })
+
+  it('編輯中另一位管理員更新補件要求，先確認版本再送出', async () => {
+    const page = await loadPage()
+    listMine
+      .mockResolvedValueOnce([report('needsInfo')])
+      .mockResolvedValueOnce([
+        report('needsInfo', { revision: 2, updatedAt: 'new', reviewReply: '新要求' }),
+      ])
+    await page.loadReports()
+    page.onOpenSupplement(tap('report_needsInfo'))
+    page.setData({ supplementText: '保留' })
+    await page.loadReports()
+    expect(page.data.supplementNeedsReview).toBe(true)
+    await page.onSubmitSupplement()
+    expect(uploadScreenshots).not.toHaveBeenCalled()
+    page.onConfirmSupplementVersion()
+    uploadScreenshots.mockResolvedValue([])
+    appendSupplement.mockResolvedValue(
+      report('pending', { reportId: 'report_needsInfo', revision: 3 }),
+    )
+    await page.onSubmitSupplement()
+    expect(appendSupplement).toHaveBeenCalledWith(
+      expect.objectContaining({ revision: 2, updatedAt: 'new', text: '保留' }),
+    )
+  })
   it.each([
     { text: '僅文字', sourceUrl: '', paths: [], screenshots: [] },
     { text: '', sourceUrl: 'https://example.invalid/source', paths: [], screenshots: [] },
@@ -249,10 +491,11 @@ describe('我的錯誤回報', () => {
   })
 
   it('管理員權限探測只控制審核入口', async () => {
-    listAdmin.mockResolvedValue([report('pending')])
+    countPending.mockResolvedValue(101)
     const page = await loadPage()
     await page.checkAdminPermission()
-    expect(listAdmin).toHaveBeenCalledWith('pending')
+    expect(countPending).toHaveBeenCalledOnce()
+    expect(page.data.adminReviewCount).toBe(101)
     expect(page.data.adminReviewVisible).toBe(true)
     page.onAdminReview()
     expect(navigateTo).toHaveBeenCalledWith({
@@ -263,6 +506,12 @@ describe('我的錯誤回報', () => {
 
 it('切回前台先隔離工單和補充，A 的遲到查詢不得覆蓋 B 或重新顯示管理入口', async () => {
   const page = (await loadPage()) as TestPage & { onShow(): void; onUnload(): void }
+  const account = new Map<string, unknown>()
+  Object.assign(wx, {
+    getStorageSync: (k: string) => account.get(k),
+    setStorageSync: (k: string, v: unknown) => account.set(k, v),
+    removeStorageSync: (k: string) => account.delete(k),
+  })
   let hide = () => {},
     show = () => {}
   Object.assign(wx, {
@@ -274,7 +523,7 @@ it('切回前台先隔離工單和補充，A 的遲到查詢不得覆蓋 B 或�
     },
   })
   listMine.mockResolvedValueOnce([report('needsInfo')])
-  listAdmin.mockResolvedValueOnce([report('pending')])
+  countPending.mockResolvedValueOnce(1)
   page.onShow()
   await vi.waitFor(() => expect(page.data.adminReviewVisible).toBe(true))
   page.onOpenSupplement({ currentTarget: { dataset: { id: 'report_needsInfo' } } } as never)
@@ -288,7 +537,7 @@ it('切回前台先隔離工單和補充，A 的遲到查詢不得覆蓋 B 或�
         }),
     )
     .mockResolvedValueOnce([report('fixed')])
-  listAdmin
+  countPending
     .mockImplementationOnce(
       () =>
         new Promise((r) => {
@@ -305,7 +554,7 @@ it('切回前台先隔離工單和補充，A 的遲到查詢不得覆蓋 B 或�
   expect(page.data).toMatchObject({ supplementHidden: true })
   await vi.waitFor(() => expect(page.data.rows[0]?.status).toBe('fixed'))
   finish([report('needsInfo')])
-  authorize([report('pending')])
+  authorize(1)
   await Promise.resolve()
   expect(page.data.adminReviewVisible).toBe(false)
   expect(page.data.rows[0]?.status).toBe('fixed')
@@ -329,7 +578,7 @@ it('離開目前前台時上傳尚未返回，不得再接續發出補充寫入'
     onAppShow: vi.fn(),
   })
   listMine.mockResolvedValueOnce([report('needsInfo')])
-  listAdmin.mockResolvedValueOnce([])
+  countPending.mockResolvedValueOnce(0)
   page.onShow()
   await vi.waitFor(() => expect(page.data.rows.length).toBe(1))
   page.onOpenSupplement({ currentTarget: { dataset: { id: 'report_needsInfo' } } } as never)

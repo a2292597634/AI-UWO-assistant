@@ -1,6 +1,7 @@
 {
   "name": "兌換碼表單與禁用說明",
   "entry": "/subpkg-coupon/pages/redemption/index",
+  "fixture": "coupon-success",
   "watchPaths": [
     "miniprogram/runtime/shared-cloud-client.ts",
     "miniprogram/subpkg-coupon/pages/redemption/",

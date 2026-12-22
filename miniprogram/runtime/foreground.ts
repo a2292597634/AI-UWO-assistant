@@ -56,13 +56,27 @@ export function isRecent(checkedAt: number, ms: number, now = Date.now()) {
   return age >= 0 && age < ms
 }
 
+let editSequence = 0
 // 只核對這次操作能否在原本的微信本機儲存區接續。記號不含身分、票據或業務內容，
 // 不能用於登入或直接送出操作。跨前台還必須由對應雲端業務重新驗證當前資料。
 export function markLocalOperation(
-  kind: 'news-ad' | 'news-write' | 'event-ad' | 'report-edit' | 'report-new',
+  kind:
+    | 'news-ad'
+    | 'news-write'
+    | 'event-ad'
+    | 'report-edit'
+    | 'report-new'
+    | 'report-supplement'
+    | 'coupon-profiles'
+    | 'coupon-redeem',
 ) {
-  const key = 'uwo-operation-marker-v1-' + kind
   const marker = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)
+  // 同類編輯頁可以同時在導覽堆疊中，廣告和訂閱仍沿用單一標記。
+  const suffix =
+    kind.startsWith('report-') || kind.startsWith('coupon-')
+      ? '-' + marker + '-' + ++editSequence
+      : ''
+  const key = 'uwo-operation-marker-v1-' + kind + suffix
   try {
     if (typeof wx.getStorageSync !== 'function' || typeof wx.removeStorageSync !== 'function')
       return
@@ -71,15 +85,20 @@ export function markLocalOperation(
   } catch {
     return
   }
-  const matches = () => {
+  const status = (): 'same' | 'different' | 'unavailable' => {
     try {
-      return wx.getStorageSync(key) === marker
+      const value = wx.getStorageSync(key)
+      if ((value === '' || value === undefined) && wx.getStorageInfoSync?.().keys.includes(key))
+        return 'unavailable'
+      return value === marker ? 'same' : 'different'
     } catch {
-      return false
+      return 'unavailable'
     }
   }
+  const matches = () => status() === 'same'
   return {
     matches,
+    status,
     release() {
       if (!matches()) return
       try {
