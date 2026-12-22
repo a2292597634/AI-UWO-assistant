@@ -64,7 +64,7 @@ describe('waitUntil 相容性與有界等待', () => {
     }
     expect(keys).toHaveLength(8)
   })
-  it('既有 32 份條件等待場景、冒險有限搜尋、配隊改選及兩種提醒恢復皆可載入', () => {
+  it('既有 32 份條件等待場景及冒險、配隊、提醒、回報、兌換、發布與貿易品月份表皆可載入', () => {
     const directory = resolve('tools/miniprogram-review/scenarios')
     const disabledDirectory = resolve('tools/miniprogram-review/disabled-scenarios/message-board')
     const scenarios = [directory, disabledDirectory].flatMap((scenarioDirectory) =>
@@ -76,6 +76,8 @@ describe('waitUntil 相容性與有界等待', () => {
       scenario.steps.some((step) => step.action === 'waitUntil'),
     )
     const adventure = loadScenario(resolve(directory, 'adventure-limited.json'))
+    const trade = loadScenario(resolve(directory, 'trade-season-matrix.json'))
+    expect(waits.filter((s) => s.name === trade.name)).toHaveLength(1)
     const reports = waits.filter(
       (s) => s.fixture === 'error-report-conflict' || s.fixture === 'error-report-retry',
     )
@@ -113,6 +115,7 @@ describe('waitUntil 相容性與有界等待', () => {
       waits.filter(
         (s) =>
           s.name !== adventure.name &&
+          s.name !== trade.name &&
           !releaseCases.some((scenario) => scenario.name === s.name) &&
           !configs.includes(s) &&
           !reminders.includes(s) &&

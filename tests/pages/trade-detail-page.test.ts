@@ -167,9 +167,6 @@ describe('trade detail page markup', () => {
   it('keeps all twelve month cells visible in one row', () => {
     expect(detailWxml).toContain('各港口 1–12 月完整資料')
     expect(detailWxml).toContain('季節')
-    expect(detailWxml).toContain('旺')
-    expect(detailWxml).toContain('淡')
-    expect(detailWxml).toContain('一般')
     expect(detailWxml).toContain('第 {{currentMonthLabel}} 已標示目前月份')
     expect(detailWxml).toContain('中國大陸時間')
     expect(detailWxml).toContain('09:00')
@@ -178,6 +175,25 @@ describe('trade detail page markup', () => {
     expect(detailWxss).toMatch(/repeat\(12/)
     expect(detailWxss).not.toMatch(/overflow-x\s*:\s*auto/)
     expect(detailWxss).not.toMatch(/min-width\s*:\s*900px/)
+  })
+
+  it('圖例保留三種狀態名稱，並與月份格共用旺淡季方向標記', () => {
+    const page = createPageInstance()
+    page.onLoad({ id: 'trade0615' })
+    expect(page.data.legend).toMatchObject({
+      status: [
+        { key: 'peak', name: '旺季' },
+        { key: 'low', name: '淡季' },
+        { key: 'normal', name: '一般', glyph: '🅞' },
+      ],
+    })
+    expect(detailWxml).toContain('wx:for="{{legend.status}}"')
+    expect(detailWxml).toContain('<text>{{item.name}}</text>')
+    expect(detailWxml).toContain('trade-trend--{{item.key}}')
+    expect(detailWxml).toContain('trade-trend--{{item.status}}')
+    expect(detailWxml).toContain('aria-label="{{item.accessibleLabel}}"')
+    expect(detailWxss).toMatch(/\.trade-trend--peak\s*{[^}]*border-bottom:/)
+    expect(detailWxss).toMatch(/\.trade-trend--low\s*{[^}]*border-top:/)
   })
 
   it('renders a local hero icon with an accessible failure fallback', () => {
