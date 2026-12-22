@@ -355,9 +355,9 @@ async function write(action: string, payload: Record<string, unknown>) {
   }
 }
 
-// 暫存路徑可能重用，僅在同一份編輯中依實際檔案內容復用回執。摘要不出裝置。
-function screenshotKey(filePath: string, operationId: string) {
-  return new Promise<string>((resolve, reject) => {
+// 暫存路徑可能重用，僅在同一份編輯中依實際檔案內容復用回執。摘要會傳給回報雲函數，用於派生路徑及核實已上傳的實物。
+function screenshotInfo(filePath: string, operationId: string) {
+  return new Promise<{ key: string; size: number; sha256: string }>((resolve, reject) => {
     wx.getFileSystemManager().getFileInfo({
       filePath,
       digestAlgorithm: 'sha256',
@@ -371,11 +371,16 @@ function screenshotKey(filePath: string, operationId: string) {
           reject(invalid())
           return
         }
-        resolve(operationId + '-' + size + '-' + digest.toLowerCase())
+        const sha256 = digest.toLowerCase()
+        resolve({ key: operationId + '-' + size + '-' + sha256, size, sha256 })
       },
       fail: () => reject(invalid()),
     })
   })
+}
+
+async function screenshotKey(filePath: string, operationId: string) {
+  return (await screenshotInfo(filePath, operationId)).key
 }
 
 async function createScreenshotBatchId(): Promise<string> {
@@ -392,13 +397,24 @@ async function createScreenshotBatchId(): Promise<string> {
 }
 
 // 只在此編輯實例保留尚待重新核實的上傳回執。不將未確認的 ID 交給頁面或下一個帳號。
+interface ScreenshotRequest {
+  operationId: string
+  nonce: string
+  index: number
+  suffix: string
+  size: number
+  sha256: string
+}
 interface PendingUpload {
   readonly source: string
   readonly reply: Promise<string>
 }
 const tentativeUploads = new WeakMap<
   ReportUploads,
-  { pending: Map<string, PendingUpload>; paths: Map<string, string> }
+  {
+    pending: Map<string, PendingUpload>
+    requests: Map<string, { request: ScreenshotRequest; cloudPath: string }>
+  }
 >()
 export const createOfficerErrorReportService = (): OfficerErrorReportService => ({
   async uploadScreenshots(tempFilePaths, progress, current = () => true) {
@@ -413,7 +429,7 @@ export const createOfficerErrorReportService = (): OfficerErrorReportService => 
       const state = progress
         ? (tentativeUploads.get(progress) ?? {
             pending: new Map<string, PendingUpload>(),
-            paths: new Map<string, string>(),
+            requests: new Map<string, { request: ScreenshotRequest; cloudPath: string }>(),
           })
         : undefined
       if (progress && state) tentativeUploads.set(progress, state)
@@ -421,7 +437,8 @@ export const createOfficerErrorReportService = (): OfficerErrorReportService => 
       const fileIds: string[] = []
       for (const [index, filePath] of tempFilePaths.entries()) {
         if (!active()) throw invalid()
-        const key = progress ? await screenshotKey(filePath, progress.operationId) : ''
+        const info = progress ? await screenshotInfo(filePath, progress.operationId) : undefined
+        const key = info?.key ?? ''
         if (!active()) throw invalid()
         const saved = progress?.uploaded.get(key)
         if (saved) {
@@ -429,13 +446,55 @@ export const createOfficerErrorReportService = (): OfficerErrorReportService => 
           continue
         }
         const upload = async () => {
-          // SDK 沒回傳 fileID 時不確定物件有沒有到達。只在同一次編輯、相同內容續用未確認路徑。
-          let cloudPath = state?.paths.get(key)
-          if (!cloudPath) {
-            if (!batchId) batchId = await createScreenshotBatchId()
-            const suffix = filePath.toLowerCase().endsWith('.png') ? 'png' : 'jpg'
-            cloudPath = `officer-error-reports/${batchId}-${index}.${suffix}`
-            state?.paths.set(key, cloudPath)
+          const savedRequest = state?.requests.get(key)
+          if (!savedRequest && !batchId) batchId = await createScreenshotBatchId()
+          if (!active()) throw invalid()
+          const suffix = filePath.toLowerCase().endsWith('.png') ? 'png' : 'jpg'
+          let cloudPath = 'officer-error-reports/' + batchId + '-' + index + '.' + suffix
+          if (progress && state && info) {
+            const request = savedRequest?.request ?? {
+              operationId: progress.operationId,
+              nonce: batchId,
+              index,
+              suffix,
+              size: info.size,
+              sha256: info.sha256,
+            }
+            const reply = await call<unknown>('prepareReportScreenshot', {
+              ...request,
+              recover: !!savedRequest,
+            }).catch((error: unknown) => {
+              // 僅已核實內容衝突的舊路徑不可再用。未知結果保留原路徑繼續核對。
+              if (
+                savedRequest &&
+                state.requests.get(key) === savedRequest &&
+                error instanceof OfficerErrorReportError &&
+                error.code === 'conflict'
+              )
+                state.requests.delete(key)
+              throw error
+            })
+            if (
+              !active() ||
+              !isRecord(reply) ||
+              typeof reply.cloudPath !== 'string' ||
+              (savedRequest && reply.cloudPath !== savedRequest.cloudPath) ||
+              !/^officer-error-reports\/\d{96}-[0-2]\.(png|jpg)$/.test(reply.cloudPath) ||
+              !reply.cloudPath.endsWith('-' + request.index + '.' + request.suffix)
+            )
+              throw invalid()
+            cloudPath = reply.cloudPath
+            if (reply.fileID !== null) {
+              if (
+                !savedRequest ||
+                typeof reply.fileID !== 'string' ||
+                !/^cloud:\/\/[a-z0-9-]+(?:[.]\d{4}-[a-z0-9-]+-\d{10})?\//.test(reply.fileID) ||
+                reply.fileID.split('/').slice(3).join('/') !== cloudPath
+              )
+                throw invalid()
+              return reply.fileID
+            }
+            state.requests.set(key, { request, cloudPath })
           }
           if (!active()) throw invalid()
           const result = await uploadSharedCloudFile({ cloudPath, filePath })
@@ -478,7 +537,7 @@ export const createOfficerErrorReportService = (): OfficerErrorReportService => 
             throw invalid()
           if (!active()) throw invalid()
           progress.uploaded.set(key, fileId)
-          state?.paths.delete(key)
+          state?.requests.delete(key)
           tentative?.delete(key)
         }
         fileIds.push(fileId)

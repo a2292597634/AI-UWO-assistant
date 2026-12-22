@@ -122,7 +122,7 @@ function readReports(read: Read, instance: string, prefixes: string[]) {
 }
 
 function readObjects(read: Read) {
-  const objects = new Map<string, number>()
+  const objects = new Map<string, { updated: unknown; tag: unknown; size: unknown }>()
   const seen = new Set<string>()
   let cursor = ''
   let pages = 0
@@ -157,7 +157,8 @@ function readObjects(read: Read) {
       }
       const key = row.name.startsWith(bucket + '/') ? row.name.slice(bucket.length + 1) : row.name
       if (objects.has(key)) throw Error('重複物件')
-      objects.set(key, typeof row.updated_at === 'string' ? Date.parse(row.updated_at) : NaN)
+      const meta = isObject(row.metadata) ? row.metadata : undefined
+      objects.set(key, { updated: row.updated_at, tag: meta?.eTag, size: meta?.size })
     }
     pages++
     if (!info.hasNext) break
@@ -172,6 +173,20 @@ function readObjects(read: Read) {
     seen.add(cursor)
   } while (cursor)
   return { objects, pages, stamp: fingerprint([...objects]) }
+}
+
+// 不接受 Date.parse 自動推至下個月的日期，也不依賴本機時區。
+function objectTime(value: unknown) {
+  if (
+    typeof value !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
+  )
+    return NaN
+  const date = value.slice(0, 10)
+  const midnight = Date.parse(date)
+  return Number.isFinite(midnight) && new Date(midnight).toISOString().startsWith(date)
+    ? Date.parse(value)
+    : NaN
 }
 
 export function inspectReportScreenshots(read: Read = readCli, now = Date.now()) {
@@ -209,15 +224,24 @@ export function inspectReportScreenshots(read: Read = readCli, now = Date.now())
   let referenced = 0,
     unknown = 0,
     recent = 0
-  for (const [key, time] of last.objects) {
-    if (references.has(key)) {
-      referenced++
-      continue
-    }
-    if (!keyPattern.test(key) || !Number.isFinite(time) || time > now) {
+  for (const [key, { updated, tag, size }] of last.objects) {
+    const used = references.has(key)
+    if (used) referenced++
+    const time = objectTime(updated)
+    if (
+      !keyPattern.test(key) ||
+      !Number.isFinite(time) ||
+      time > now ||
+      typeof tag !== 'string' ||
+      !/^"[^"\\\s]+"$/.test(tag) ||
+      typeof size !== 'number' ||
+      !Number.isSafeInteger(size) ||
+      size <= 0
+    ) {
       unknown++
       continue
     }
+    if (used) continue
     const grace = now - time < graceDays * day
     if (grace) recent++
     unreferenced.push({
@@ -248,7 +272,7 @@ export function inspectReportScreenshots(read: Read = readCli, now = Date.now())
     readback: {
       documentPages: [before.pages, after.pages],
       objectPages: [first.pages, last.pages],
-      stable: true,
+      stable: unknown === 0,
     },
     inFlight: 'unverified',
     allowDelete: false,

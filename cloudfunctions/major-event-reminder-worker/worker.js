@@ -415,7 +415,7 @@ function createWorker(
     if (stopped() || !budget.canSend()) {
       return finish(job, { reason: 'deferred-before-send' }, 'pending')
     }
-    const profile = resolveOwnerProfile(config, job.ownerUid)
+    const profile = resolveOwnerProfile(config, job.ownerUid, true)
     const jobConfig = resolveJobConfig(config, job.templateId, job.ownerUid)
     let data
     try {
@@ -453,6 +453,15 @@ function createWorker(
     } finally {
       clearTimeout(timer)
       result.maxSendMs = Math.max(result.maxSendMs, Date.now() - started)
+    }
+    // 傳輸錯誤與業務碼並存時不能確定微信是否受理；先停領，再等待在途回寫。
+    if (typeof response?.code === 'string') {
+      diagnostic = safeDeliveryDiagnostic(response)
+      response = null
+    }
+    if (!Number.isSafeInteger(response?.errcode ?? response?.errCode)) {
+      if (diagnostic?.networkCode === 'ETIMEDOUT') result.timedOut = true
+      else if (!result.timedOut) result.unconfirmed = true
     }
     if ((response?.errcode ?? response?.errCode) === 45009) result.limited = true
     return finish(job, response, null, diagnostic)
@@ -503,7 +512,7 @@ function createWorker(
   }
   async function run(deadline = Infinity, duration = deadline - now()) {
     const budget = createBudget(deadline, duration)
-    const shared = resolveSharedConfig(config)
+    const shared = resolveSharedConfig(config, true)
     const profiles = [config, ...(shared ? [shared] : [])]
     const enabled = profiles.some(
       (profile) => validateConfig(profile).enabled || validateBatchConfig(profile).enabled,
@@ -593,7 +602,7 @@ function createWorker(
       busy = new Set()
     const ready = [...candidates.values()].sort((a, b) => a.nextRunAt - b.nextRunAt).slice(0, 50)
     let aborted = false
-    const stopped = () => aborted || result.limited || result.timedOut
+    const stopped = () => aborted || result.limited || result.timedOut || result.unconfirmed
     // 同一使用者不並行，跨實例仍以交易內的使用者／模板鎖為準。限流或庫故障後收束在途工作。
     const runLane = async () => {
       while (!stopped() && budget.canSend()) {

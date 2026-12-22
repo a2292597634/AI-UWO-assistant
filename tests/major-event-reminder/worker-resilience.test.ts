@@ -35,6 +35,26 @@ async function population(size: number) {
   }
 }
 describe('大流行到期佇列隔離', () => {
+  it.each(['ETIMEDOUT', 'ECONNRESET', '混合回覆', '未知例外'])(
+    'SDK %s 立即停領，未知項不重送',
+    async (mode) => {
+      const f = await population(8)
+      const send = vi.fn(async () => {
+        if (mode === '混合回覆') return { code: 'ETIMEDOUT', errCode: 45009 }
+        if (mode === '未知例外') throw Error('offline')
+        throw Object.assign(Error('offline'), { code: mode })
+      })
+      const result = await f.worker(send).run(due + 60)
+      expect(send.mock.calls.length).toBeGreaterThan(0)
+      expect(send.mock.calls.length).toBeLessThanOrEqual(2)
+      expect(result.unknown).toBe(send.mock.calls.length)
+      f.at(due + 60)
+      const retry = vi.fn(async () => ({ errCode: 0 }))
+      await f.worker(retry).run(due + 120)
+      expect(retry).toHaveBeenCalledTimes(8 - result.unknown)
+      expect(f.jobs().filter((row) => row.status === 'unknown')).toHaveLength(result.unknown)
+    },
+  )
   it('尚未掃描但租約已過，遲到限流回覆保持未知且不重排', async () => {
     const f = await population(1)
     const worker = f.worker(async () => {

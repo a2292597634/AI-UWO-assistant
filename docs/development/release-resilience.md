@@ -27,7 +27,7 @@ npm run -s check:release-drift -- "$dir" "$baseRoot" "$baseSha"
 
 1. 核實原生新端環境、執行個體、桶及資料列權限。單一傳統 ACL 不足以確認 [PG 儲存](https://docs.cloudbase.net/storage/pg/introduce) 的存取邊界。只允許已核實的 `assets` 公開讀取與 `officer-error-reports` 私有桶、物件擁有者及插入路徑條件。未知結構、規則變更或讀取權限不足時停止。不要調寬桶權限。
 2. 按[物件清單](https://docs.cloudbase.net/cli-v1/storage/pg/objects-list)的游標列舉，核對文件路徑、版本、大小和公開內容。以 [ETag](https://cloud.tencent.com/document/practice/436/36427) 比對版本，另對下載位元組計算 SHA-256。清單以外的歷史物件不據此移除。報告 `stable` 只表示兩次受控物件核對一致。
-3. 已另行取得素材發布授權時，PG 路徑僅[建立缺失物件](https://docs.cloudbase.net/cli-v1/storage/pg/objects-upload)，不開啟覆寫。既有同名物件須通過版本和內容核對。回包遺失或發布中斷時，保留原計畫與清單，重讀後核對同一版本的路徑及摘要。找不到舊檔、出現異物、舊快取或不同內容時停止，重新準備有獨立版本的候選。絕不先清空前綴或回寫舊物件。
+3. 已另行取得素材發布授權時，PG 路徑僅[建立缺失物件](https://docs.cloudbase.net/cli-v1/storage/pg/objects-upload)，不開啟覆寫。既有同名物件須通過版本和內容核對。回包遺失或發布中斷時，保留原計畫與清單，重讀後核對同一版本的路徑及摘要。初次與完成時都核對本次前綴的完整物件集合。找不到舊檔、出現異物、舊快取或不同內容時停止，重新準備有獨立版本的候選。絕不先清空前綴或回寫舊物件。
 4. 保留舊式介面的既有權限約束。新端命令固定核對工程環境、來源和前綴。不要將舊端資源帳號當作替代目標。
 
 ## 同步失敗時怎麼恢復

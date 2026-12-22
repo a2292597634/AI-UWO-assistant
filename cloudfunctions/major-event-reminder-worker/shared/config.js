@@ -151,19 +151,21 @@ function validateBatchConfig(config = {}) {
   }
 }
 /** 舊 primary 優先；registry 空窗不可改寫舊任務正文。 */
-function resolveSharedConfig(config) {
+function resolveSharedConfig(config, forDelivery = false) {
   const shared = config.sharedApp
-  return shared && validateConfig(shared).enabled && validateBatchConfig(shared).enabled
+  return shared &&
+    validateConfig(shared).enabled &&
+    (forDelivery || validateBatchConfig(shared).enabled)
     ? shared
     : null
 }
-function resolveOwnerProfile(config, owner) {
+function resolveOwnerProfile(config, owner, forDelivery = false) {
   if (typeof owner !== 'string' || !owner || owner.length > 128) return null
   const shared = owner.startsWith(NEW_APP_ID + ':')
   const openId = shared ? owner.slice(NEW_APP_ID.length + 1) : owner
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(openId)) return null
   if (shared) {
-    const selected = resolveSharedConfig(config)
+    const selected = resolveSharedConfig(config, forDelivery)
     if (!selected) return null
     return { appId: NEW_APP_ID, openId, config: selected }
   }
@@ -172,7 +174,7 @@ function resolveOwnerProfile(config, owner) {
 function resolveJobConfig(config, templateId, owner) {
   // 既有雙參數介面維持舊模板；worker必須帶持久化owner，禁止跨端借模板。
   if (arguments.length >= 3) {
-    const profile = resolveOwnerProfile(config, owner)
+    const profile = resolveOwnerProfile(config, owner, true)
     if (!profile) return null
     config = profile.config
   }

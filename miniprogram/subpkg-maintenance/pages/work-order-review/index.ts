@@ -70,7 +70,13 @@ const present = (
   }
 }
 
+const screenshots = (row: AdminReport) =>
+  row.evidence.flatMap((item) => [...item.screenshotFileIds])
+const needsRefresh = (row: AdminReport) =>
+  screenshots(row).some((id) => id.startsWith('https:') || id.includes('/officer-error-reports/'))
+
 Page({
+  previewVersion: 0,
   lastVisit: undefined as Visit | undefined,
   disposed: false,
   editorMarker: undefined as ReturnType<typeof markLocalOperation>,
@@ -327,16 +333,52 @@ Page({
     wx.redirectTo({ url: '/' + route })
   },
 
-  onPreviewEvidence(event: WechatMiniprogram.BaseEvent) {
+  async onPreviewEvidence(event: WechatMiniprogram.BaseEvent) {
     const reportId = String(event.currentTarget.dataset['reportId'] ?? '')
     const fileId = String(event.currentTarget.dataset['fileId'] ?? '')
     const report = this.data.reports.find((item) => item.reportId === reportId)
-    if (!report) return
-    const urls = [...new Set(report.evidence.flatMap((item) => [...item.screenshotFileIds]))]
-    if (!urls.includes(fileId)) return
+    if (!report || !this.canEdit() || this.data.loading || this.data.actionLoading) return
+    let files = screenshots(report)
+    const position = files.indexOf(fileId)
+    if (position < 0) return
+    const sequence = ++this.previewVersion
+    if (needsRefresh(report)) {
+      const version = this.listRequestVersion
+      const active = () =>
+        sequence === this.previewVersion &&
+        version === this.listRequestVersion &&
+        this.canEdit() &&
+        !this.data.actionLoading &&
+        !this.data.loading
+      try {
+        const detail = await getOfficerErrorReportService().detail(reportId, true)
+        if (!active()) return
+        // 短鏈會改變，只能在同一版本內按原證據順序取回點擊的圖片。
+        if (
+          detail.reportId !== reportId ||
+          detail.revision !== report.revision ||
+          detail.updatedAt !== report.updatedAt ||
+          detail.status !== report.status
+        ) {
+          wx.showToast({ title: '回報已更新，請重新選取', icon: 'none' })
+          return
+        }
+        const row = present(detail, new Map(getCatalog().map(({ id, name }) => [id, name])))
+        files = screenshots(row)
+        this.setData({
+          reports: this.data.reports.map((item) => (item.reportId === reportId ? row : item)),
+          evidenceImageErrors: {},
+        })
+      } catch (error) {
+        if (active()) this.handleLoadError(error)
+        return
+      }
+    }
+    const current = files[position]
+    if (!current) return
     wx.previewImage({
-      current: fileId,
-      urls,
+      current,
+      urls: [...new Set(files)],
       fail: () => wx.showToast({ title: '圖片預覽失敗，請稍後再試', icon: 'none' }),
     })
   },
@@ -368,26 +410,32 @@ Page({
     const report = this.data.reports.find((r) => r.reportId === reportId)
     if (!report) return
     this.rememberDraft()
-    if (report.loaded) {
+    this.previewVersion++
+    if (report.loaded && !needsRefresh(report)) {
       this.showEditor(report)
       return
     }
     const visit = foreground()
     const version = ++this.listRequestVersion
     const active = () => !this.disposed && inVisit(visit) && version === this.listRequestVersion
-    this.setData({ ...emptyEditor(), loading: true, loadError: '' })
+    const sameEditor = reportId === this.data.selectedReportId
+    this.setData({ ...(sameEditor ? {} : emptyEditor()), loading: true, loadError: '' })
     try {
       const detail = await getOfficerErrorReportService().detail(reportId, true)
       if (!active()) return
-      if (detail.status !== this.data.activeStatus) {
+      if (detail.reportId !== reportId || detail.status !== this.data.activeStatus) {
         this.setData({
+          ...emptyEditor(),
           reports: this.data.reports.filter((r) => r.reportId !== reportId),
           loadError: '此回報已轉至其他狀態，請重新載入。',
         })
         return
       }
       const row = present(detail, new Map(getCatalog().map(({ id, name }) => [id, name])))
-      this.setData({ reports: this.data.reports.map((r) => (r.reportId === reportId ? row : r)) })
+      this.setData({
+        reports: this.data.reports.map((r) => (r.reportId === reportId ? row : r)),
+        evidenceImageErrors: {},
+      })
       this.showEditor(row)
     } catch (error) {
       if (active()) this.handleLoadError(error)
@@ -435,6 +483,7 @@ Page({
     const current = () => !this.disposed && inVisit(visit)
     const report = this.selectedReport()
     if (!report?.loaded) return
+    this.previewVersion++
     const draft = this.drafts?.get(report.reportId)
     if (
       draft &&

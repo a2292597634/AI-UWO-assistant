@@ -132,6 +132,64 @@ describe('新端獨立模板與無廣告提醒', () => {
     ).toBeNull()
   })
 
+  it('新端另一批次模板缺字段時，停用新登記但仍按原身份和跳轉版本發送既有主模板', async () => {
+    const repo = memoryRepository()
+    let time = event.triggerAtUnixSeconds - 12000
+    const base = { reference, fingerprint: 'test-v1', now: () => time }
+    const service = createService(repo, {
+      ...base,
+      config: configFromEnvironment(environment).sharedApp,
+      allowDirect: true,
+    })
+    const {
+      data: { sessionId },
+    } = await service.dispatch('prepareBatch', { occurrence, requestId: 'p' }, newOwner)
+    expect(
+      (
+        await service.dispatch(
+          'authorizeBatch',
+          { sessionId, templateIds: newTemplates.map((t) => t.templateId), requestId: 'a' },
+          newOwner,
+        )
+      ).ok,
+    ).toBe(true)
+    expect(
+      (await service.dispatch('activateAuthorized', { sessionId, requestId: 'd' }, newOwner)).ok,
+    ).toBe(true)
+    time = event.triggerAtUnixSeconds - 10800
+    const env = {
+      ...environment,
+      MAJOR_REMINDER_TEMPLATE_ID: '',
+      MAJOR_REMINDER_BATCH_TEMPLATES: '[]',
+      MAJOR_REMINDER_NEW_BATCH_TEMPLATES: JSON.stringify(
+        newTemplates.map((item, i) => (i === 1 ? { ...item, fields: [] } : item)),
+      ),
+    }
+    expect(await makeEntry(env)({ action: 'getBatchConfig' })).toMatchObject({
+      data: { enabled: false },
+    })
+    const send = vi.fn(async () => ({ errCode: 0 }))
+    const run = (override = {}) =>
+      createWorker(repo, {
+        ...base,
+        config: configFromEnvironment({ ...env, ...override }),
+        send,
+      }).run()
+    await run({ MAJOR_REMINDER_NEW_MINIPROGRAM_STATE: 'invalid' })
+    await run({ MAJOR_REMINDER_NEW_ENABLED: 'false' })
+    await run({ MAJOR_REMINDER_NEW_TEMPLATE_ID: oldTemplates[0]!.templateId })
+    expect(send).not.toHaveBeenCalled()
+    time += 60
+    expect(await run()).toMatchObject({ sent: 1 })
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        touser: 'new-user',
+        templateId: newTemplates[0]!.templateId,
+        miniprogramState: 'trial',
+      }),
+      NEW,
+    )
+  })
   it('同一worker將新舊任務送往各自帳號的原生OpenID，沒有廣告權益', async () => {
     let time = event.triggerAtUnixSeconds - 12000
     const repo = memoryRepository()

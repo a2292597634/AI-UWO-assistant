@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { localReferences } from '../../tools/release/officer-references'
 
@@ -6,7 +7,7 @@ const { createErrorReportService } =
   require('../../cloudfunctions/officer-maintenance/error-report-service') as {
     createErrorReportService: (
       repo: ReturnType<typeof createMemoryRepo>,
-      options: { adminOpenIds: Set<string>; officerIds: Set<string> },
+      options: { cloud?: object; adminOpenIds: Set<string>; officerIds: Set<string> },
     ) => {
       dispatch(
         action: string,
@@ -581,3 +582,168 @@ describe('錯誤回報服務', () => {
     ).resolves.toMatchObject({ ok: true, data: { status: 'pending' } })
   })
 })
+
+it('雲端只按本人操作與內容派生路徑，重試核實實物，拒絕跨帳號、錯圖與未知讀取錯誤', async () => {
+  const bytes = Buffer.from('image')
+  const input = {
+    operationId: 'op',
+    nonce: '1'.repeat(48),
+    size: 5,
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+    index: 1,
+    suffix: 'jpg',
+  }
+  let stored = '',
+    content = bytes,
+    blocked = false
+  const cloud = {
+    getWXContext: () => ({ ENV: 'env' }),
+    getTempFileURL: async ({ fileList }: { fileList: string[] }) => ({
+      fileList: fileList.map((fileID) => ({ fileID, status: fileID === stored ? 0 : -503003 })),
+    }),
+    downloadFile: async ({ fileID }: { fileID: string }) => {
+      if (blocked) throw Error('網路')
+      if (fileID !== stored) throw Object.assign(Error(), { errCode: -1 })
+      return { fileContent: content }
+    },
+  }
+  const service = createErrorReportService(createMemoryRepo(), {
+    cloud,
+    adminOpenIds: new Set(),
+    officerIds: new Set(),
+  })
+  const send = (owner = 'owner', extra = {}) =>
+    service.dispatch('prepareReportScreenshot', { ...input, ...extra }, owner)
+  const first = await send()
+  expect(first).toMatchObject({
+    ok: true,
+    data: {
+      cloudPath: expect.stringMatching(/^officer-error-reports\/\d{96}-1\.jpg$/),
+      fileID: null,
+    },
+  })
+  stored = 'cloud://env/' + (first.data as StoredRecord).cloudPath
+  const recover = { recover: true, cloudPath: 'wrong' }
+  expect(await send('owner', recover)).toMatchObject({ data: { fileID: stored } })
+  expect(await send('other', { ...recover, cloudPath: stored })).toMatchObject({
+    data: { fileID: null },
+  })
+  expect(await send('owner', { ...recover, operationId: 'other' })).toMatchObject({
+    data: { fileID: null },
+  })
+  expect(await send('owner', { ...recover, suffix: '../' })).toMatchObject({ ok: false })
+  content = Buffer.from('wrong')
+  expect(await send('owner', recover)).toMatchObject({ code: 'conflict' })
+  blocked = true
+  expect(await send('owner', recover)).toMatchObject({ code: 'network' })
+})
+
+it('只為白名單管理員的工單詳情短簽本環境原圖與補件，簽名失敗保留原參照', async () => {
+  const repo = createMemoryRepo()
+  const requests: unknown[] = []
+  let broken = false
+  const cloud = {
+    getWXContext: () => ({ ENV: 'env' }),
+    getTempFileURL: async ({ fileList }: { fileList: { fileID: string }[] }) => {
+      requests.push(fileList)
+      if (broken) throw Error('失敗')
+      return {
+        fileList: fileList
+          .map(({ fileID }, i) => ({
+            fileID,
+            status: 0,
+            tempFileURL: 'https://example.invalid/' + i,
+          }))
+          .reverse(),
+      }
+    },
+  }
+  const service = createErrorReportService(repo, {
+    cloud,
+    adminOpenIds: new Set(['admin']),
+    officerIds: new Set([draft.officerId]),
+  })
+  const uploaded = async (owner: string, index: number) => {
+    const { data } = await service.dispatch(
+      'prepareReportScreenshot',
+      {
+        operationId: 'op',
+        nonce: '1'.repeat(48),
+        index,
+        suffix: 'jpg',
+        size: 1,
+        sha256: 'a'.repeat(64),
+      },
+      owner,
+    )
+    return 'cloud://env/' + (data as StoredRecord).cloudPath
+  }
+  const id = await uploaded('owner', 0)
+  const second = await uploaded('owner', 1)
+  const bad = await uploaded('other', 2)
+  await service.dispatch('createReport', { ...draft, screenshotFileIds: [id, bad] }, 'owner')
+  const row = repo.records[0]!
+  row.supplements = [{ screenshotFileIds: [second] }]
+  const read = (owner: string) =>
+    service.dispatch('getReportForAdmin', { reportId: row.reportId, fileID: 'cloud://evil' }, owner)
+  expect(await read('other')).toMatchObject({ code: 'forbidden' })
+  expect(await service.dispatch('getMyReport', { reportId: row.reportId }, 'owner')).toMatchObject({
+    data: { screenshotFileIds: [id, bad] },
+  })
+  expect(requests).toHaveLength(0)
+  expect(await read('admin')).toMatchObject({
+    data: {
+      screenshotFileIds: ['https://example.invalid/0', bad],
+      supplements: [{ screenshotFileIds: ['https://example.invalid/1'] }],
+    },
+  })
+  expect(requests).toEqual([
+    [
+      { fileID: id, maxAge: 300 },
+      { fileID: second, maxAge: 300 },
+    ],
+  ])
+  broken = true
+  expect(await read('admin')).toMatchObject({ data: { screenshotFileIds: [id, bad] } })
+  expect(row.screenshotFileIds).toEqual([id, bad])
+})
+
+it.each(['錯檔', '多筆', '空清單', '無權限', '字串', '例外'])(
+  '下載失敗後缺件查核遇到%s不准重傳',
+  async (mode) => {
+    const cloud = {
+      getWXContext: () => ({ ENV: 'env' }),
+      downloadFile: async () => {
+        throw Object.assign(Error(), { code: 'NoSuchKey' })
+      },
+      getTempFileURL: async ({ fileList: [fileID] }: { fileList: string[] }) => {
+        if (mode === '例外') throw Error()
+        const row = {
+          fileID: mode === '錯檔' ? 'wrong' : fileID,
+          status: mode === '無權限' ? -1 : mode === '字串' ? '-503003' : -503003,
+        }
+        return { fileList: mode === '空清單' ? [] : mode === '多筆' ? [row, row] : [row] }
+      },
+    }
+    const service = createErrorReportService(createMemoryRepo(), {
+      cloud,
+      adminOpenIds: new Set(),
+      officerIds: new Set(),
+    })
+    expect(
+      await service.dispatch(
+        'prepareReportScreenshot',
+        {
+          operationId: 'op',
+          nonce: '1'.repeat(48),
+          size: 8,
+          sha256: 'a'.repeat(64),
+          index: 1,
+          suffix: 'jpg',
+          recover: true,
+        },
+        'owner',
+      ),
+    ).toMatchObject({ code: 'network' })
+  },
+)

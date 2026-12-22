@@ -296,6 +296,30 @@ function release() {
   }
 }
 describe('PG 物件核對與續傳', () => {
+  it.each([true, false])('最終核對拒絕同批新增物件且保留其他批次 %s', async (current) => {
+    const { plan, remote, keys, uploads, run } = release()
+    keys.forEach((key, i) => remote.set(key, png(i)))
+    let rounds = 0
+    const cli = createCloudBaseCli({
+      envId: env,
+      run: async (cmd, args) => {
+        if (
+          args.includes('objects') &&
+          args.includes('list') &&
+          !args.includes('--cursor') &&
+          ++rounds === 2
+        )
+          remote.set((current ? plan.releaseId : 'historic') + '/other.png', png(8))
+        return run(cmd, args)
+      },
+    })
+    const task = publishAssetRelease({ plan, cli })
+    if (current) await expect(task).rejects.toThrow(/計畫外/)
+    else await expect(task).resolves.toMatchObject({ releaseId: plan.releaseId })
+    expect(rounds).toBe(2)
+    expect(uploads).toEqual([])
+  })
+
   it.each([1, 2, 3, 4])('第 %i 種磁碟異常，原清單保留且僅清理本次建立的鎖或暫存檔', (n) => {
     const { plan } = release()
     const file = join(plan.assetRoot, 'manifest.json')

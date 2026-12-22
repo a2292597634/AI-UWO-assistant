@@ -146,6 +146,7 @@ async function open(scope: Scope, hold?: 'deleteConfig' | 'renameConfig') {
     finishSave,
     pendingSave,
     pendingLoad,
+    record,
     finishRename: () => pendingManagement.finish(success({ ...record('A', 2), name: '新名稱' })),
     finishDelete: () => pendingManagement.finish(success({ deleted: true })),
     loseManagementReceipt: () =>
@@ -388,6 +389,33 @@ describe.each(['battle', 'adventure'] as const)('%s 存檔操作的對象與版�
     expect(page.data.configStatus).toBe('unsaved')
     expect(draft()).toBeDefined()
   })
+
+  it.each(['隱藏', '錯誤編號', '跨分類', '卸載'])(
+    '切隊時%s不得套用回包或清除來源草稿',
+    async (kind) => {
+      const { page, mode, pendingLoad, pendingSave, chooseB, draft, record } = await open(scope)
+      mode('manual')
+      const pending = page.onConfigSave()
+      mode('auto')
+      pendingSave.finish({ result: { ok: false, code: 'network', message: '未知' } })
+      await pending
+      chooseB()
+      page.onUnsavedGuardDiscard()
+      if (kind === '隱藏') page.onHide()
+      if (kind === '卸載') page.onUnload()
+      const row = record(kind === '錯誤編號' ? 'C' : 'B', 3)
+      pendingLoad.finish(
+        success({
+          ...row,
+          scope: kind === '跨分類' ? (scope === 'battle' ? 'adventure' : 'battle') : scope,
+        }),
+      )
+      await flush()
+      expect(page.data.activeConfigId).toBe('A')
+      expect(page.data.configStatus).toBe('unsaved')
+      expect(draft()).toBeDefined()
+    },
+  )
 
   it('未確認的保存遇到切隊失敗時，仍保留來源草稿', async () => {
     const { page, mode, pendingLoad, pendingSave, chooseB, draft } = await open(scope)
