@@ -9,12 +9,16 @@ it('已停用的正式入口不發送、不登記、不顯示新訂閱，既有�
     ENV: 'uwo-staging-d4guwh8hyd3932655',
     OPENID: '',
   }
-  let item: Record<string, unknown> | null = null
-  const get = vi.fn(async () => ({ data: item })),
-    set = vi.fn(async ({ data }) => {
-      item = data
-    })
-  const collection = vi.fn(() => ({ doc: () => ({ get, set }) }))
+  const docs = new Map<string, Record<string, unknown>>()
+  const set = vi.fn(async (key: string, { data }: { data: Record<string, unknown> }) => {
+    docs.set(key, data)
+  })
+  const collection = vi.fn(() => ({
+    doc: (key: string) => ({
+      get: async () => ({ data: docs.get(key) ?? null }),
+      set: (value: { data: Record<string, unknown> }) => set(key, value),
+    }),
+  }))
   const send = vi.fn()
   const db = { collection, runTransaction: (cb: (tx: object) => unknown) => cb(db) }
   const cloud = {
@@ -58,18 +62,28 @@ it('已停用的正式入口不發送、不登記、不顯示新訂閱，既有�
     await main({ action: 'subscribe', templateId: cfg.GAME_ANNOUNCEMENT_TEMPLATE_ID, revision: 0 }),
   ).toMatchObject({ ok: false, code: 'TEMPLATE_UNAVAILABLE' })
   expect(set).not.toHaveBeenCalled()
-  item = {
+  const key = req('node:crypto')
+    .createHash('sha256')
+    .update(context.APPID + ':' + context.OPENID)
+    .digest('hex')
+  const item = {
     state: 'pending',
     revision: 1,
     templateId: cfg.GAME_ANNOUNCEMENT_TEMPLATE_ID,
     openid: 'local-test',
   }
+  docs.set(key, item)
+  context.OPENID = 'other'
+  expect(await main({ action: 'cancel', revision: 1 })).toMatchObject({ ok: false })
+  expect(docs.get(key)).toEqual(item)
+  expect(set).not.toHaveBeenCalled()
+  context.OPENID = 'local-test'
   expect((await main({ action: 'status' })).data).toMatchObject({
     state: 'pending',
     templateId: '',
   })
   expect((await main({ action: 'cancel', revision: 1 })).data.state).toBe('idle')
-  expect(item).toMatchObject({ state: 'cancelled', openid: '' })
+  expect(docs.get(key)).toMatchObject({ state: 'cancelled', openid: '' })
   expect(send).not.toHaveBeenCalled()
   expect(req(sub + 'config.json').triggers).toEqual([])
 })

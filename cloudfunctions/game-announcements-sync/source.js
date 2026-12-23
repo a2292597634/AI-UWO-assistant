@@ -1,3 +1,4 @@
+const { fetchMs, pageRetryMs } = require('./budget')
 const { load } = require('cheerio')
 
 const origin = 'https://uwo.floor.line.games'
@@ -138,7 +139,7 @@ async function fetchHtml(path) {
   const response = await globalThis.fetch(origin + path, {
     redirect: 'error',
     headers: { accept: 'text/html', 'accept-language': 'zh-TW' },
-    signal: globalThis.AbortSignal.timeout(6500),
+    signal: globalThis.AbortSignal.timeout(fetchMs),
   })
   if (
     !response.ok ||
@@ -165,7 +166,7 @@ async function readListPage(page, observe) {
   try {
     return await loadPage()
   } catch {
-    await new Promise((resolve) => setTimeout(resolve, 900))
+    await new Promise((resolve) => setTimeout(resolve, pageRetryMs))
     return loadPage()
   }
 }

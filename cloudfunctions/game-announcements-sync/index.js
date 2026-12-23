@@ -1,7 +1,8 @@
+const { hasTime, fetchMs, listMs, listRetryMs, retryOnce, requireTime } = require('./budget')
 const cloud = require('wx-server-sdk')
 const { createHandler } = require('./handler')
 const { readOfficialList, readOfficialArticle } = require('./source')
-const { syncAnnouncements, articleRecord } = require('./sync')
+const { syncAnnouncements, articleRecord, processArticles } = require('./sync')
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 let db
@@ -10,15 +11,16 @@ function database() {
 }
 const collection = 'game_announcements'
 
-async function readFreshness(ids) {
+async function readFreshness(ids, deadline) {
   const db = database()
+  requireTime(deadline, fetchMs)
   const { data } = await db
     .collection(collection)
     .where({ _id: db.command.in(ids) })
-    .field({ _id: true, checkedAt: true })
+    .field({ _id: true, contentRevision: true })
     .limit(ids.length)
     .get()
-  return new Map(data.map((row) => [row._id, row.checkedAt ?? 0]))
+  return new Map(data.map((row) => [row._id, row.contentRevision]))
 }
 
 async function getPrevious(doc, id) {
@@ -40,21 +42,26 @@ async function getPrevious(doc, id) {
   }
 }
 
-async function upsert({ id, ...article }, checkedAt) {
-  return database().runTransaction(async (transaction) => {
+async function upsert({ id, ...article }, checkedAt, deadline) {
+  const store = database()
+  requireTime(deadline)
+  return store.runTransaction(async (transaction) => {
+    requireTime(deadline)
     const doc = transaction.collection(collection).doc(id)
     const previous = await getPrevious(doc, id)
-    if (previous?.checkedAt >= checkedAt) return false
-    await doc.set({
-      data: articleRecord(article, checkedAt, previous),
-    })
+    const data = articleRecord(article, checkedAt, previous)
+    if (previous?.checkedAt >= checkedAt || previous?.contentRevision === data.contentRevision)
+      return false
+    requireTime(deadline)
+    await doc.set({ data })
     return true
   })
 }
 
 // 一般列表的日期按官網 UTC+9 解讀。置頂列可能沒有時間，要以正文確認。
-function definitelyOld(label, now) {
-  if (/^[1-9]\d*天前$/.test(label)) return true
+function definitelyOld(label, start) {
+  if (/^[1-9]\d*天前$/.test(label) && Date.now() - start < 86400000) return true
+  if (/^[1-9]\d*小時前$/.test(label) && Date.now() - start < 3600000) return true
   const iso = /^(\d{4})\.(\d{2})\.(\d{2})$/.exec(label)
   if (!iso) return false
   const date = iso.slice(1).join('-')
@@ -62,21 +69,87 @@ function definitelyOld(label, now) {
   return (
     Number.isFinite(end) &&
     new Date(end + 9 * 3600000).toISOString().slice(0, 10) === date &&
-    end < now - 7200000
+    end < start
   )
 }
 
-exports.main = createHandler(cloud, async () => {
+const interval = 15 * 60000
+
+// 只新增，用官方 ID 作為唯一鍵。日間正常路徑不用先讀資料庫。
+async function insert({ id, ...article }, now, deadline) {
+  const data = { _id: id, ...articleRecord(article, now) }
+  requireTime(deadline)
+  const store = database().collection(collection)
+  requireTime(deadline)
+  try {
+    const receipt = await store.add({ data })
+    if (receipt?._id !== id) throw Error('新增回執不完整')
+    return true
+  } catch (error) {
+    // 只有寫入結果不明或重複投遞才核實該 ID，已有資料絕不覆寫。
+    if (!hasTime(deadline)) throw error
+    const existing = await getPrevious(store.doc(id), id)
+    if (existing?._id === id) return false
+    throw error
+  }
+}
+
+async function getArticle(id, deadline) {
+  return retryOnce(deadline, fetchMs, async () => {
+    const article = await readOfficialArticle(id)
+    if (
+      article?.id !== id ||
+      !Number.isSafeInteger(article.publishedAt) ||
+      article.publishedAt <= 0
+    )
+      throw Error('公告時間或編號不符')
+    return article
+  })
+}
+async function probe(ids, labels, now, slot, last, deadline) {
+  const start = slot - interval
+  const end = last ? slot + 60000 : slot
+  const todo = ids.filter((id) => !definitelyOld(labels.get(id), start))
+  const excluded = ids.length - todo.length
+  let probeOnly = true
+  const result = await processArticles({
+    pending: todo,
+    deadline,
+    readArticle: (id) => getArticle(id, deadline),
+    shouldWrite: (article) => article.publishedAt >= start && article.publishedAt < end,
+    write: (article) => {
+      probeOnly = false
+      return retryOnce(deadline, 0, () => insert(article, now, deadline))
+    },
+  })
+  return { ...result, skipped: result.skipped + excluded, probeOnly }
+}
+
+const offset = 8 * 3600000
+const day = 86400000
+async function run(scheduledAt, deadline) {
   const now = Date.now()
-  const beijing = new Date(now + 8 * 3600000)
-  const hour = beijing.getUTCHours()
-  if (hour < 8) return { saved: 0, failed: [], skipped: 0, quiet: true }
+  const slot = Math.floor(scheduledAt / interval) * interval
+  const inDay = (slot + offset) % day
+  // 排程送達可能延遲，仍按平台原定時間分配公告。夜間和跨日的舊事件不能補跑。
+  if (
+    inDay < offset ||
+    (now + offset) % day < offset ||
+    Math.floor((slot + offset) / day) !== Math.floor((now + offset) / day) ||
+    slot > now + 60000
+  ) {
+    return { saved: 0, failed: [], skipped: 0, quiet: true }
+  }
 
   // 只重試尚未查庫的列表讀取。缺頁時保留先讀到的有效首頁，兩次的日期不能混用。
   let list, labels
   for (let attempt = 0; attempt < 2; attempt++) {
     // 避開連續兩次碰到同一段短暫斷線。
-    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 700))
+    if (!hasTime(deadline, listMs + attempt * listRetryMs)) {
+      if (list) break
+      return { saved: 0, failed: [], skipped: 0, deferred: 1 }
+    }
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, listRetryMs))
     const dates = new Map()
     try {
       const result = await readOfficialList((id, label) => {
@@ -92,36 +165,39 @@ exports.main = createHandler(cloud, async () => {
     }
   }
   const ids = Array.isArray(list) ? list : list.ids
-  const checked = new Map()
-  // 八個白天雙數整點保留原有全量比對與改稿檢查。其他輪次只判斷近期新文。
-  const full = hour % 2 === 0 && beijing.getUTCMinutes() < 15
-  if (!full && ids.length && !list.missingPages?.length) {
-    const uncertain = ids.filter((id) => !definitelyOld(labels.get(id), now))
-    // 額外探測最多預讀四篇正文。單篇無法確認時，避免把其他舊文章一起送回資料庫。
-    if (uncertain.length <= 4) {
-      await Promise.allSettled(
-        uncertain.map(async (id) => {
-          const article = await readOfficialArticle(id)
-          if (
-            article.id === id &&
-            Number.isSafeInteger(article.publishedAt) &&
-            article.publishedAt > 0
-          )
-            checked.set(id, article)
-        }),
-      )
-    }
-    const candidates = uncertain.filter(
-      (id) => !checked.has(id) || checked.get(id).publishedAt >= now - 7200000,
+  if (ids.length > 100) throw Error('官網公告索引超出預期')
+  if (list.missingPages?.includes(1))
+    return { saved: 0, failed: [], skipped: 0, missingPages: list.missingPages }
+  if (inDay !== offset) {
+    const result = await probe(
+      [...new Set(ids)],
+      labels,
+      now,
+      slot,
+      inDay === day - interval,
+      deadline,
     )
-    if (!candidates.length) return { saved: 0, failed: [], skipped: ids.length, probeOnly: true }
-    list = Array.isArray(list) ? candidates : { ...list, ids: candidates }
+    return { ...result, missingPages: list.missingPages ?? [] }
   }
   return syncAnnouncements({
     now,
+    before: slot,
+    deadline,
     readList: async () => list,
-    readFreshness,
-    readArticle: async (id) => checked.get(id) ?? readOfficialArticle(id),
-    upsert,
+    readFreshness: (ids) => retryOnce(deadline, fetchMs, () => readFreshness(ids, deadline)),
+    readArticle: (id) => getArticle(id, deadline),
+    upsert: (item, stamp) => retryOnce(deadline, 0, () => upsert(item, stamp, deadline)),
   })
-})
+}
+
+exports.main = async (event, context) => {
+  // 舊版 handler 不傳入截止時間，仍須服從平台給本輪的較短時限。
+  const handler = createHandler(
+    cloud,
+    (deadline = Date.now() + Number(context?.time_limit_in_ms ?? 60000)) =>
+      run(Date.parse(event.Time), deadline),
+  )
+  const result = await handler(event, context)
+  // 線上原有入口只檢查單篇失敗，缺頁也不能回報為完整。
+  return result.missingPages?.length || result.deferred ? { ...result, ok: false } : result
+}
