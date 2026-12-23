@@ -28,7 +28,13 @@ describe('官方公告採集', () => {
     async (firstOK, secondOK, missing) => {
       const records = new Map<
         string,
-        { checkedAt: number; firstSeenAt: number; publishedAt: number; title: string }
+        {
+          contentRevision: string
+          checkedAt: number
+          firstSeenAt: number
+          publishedAt: number
+          title: string
+        }
       >()
       const baseline = Date.parse('2026-12-09T06:45:00Z')
       let recovered = false
@@ -59,7 +65,8 @@ describe('官方公告採集', () => {
           readList: source.readOfficialList,
           readArticle: source.readOfficialArticle,
           log,
-          readFreshness: async () => new Map([...records].map(([id, v]) => [id, v.checkedAt])),
+          readFreshness: async () =>
+            new Map([...records].map(([id, v]) => [id, v.contentRevision])),
           upsert: async ({ id, ...content }: { id: string }, time: number) => {
             records.set(id, sync().articleRecord(content, time, records.get(id)))
             return true
@@ -126,9 +133,11 @@ describe('官方公告採集', () => {
     expect(() => source.parseArticle(html.replace('15:40', ''), recentId)).toThrow()
   })
 
-  it('單篇失敗時繼續寫入其他資料，已同步的新鮮資料可略過', async () => {
+  it('單篇失敗時繼續寫入其他資料，版本未變的公告不重寫', async () => {
     const saved: string[] = []
-    const cache = new Map([[olderId, 1700]])
+    const cache = new Map([
+      [olderId, sync().articleRecord({ id: olderId, title: '測試' }, 1700).contentRevision],
+    ])
     const brokenId = '1796021559246014623'
     const result = await sync().syncAnnouncements({
       now: 1800,

@@ -35,8 +35,11 @@ function createHandler(cloud, run, env = process.env) {
     if (!trustedTimer(event, cloud.getWXContext(), context, env)) {
       return { ok: false, code: 'FORBIDDEN' }
     }
-    const result = await run()
-    return { ok: result.failed.length === 0 && !result.missingPages?.length, ...result }
+    const result = await run(Date.now() + Number(context.time_limit_in_ms))
+    return {
+      ok: result.failed.length === 0 && !result.missingPages?.length && !result.deferred,
+      ...result,
+    }
   }
 }
 

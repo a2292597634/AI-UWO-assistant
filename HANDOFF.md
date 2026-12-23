@@ -8,6 +8,9 @@
 
 | 任務 ID                                              | 更新時間                | 狀態    | 交接記錄                                                                                       | 下一步                                                     |
 | ---------------------------------------------------- | ----------------------- | ------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| phase-20261223-20485901-integrate-announcement-sync  | 2026-12-23 20:58 +08:00 | ready   | [公告採集整合](docs/superpowers/handoffs/2026-12-22-announcement-morning-sync.md#兩組整合)     | 合併後保留現網，另獲授權再部署時限保護                     |
+| phase-20261222-17582101-announcement-morning-sync    | 2026-12-22 18:33 +08:00 | ready   | [公告每日核對](docs/superpowers/handoffs/2026-12-22-announcement-morning-sync.md)              | 採集已增量更新，待觀察隔日八點及帳單                       |
+| phase-20261222-15561401-announcement-compat          | 2026-12-22 16:04 +08:00 | blocked | [公告相容與備份核對](docs/superpowers/handoffs/2026-12-22-announcement-compat.md)              | 程式併入採集整合，PG 備份與回檔權限待核對                  |
 | phase-20261222-14152201-pause-announcement-reminders | 2026-12-22 15:36 +08:00 | ready   | [暫停公告提醒及日間採集](docs/superpowers/handoffs/2026-12-22-pause-announcement-reminders.md) | 新端已調整，觀察自然觸發與每日帳單                         |
 | phase-20261222-14432101-review-gaps                  | 2026-12-22 14:54 +08:00 | ready   | [第六批健壯性加固](docs/superpowers/handoffs/2026-12-22-review-gaps.md)                        | 保留本機候選，核對完整驗收及雲端相容條件                   |
 | phase-20261222-08582801-trade-season-icons           | 2026-12-22 13:48 +08:00 | ready   | [交易品月份表與圖例](docs/superpowers/handoffs/2026-12-22-trade-season-1138.md)                | 核對 PR 與 main 的 Verify 結果，待真機驗收                 |

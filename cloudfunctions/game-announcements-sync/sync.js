@@ -1,3 +1,4 @@
+const { hasTime, fetchMs, requireTime, deferred } = require('./budget')
 const { createHash } = require('crypto')
 
 // 以已清理的公開內容辨認同一篇改稿。物件屬性順序不影響版本，圖文順序仍保留。
@@ -20,11 +21,11 @@ function articleRecord(article, checkedAt, previous) {
 }
 
 const maxWorkers = 4
-const refreshMs = 4 * 60 * 60 * 1000
-const maxPerCycle = 24
 
 async function syncAnnouncements({
   now = Date.now(),
+  before = Infinity,
+  deadline = Infinity,
   readList,
   readFreshness,
   readArticle,
@@ -37,29 +38,78 @@ async function syncAnnouncements({
   if (missingPages.includes(1)) return { saved: 0, failed: [], skipped: 0, missingPages }
   const ids = [...new Set(found)]
   if (ids.length > 100) throw new Error('官網公告索引超出預期')
-  const existing = await readFreshness(ids)
+  if (!ids.length) return { saved: 0, failed: [], skipped: 0, missingPages }
+  if (!hasTime(deadline, fetchMs))
+    return { saved: 0, failed: [], skipped: 0, missingPages, deferred: ids.length }
+  let existing
+  try {
+    existing = await readFreshness(ids)
+  } catch (error) {
+    if (error !== deferred) throw error
+    return { saved: 0, failed: [], skipped: 0, missingPages, deferred: ids.length }
+  }
   const missing = ids.filter((id) => !existing.has(id))
-  const stale = ids.filter((id) => existing.has(id) && existing.get(id) <= now - refreshMs)
-  const pending = [...missing, ...stale].slice(0, maxPerCycle)
-  let saved = 0
-  const failed = []
+  // 全日只做一次比對，兩頁都要覆蓋。先補漏，再核對既有文章。
+  const pending = [...missing, ...ids.filter((id) => existing.has(id))]
+  const result = await processArticles({
+    pending,
+    deadline,
+    readArticle,
+    log,
+    shouldWrite(article) {
+      if (article.publishedAt >= before) return false
+      return (
+        !existing.has(article.id) ||
+        existing.get(article.id) !== articleRecord(article, now).contentRevision
+      )
+    },
+    write: (article) => upsert(article, now),
+  })
+  return { ...result, missingPages }
+}
 
-  async function processNext() {
-    let id
-    while ((id = pending.shift()) !== undefined) {
+// 晨間與日間共用併發上限、預留時間和結果分類，不將未開始的文章計入已略過。
+async function processArticles({
+  pending,
+  deadline,
+  readArticle,
+  shouldWrite,
+  write,
+  log = console,
+}) {
+  const total = pending.length
+  const failed = []
+  let saved = 0,
+    unwritten = 0
+  async function next() {
+    while (pending.length && hasTime(deadline, fetchMs)) {
+      const id = pending.shift()
+      let stage = 'article'
       try {
         const article = await readArticle(id)
-        if (await upsert(article, now)) saved++
+        if (article?.id !== id) throw Error('公告編號不符')
+        if (!shouldWrite(article)) continue
+        stage = 'upsert'
+        requireTime(deadline)
+        if (await write(article)) saved++
       } catch (error) {
+        if (error === deferred) {
+          unwritten++
+          return
+        }
         failed.push(id)
-        log.warn('公告同步失敗', id, error instanceof Error ? error.message : '未知錯誤')
+        log.warn('公告同步失敗', id, stage)
       }
     }
   }
-
-  const skipped = ids.length - pending.length
-  await Promise.all(Array.from({ length: Math.min(maxWorkers, pending.length) }, processNext))
-  return { saved, failed: failed.sort(), skipped, missingPages }
+  await Promise.all(Array.from({ length: Math.min(total, maxWorkers) }, next))
+  const remaining = pending.length + unwritten
+  return {
+    saved,
+    failed: failed.sort(),
+    skipped: total - saved - failed.length - remaining,
+    ...(remaining ? { deferred: remaining } : {}),
+  }
 }
 
-module.exports = { syncAnnouncements, articleRecord }
+module.exports = { syncAnnouncements, articleRecord, processArticles }
