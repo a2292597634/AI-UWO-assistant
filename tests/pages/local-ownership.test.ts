@@ -1,9 +1,13 @@
 import { it, expect, vi, afterEach, beforeAll } from 'vitest'
 import { paidIds } from '../../miniprogram/runtime/paid-store'
+const watch = vi.hoisted(() => vi.fn(async (_kind: string) => true))
+vi.mock('../../miniprogram/runtime/action-ad', () => ({ watchActionAd: watch }))
 const paid = [...paidIds]
 const record = { key: 'own-1', known: paid, owned: paid, version: 1, regularExcluded: [] }
 interface Screen {
   data: {
+    remainingCalculations: number
+    authStatus: string
     accountCheck: string
     ownershipLabel: string
     targets: { skillId: string }[]
@@ -18,6 +22,7 @@ interface Screen {
   onUnload?(): void
   onAddTarget(): void
   onSkillSelect(event: object): void
+  onCancelCalculation(): void
   onRecalculate(): Promise<void>
   onProposalApply(): void
 }
@@ -71,6 +76,7 @@ it('實際戰鬥、持有、返回、冒險顯示流程僅一次，命中不閃�
   const { open, read } = setup()
   const battle = open(0)
   await vi.waitFor(() => expect(battle.data.ownershipLabel).toContain('651'))
+  expect(battle.data.authStatus).toBe('authenticated')
   battle.onHide?.()
   const roster = open(2)
   expect(roster.data.ready).toBe(true)
@@ -79,6 +85,7 @@ it('實際戰鬥、持有、返回、冒險顯示流程僅一次，命中不閃�
   expect(battle.data.ownershipLabel).toContain('651')
   battle.onHide?.()
   const adv = open(1)
+  expect(adv.data.authStatus).toBe('authenticated')
   expect(adv.data.ownershipLabel).toContain('651')
   expect(read).toHaveBeenCalledTimes(1)
   battle.onUnload?.()
@@ -174,7 +181,7 @@ it.each([0, 1])('頁面 %i 重新展開須按時效核對清單，前台換代�
   }
   await vi.waitFor(() => expect(p.data.ownershipLabel).toContain('651'))
   p.onConfigToggle()
-  await p.onConfigLogin()
+  await vi.waitFor(() => expect(p.data.configListState).not.toBe('loading'))
   expect(actions.filter((x) => x === 'listMyConfigs')).toHaveLength(1)
   if (p.data.expanded) p.onConfigToggle()
   p.onConfigToggle()
@@ -227,6 +234,7 @@ it.each(['unauthenticated', 'forbidden'])(
       data: {
         configList: unknown[]
         unclassifiedConfigs: unknown[]
+        remainingCalculations: number
         authStatus: string
         configName: string
       }
@@ -285,3 +293,37 @@ it.each([0, 1])(
     p.onUnload?.()
   },
 )
+
+it('兩頁共用本機次數，關閉廣告、取消計算不扣次', async () => {
+  const { open, read } = setup()
+  watch.mockClear()
+  const start = async (n: number) => {
+    const p = open(n)
+    await vi.waitFor(() => expect(p.data.ownershipLabel).toContain('651'))
+    p.onAddTarget()
+    p.onSkillSelect({
+      currentTarget: { dataset: { id: n === 0 ? 'skill_skill400591' : p.data.targets[0].skillId } },
+    })
+    return p
+  }
+  const p = await start(0)
+  watch.mockResolvedValueOnce(false)
+  await p.onRecalculate()
+  expect(p.data.proposalPreview).toBeFalsy()
+  expect(p.data.remainingCalculations).toBe(0)
+  await p.onRecalculate()
+  expect(p.data.remainingCalculations).toBe(9)
+  p.onHide?.()
+  const q = await start(1)
+  expect(q.data.remainingCalculations).toBe(9)
+  const pending = q.onRecalculate()
+  q.onCancelCalculation()
+  await pending
+  expect(q.data.remainingCalculations).toBe(9)
+  await q.onRecalculate()
+  expect(q.data.remainingCalculations).toBe(8)
+  expect(watch).toHaveBeenCalledTimes(2)
+  expect(read).toHaveBeenCalledTimes(1)
+  p.onUnload?.()
+  q.onUnload?.()
+})

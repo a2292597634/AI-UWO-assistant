@@ -234,7 +234,7 @@
         </view>
         <view class="target-actions">
           <button class="ui-button ui-button--secondary" bindtap="onAddTarget">新增優化目標</button>
-          <button class="ui-button ui-button--primary" disabled="{{!canRecalculate || isCalculating}}" bindtap="onRecalculate">{{isCalculating ? '計算中…' : '重新計算'}}</button>
+          <button class="ui-button ui-button--primary" disabled="{{!canRecalculate || isCalculating || watchingAd}}" bindtap="onRecalculate">{{watchingAd ? '廣告載入中…' : isCalculating ? '計算中…' : remainingCalculations ? '自動計算（剩餘' + remainingCalculations + '次）' : '▶ 看廣告計算（+10次）'}}</button>
         </view>
       </view>
 

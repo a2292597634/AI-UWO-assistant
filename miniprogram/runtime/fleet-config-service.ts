@@ -57,6 +57,7 @@ export interface UpdateConfigInput {
 }
 
 export interface FleetConfigService {
+  useVerifiedOwner(): boolean
   authenticate(): Promise<void>
   listMyConfigs(
     scope: ClassifiedConfigScope,
@@ -437,12 +438,19 @@ function createSummaries() {
         state.reads.set(scope, replacement)
     }
   }
-  return { authorize, list, change }
+  function useVerifiedOwner() {
+    const state = get(foreground())
+    if (state.denied) return false
+    state.authenticated = true
+    return true
+  }
+  return { authorize, list, change, useVerifiedOwner }
 }
 
 export function createFleetConfigService(): FleetConfigService {
-  const { authorize, list, change } = createSummaries()
+  const { authorize, list, change, useVerifiedOwner } = createSummaries()
   return {
+    useVerifiedOwner,
     authenticate: authorize,
     listMyConfigs: (scope, force) => list(scope, force),
     listUnclassifiedConfigs: (force) => list('unclassified', force),

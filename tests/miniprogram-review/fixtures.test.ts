@@ -61,6 +61,9 @@ describe('固定 UI fixture 安全邊界', () => {
     expect(
       (await call({ name: 'fleet-config', data: { action: 'ownership' } })).result.data,
     ).toMatchObject({ regularExcluded: ['officer_chacbb028'] })
+    expect(state.wx.getStorageSync('fleet_calculations_v1')).toBe(10)
+    state.wx.setStorageSync('fleet_calculations_v1', 9)
+    expect(state.wx.getStorageSync('fleet_calculations_v1')).toBe(9)
     state.wx.setStorageSync('fleet-ownership-v1', 123)
     expect(state.wx.getStorageSync('fleet-exit-draft-v1-battle-1')).toBeUndefined()
     state.wx.setStorageSync('fleet-exit-draft-v1-adventure-1', 123)
@@ -336,4 +339,23 @@ it('已預熱的提醒模板不能跨過新端離線替身，還原後也不能�
     await state.evaluate(fixtureRestoreSource)
     vi.unstubAllGlobals()
   }
+})
+
+it('兌換場景模擬觀看完成並還原廣告工廠', async () => {
+  const state = runtime()
+  const realAd = vi.fn()
+  const wx = Object.assign(state.wx, {
+    getAccountInfoSync: () => ({ miniProgram: { appId: 'wxd0bc7afdc9cd334a' } }),
+    createRewardedVideoAd: realAd,
+  })
+  Object.assign(wx.cloud, { init: vi.fn() })
+  await state.evaluate(fixtureInstallSource('coupon-success'))
+  const ad = wx.createRewardedVideoAd()
+  const close = vi.fn()
+  ad.onClose(close)
+  await ad.show()
+  expect(close).toHaveBeenCalledWith({ isEnded: true })
+  expect(realAd).not.toHaveBeenCalled()
+  await state.evaluate(fixtureRestoreSource)
+  expect(wx.createRewardedVideoAd).toBe(realAd)
 })

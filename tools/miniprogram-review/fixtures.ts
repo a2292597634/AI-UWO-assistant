@@ -73,16 +73,20 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
       if(typeof wx.getStorageInfoSync==='function')isolate('getStorageInfoSync',function(){return {keys:Object.keys(ram),currentSize:0,limitSize:0};});
       if(typeof wx.chooseMedia==='function')isolate('chooseMedia',function(){throw new Error('禁止真實選圖');});
       if(typeof wx.requestSubscribeMessage==='function')isolate('requestSubscribeMessage',function(){throw new Error('禁止真實授權');});
-      if(typeof wx.createRewardedVideoAd==='function')isolate('createRewardedVideoAd',function(){throw new Error('禁止真實廣告');});
+      if(typeof wx.createRewardedVideoAd==='function')isolate('createRewardedVideoAd',function(){
+        if(name.indexOf('coupon-')!==0)throw new Error('禁止真實廣告');
+        var close=null;
+        return {onError:function(){},offError:function(){},onClose:function(fn){close=fn;},offClose:function(){close=null;},destroy:function(){close=null;},show:function(){return Promise.resolve().then(function(){if(close)close({isEnded:true});});}};
+      });
     }
     if(name==='ownership'){
       var ids=${name === 'ownership' ? JSON.stringify(Object.keys(rules)) : '[]'}, value={key:'review',version:1,known:ids,owned:ids,regularExcluded:[]}, memo=null;
       var get=wx.getStorageSync, set=wx.setStorageSync;
       marker.read=Object.getOwnPropertyDescriptor(wx,'getStorageSync');
       marker.write=Object.getOwnPropertyDescriptor(wx,'setStorageSync');
-      var probe='__ownership_review_probe__';
-      Object.defineProperty(wx,'getStorageSync',{configurable:true,value:function(k){return String(k).indexOf('fleet-exit-draft-v1-')===0?undefined:k===probe?probe:k==='fleet-ownership-v1'?clone(memo):String(k).indexOf('fleet-ownership-v1:')===0?undefined:get.call(wx,k);}});
-      Object.defineProperty(wx,'setStorageSync',{configurable:true,value:function(k,v){if(String(k).indexOf('fleet-exit-draft-v1-')===0)return;if(k==='fleet-ownership-v1')memo=clone(v);else if(String(k).indexOf('fleet-ownership-v1:')===0)throw new Error('禁止觸碰其他名單');else set.call(wx,k,v);}});
+      var probe='__ownership_review_probe__',credits=10;
+      Object.defineProperty(wx,'getStorageSync',{configurable:true,value:function(k){if(k==='fleet_calculations_v1')return credits;return String(k).indexOf('fleet-exit-draft-v1-')===0?undefined:k===probe?probe:k==='fleet-ownership-v1'?clone(memo):String(k).indexOf('fleet-ownership-v1:')===0?undefined:get.call(wx,k);}});
+      Object.defineProperty(wx,'setStorageSync',{configurable:true,value:function(k,v){if(k==='fleet_calculations_v1'){credits=v;return;}if(String(k).indexOf('fleet-exit-draft-v1-')===0)return;if(k==='fleet-ownership-v1')memo=clone(v);else if(String(k).indexOf('fleet-ownership-v1:')===0)throw new Error('禁止觸碰其他名單');else set.call(wx,k,v);}});
       if(wx.getStorageSync(probe)!==probe)throw new Error('未隔離快取');
       marker.cloud=Object.getOwnPropertyDescriptor(wx,'cloud');
       var fake={init:function(){},callFunction:function(input){

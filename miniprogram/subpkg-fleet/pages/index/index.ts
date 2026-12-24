@@ -1,3 +1,5 @@
+import { watchActionAd } from '../../../runtime/action-ad'
+import { credits, storeCredits } from '../../../runtime/fleet-credits'
 import { foreground, inVisit, type Visit } from '../../../runtime/foreground'
 import { onFleetAccessDenied } from '../../../runtime/fleet-config-service'
 import { ownership } from '../../../runtime/ownership-service'
@@ -123,6 +125,8 @@ interface FleetPageData extends BattleFleetPageData {
   conflictConfigName: string
   conflictCanForce: boolean
   calculation: FleetCalculationView | null
+  remainingCalculations: number
+  watchingAd: boolean
   isCalculating: boolean
   proposalPreview: ReturnType<typeof buildBattlePreview> | null
   copyOptions: { id: string; label: string; selected: boolean }[]
@@ -327,6 +331,8 @@ const emptyPageData: FleetPageData = {
   ],
   skillCategories: [],
   targets: [],
+  remainingCalculations: 0,
+  watchingAd: false,
   canRecalculate: false,
   battleShipCount: 0,
   battleShipOptions: [],
@@ -1613,7 +1619,14 @@ Page({
       state.verifiedOwner = key
       state.exitGuard.bindOwner(key)
     }
-    if (needsAuth) void refreshExpandedConfigs(this, state)
+    // 復用本次前台已核實的持有名單身分，不自動讀取或套用配置。
+    const signIn = state.authStatus === 'guest' || needsAuth
+    if (signIn && key && ownership.verified() && state.configService.useVerifiedOwner()) {
+      state.authStatus = 'authenticated'
+      state.configVisit = foreground()
+      this.setData({ authStatus: 'authenticated' })
+      void refreshExpandedConfigs(this, state)
+    } else if (needsAuth) void refreshExpandedConfigs(this, state)
     const stamp = JSON.stringify([key, version, syncState === 'conflict'])
     const changed = state.ownershipStamp !== undefined && state.ownershipStamp !== stamp
     state.ownershipStamp = stamp
@@ -1687,6 +1700,7 @@ Page({
   },
 
   onShow() {
+    this.setData({ remainingCalculations: credits() })
     const state = pageStateByInstance.get(this)
     if (state) {
       state.hidden = false
@@ -2000,7 +2014,7 @@ Page({
       showError('正在同步持有名單，請稍候')
       return
     }
-    if (state.hidden || state.unloaded || this.data.isCalculating) return
+    if (state.hidden || state.unloaded || this.data.isCalculating || this.data.watchingAd) return
     if (state.ownershipStamp !== undefined && ownership.verified()) {
       this.updateOwnership()
       if (this.data.accountCheck) return
@@ -2024,6 +2038,27 @@ Page({
     if (this.data.ownershipIssues.length) {
       this.setData({ showOwnershipIssues: true })
       return
+    }
+    if (!credits()) {
+      const before = fleetStateFingerprint(state.fleet)
+      this.setData({ watchingAd: true, remainingCalculations: 0 })
+      const completed = await watchActionAd('fleet')
+      if (!isCurrentPageState(this, state)) return
+      this.setData({ watchingAd: false })
+      if (!completed) return
+      if (!storeCredits(10)) {
+        showError('無法保存次數，請檢查本機儲存空間')
+        return
+      }
+      this.setData({ remainingCalculations: 10 })
+      if (
+        state.hidden ||
+        before !== fleetStateFingerprint(state.fleet) ||
+        state.ownershipRefreshing
+      )
+        return
+      // 重走全部前置檢查，避免廣告期間名單或目標已變更。
+      return this.onRecalculate()
     }
     const input = batchInput(state)
     const taskId = ++state.calculationTaskId
@@ -2067,6 +2102,9 @@ Page({
       if (outcome.status === 'completed') {
         const preview = buildBattlePreview(state, outcome.value)
         if (!isCurrent()) return
+        const remainingCalculations = credits() - 1
+        if (!storeCredits(remainingCalculations)) throw new Error('無法更新次數')
+        this.setData({ remainingCalculations })
         state.proposal = outcome.value
         this.setData({ proposalPreview: preview, calculation: null })
       } else if (outcome.status === 'error') {
