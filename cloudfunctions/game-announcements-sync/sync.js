@@ -79,6 +79,7 @@ async function processArticles({
 }) {
   const total = pending.length
   const failed = []
+  const deniedArticles = []
   let saved = 0,
     unwritten = 0
   async function next() {
@@ -97,6 +98,7 @@ async function processArticles({
           unwritten++
           return
         }
+        if (stage === 'article' && error?.officialStatus === 403) deniedArticles.push(id)
         failed.push(id)
         log.warn('公告同步失敗', id, stage)
       }
@@ -107,6 +109,7 @@ async function processArticles({
   return {
     saved,
     failed: failed.sort(),
+    ...(deniedArticles.length ? { deniedArticles: deniedArticles.sort() } : {}),
     skipped: total - saved - failed.length - remaining,
     ...(remaining ? { deferred: remaining } : {}),
   }

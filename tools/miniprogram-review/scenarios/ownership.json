@@ -39,7 +39,7 @@
     },
     {
       "action": "waitFor",
-      "selector": ".roster__foot .ui-button--secondary"
+      "selector": ".roster__undo"
     },
     {
       "action": "screenshot",
@@ -47,7 +47,7 @@
     },
     {
       "action": "tap",
-      "selector": ".roster__foot .ui-button--secondary"
+      "selector": ".roster__undo"
     },
     {
       "action": "input",
@@ -92,7 +92,7 @@
     },
     {
       "action": "tap",
-      "selector": ".roster__foot .ui-button--secondary"
+      "selector": ".roster__undo"
     },
     {
       "action": "input",
@@ -136,7 +136,7 @@
     },
     {
       "action": "tap",
-      "selector": ".roster__foot .ui-button--secondary"
+      "selector": ".roster__undo"
     },
     {
       "action": "clearInput",
@@ -195,17 +195,49 @@
     },
     {
       "action": "tap",
-      "selector": ".roster__foot .ui-button--secondary"
+      "selector": ".roster__undo"
     },
     {
       "action": "waitUntil",
-      "condition": { "kind": "text", "selector": ".roster__save", "contains": "651 / 651" }
+      "condition": { "kind": "text", "selector": ".roster__count", "contains": "651 / 651" }
     },
     {
       "action": "waitUntil",
-      "condition": { "kind": "text", "selector": ".roster__sync", "contains": "已自動儲存" }
+      "condition": { "kind": "text", "selector": ".roster__sync", "contains": "已自動儲存於本機" }
     },
-    { "action": "assertText", "selector": ".roster__sync", "contains": "已自動儲存" },
-    { "action": "screenshot", "name": "admiral-undo-synced" }
+    { "action": "assertText", "selector": ".roster__sync", "contains": "已自動儲存於本機" },
+    { "action": "assertText", "selector": ".roster__upload", "contains": "儲存至雲端" },
+    { "action": "screenshot", "name": "admiral-undo-synced" },
+    { "action": "tap", "selector": ".roster__route[data-to='battle']" },
+    {
+      "action": "waitUntil",
+      "condition": { "kind": "page", "path": "/subpkg-fleet/pages/index/index" }
+    },
+    { "action": "waitFor", "selector": ".ownership-link" },
+    { "action": "assertText", "selector": ".fleet-context__title", "contains": "1號船" },
+    { "action": "screenshot", "name": "roster-to-battle" },
+    { "action": "tap", "selector": ".ownership-link" },
+    { "action": "waitFor", "selector": ".roster__route[data-to='adventure']" },
+    { "action": "tap", "selector": ".roster__route[data-to='adventure']" },
+    {
+      "action": "waitUntil",
+      "condition": { "kind": "page", "path": "/pages/adventure-fleet/index" }
+    },
+    { "action": "waitFor", "selector": ".ownership-link" },
+    { "action": "assertText", "selector": ".fleet-context__title", "equals": "全艦隊冒險配置" },
+    { "action": "screenshot", "name": "roster-to-adventure" },
+    { "action": "tap", "selector": ".ownership-link" },
+    {
+      "action": "waitUntil",
+      "condition": { "kind": "page", "path": "/subpkg-fleet/pages/ownership/index" }
+    },
+    { "action": "waitFor", "selector": ".roster__route[data-to='adventure']" },
+    { "action": "tap", "selector": ".roster__route[data-to='adventure']" },
+    {
+      "action": "waitUntil",
+      "condition": { "kind": "page", "path": "/pages/adventure-fleet/index" }
+    },
+    { "action": "assertText", "selector": ".fleet-context__title", "equals": "全艦隊冒險配置" },
+    { "action": "screenshot", "name": "roster-back-adventure" }
   ]
 }

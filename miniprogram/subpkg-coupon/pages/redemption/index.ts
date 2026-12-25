@@ -1,3 +1,4 @@
+import { watchActionAd } from '../../../runtime/action-ad'
 import {
   COUPON_BATCH_SIZE,
   MAX_COUPON_CODE_LENGTH,
@@ -5,6 +6,7 @@ import {
   getServerName,
   validateCouponRedemptionInput,
   type CouponProfile,
+  type CouponRedemptionServiceCode,
 } from '../../../contracts/coupon-redemption'
 import {
   getCouponRedemptionService,
@@ -37,6 +39,9 @@ interface PlayerResult {
 const profileIdentity = (profile: CouponProfile): string =>
   JSON.stringify([profile.id, couponPlayerKey(profile)])
 
+const canRetry = (code: CouponRedemptionServiceCode) =>
+  code === 'retry-later' || code === 'rate-limited'
+
 const emptyResults = () => ({
   results: [] as PlayerResult[],
   completedCount: 0,
@@ -52,6 +57,8 @@ Page({
   isUnloaded: false,
   activeProfileId: null as string | null,
   data: {
+    retryCount: 0,
+    watchingAd: false,
     couponNo: DEFAULT_COUPON_CODE,
     couponError: '',
     playerError: '',
@@ -133,7 +140,12 @@ Page({
       profiles.some(
         (profile, index) => profileIdentity(profile) !== profileIdentity(previous[index]!),
       )
-    if (!changed && !clear) return
+    if (
+      !changed &&
+      !clear &&
+      (!this.data.retryCount || snapshot.original === this.receipt?.original)
+    )
+      return
     this.activeProfileId = store.activeProfileId
     this.requestVersion += 1
 
@@ -170,6 +182,7 @@ Page({
     const selectedCount = players.filter(({ checked }) => checked).length
     this.setData({
       ...(resetForm ? { isSubmitting: false, couponError: '', focusCoupon: false } : {}),
+      retryCount: 0,
       players,
       selectedCount,
       playerError,
@@ -180,7 +193,7 @@ Page({
   },
 
   onSelectionChange(event: WechatMiniprogram.CustomEvent<{ value: string[] }>) {
-    if (this.data.isSubmitting || this.data.storageNotice) return
+    if (this.data.watchingAd || this.data.isSubmitting || this.data.storageNotice) return
     const selected = new Set(event.detail.value)
     this.updateSelection(
       this.data.players.map((profile) => ({
@@ -191,14 +204,14 @@ Page({
   },
 
   onToggleAll() {
-    if (this.data.isSubmitting || this.data.storageNotice) return
+    if (this.data.watchingAd || this.data.isSubmitting || this.data.storageNotice) return
     const checked = this.data.selectedCount !== this.data.players.length
     this.updateSelection(this.data.players.map((profile) => ({ ...profile, checked })))
   },
 
   onCouponInput(event: WechatMiniprogram.Input) {
-    if (this.data.isSubmitting) return
-    this.setData({ couponNo: event.detail.value, couponError: '' })
+    if (this.data.watchingAd || this.data.isSubmitting) return
+    this.setData({ retryCount: 0, couponNo: event.detail.value, couponError: '' })
   },
 
   onCouponBlur() {
@@ -206,7 +219,7 @@ Page({
   },
 
   onOpenSettings() {
-    if (this.data.isSubmitting) return
+    if (this.data.watchingAd || this.data.isSubmitting) return
     wx.navigateTo({ url: '/subpkg-coupon/pages/settings/index' })
   },
 
@@ -226,6 +239,7 @@ Page({
 
   async onSubmit() {
     if (
+      this.data.watchingAd ||
       this.isUnloaded ||
       this.data.isSubmitting ||
       !foreground().visible ||
@@ -254,6 +268,22 @@ Page({
 
     const visit = foreground()
     const original = this.preview!.original
+    if (!this.data.retryCount) {
+      const version = this.requestVersion
+      this.setData({ watchingAd: true })
+      const completed = await watchActionAd('coupon')
+      if (this.isUnloaded) return
+      this.setData({ watchingAd: false })
+      if (
+        !completed ||
+        version !== this.requestVersion ||
+        !this.selectionCurrent() ||
+        this.preview?.original !== original ||
+        !inVisit(visit)
+      )
+        return
+    }
+    const retry = new Set<string>()
     this.receipt = undefined
     const requestVersion = ++this.requestVersion
     const isCurrent = () => !this.isUnloaded && requestVersion === this.requestVersion
@@ -264,6 +294,7 @@ Page({
     }))
     this.setData({
       ...emptyResults(),
+      retryCount: 0,
       results: [...results],
       processingEnd: COUPON_BATCH_SIZE,
       isSubmitting: true,
@@ -283,6 +314,7 @@ Page({
             : await service.submitBatch(players, couponNo)
         replies.forEach((reply, offset) => {
           const profile = players[offset]!
+          if (canRetry(reply.code)) retry.add(profile.id)
           results[index + offset] = {
             id: profile.id,
             profile,
@@ -296,6 +328,7 @@ Page({
             : { code: 'unknown', message: '結果未確認，請先到官方頁面確認再嘗試。' },
         )
         players.forEach((profile, offset) => {
+          if (error instanceof CouponRedemptionError && canRetry(error.code)) retry.add(profile.id)
           results[index + offset] = { id: profile.id, profile, result }
         })
       }
@@ -341,7 +374,18 @@ Page({
               selectedCount: 0,
             }
           : {}),
-        ...(isSubmitting ? {} : { couponNo: '' }),
+        ...(isSubmitting
+          ? {}
+          : !paused && retry.size
+            ? {
+                players: this.data.players.map((player) => ({
+                  ...player,
+                  checked: retry.has(player.id),
+                })),
+                selectedCount: retry.size,
+                retryCount: retry.size,
+              }
+            : { couponNo: '' }),
       })
       if (!isSubmitting) return
     }

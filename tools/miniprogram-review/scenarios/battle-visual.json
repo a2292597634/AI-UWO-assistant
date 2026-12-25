@@ -2,6 +2,8 @@
   "name": "戰鬥配隊首屏與滾動",
   "entry": "/subpkg-fleet/pages/index/index",
   "watchPaths": [
+    "miniprogram/runtime/action-ad.ts",
+    "miniprogram/runtime/fleet-credits.ts",
     "miniprogram/contracts/fleet-config.ts",
     "miniprogram/subpkg-fleet/pages/index/",
     "miniprogram/components/config-bar/",

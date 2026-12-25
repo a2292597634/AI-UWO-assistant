@@ -4,7 +4,10 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CouponProfile } from '../../miniprogram/contracts/coupon-redemption'
 import type { CouponResultViewModel } from '../../miniprogram/presenters/coupon-redemption-presenter'
 
+const watch = vi.hoisted(() => vi.fn(async (_kind: string) => true))
+vi.mock('../../miniprogram/runtime/action-ad', () => ({ watchActionAd: watch }))
 interface RedemptionPageData {
+  retryCount: number
   couponNo: string
   submitDisabled: boolean
   isSubmitting: boolean
@@ -137,9 +140,14 @@ describe('兌換結果與發起玩家綁定', () => {
       }
     },
   )
-  it.each([true, false])(
-    '切入背景暫停後續批次，保住同號回執，即使回包前已回前台 %s',
-    async (resume) => {
+  it.each([
+    [true, 'unknown', '需復核'],
+    [false, 'unknown', '需復核'],
+    [true, 'rate-limited', '兌換失敗'],
+    [false, 'rate-limited', '兌換失敗'],
+  ])(
+    '切入背景暫停後續批次，回包前已回前台 %s，遇到 %s 不恢復重試勾選',
+    async (resume, code, label) => {
       const profiles = ['甲', '乙', '丙'].map((userNo, i) => ({
         id: 'p' + i,
         userNo,
@@ -177,7 +185,7 @@ describe('兌換結果與發起玩家綁定', () => {
               ok: true,
               data: [
                 { code: 'success', message: '已送達' },
-                { code: 'unknown', message: '核對' },
+                { code, message: '核對' },
               ],
             },
           }
@@ -188,12 +196,9 @@ describe('兌換結果與發起玩家綁定', () => {
           page.onShow()
         }
         expect(mockCallFunction).toHaveBeenCalledTimes(1)
-        expect(page.data.results.map((r) => r.result?.label)).toEqual([
-          '兌換成功',
-          '需復核',
-          '未送出',
-        ])
+        expect(page.data.results.map((r) => r.result?.label)).toEqual(['兌換成功', label, '未送出'])
         expect(page.data).toMatchObject({
+          retryCount: 0,
           selectedCount: 0,
           isSubmitting: false,
           submitDisabled: true,
@@ -370,6 +375,7 @@ describe('兌換結果與發起玩家綁定', () => {
       )
 
     const submitting = page.onSubmit()
+    await vi.waitFor(() => expect(mockCallFunction).toHaveBeenCalledTimes(1))
     expect(page.data.completedCount).toBe(0)
     expect(page.data.isSubmitting).toBe(true)
     page.onToggleAll()
@@ -430,6 +436,7 @@ describe('兌換結果與發起玩家綁定', () => {
       }),
     )
     const submitting = page.onSubmit()
+    await vi.waitFor(() => expect(mockCallFunction).toHaveBeenCalledTimes(1))
     const code = page.data.couponNo
     page.onOpenSettings()
     page.onCouponInput({ detail: { value: 'NEW-CODE' } } as never)
@@ -474,6 +481,7 @@ describe('兌換結果與發起玩家綁定', () => {
       }),
     )
     const submitting = page.onSubmit()
+    await vi.waitFor(() => expect(mockCallFunction).toHaveBeenCalledTimes(1))
     changeProfile('id', 'profile-2')
     page.onShow()
     resolve(
@@ -532,6 +540,7 @@ describe('兌換結果與發起玩家綁定', () => {
       }),
     )
     const submitting = page.onSubmit()
+    await vi.waitFor(() => expect(mockCallFunction).toHaveBeenCalledTimes(1))
     page.onUnload()
     const updates = vi.spyOn(page, 'setData')
     resolve(success)
@@ -622,4 +631,144 @@ describe('兌換碼頁', () => {
     )
     expect(redemptionWxss).toMatch(/\.coupon-redemption__submit\s*\{[^}]*max-width:\s*640rpx;/s)
   })
+})
+
+it('一次廣告覆蓋整批，關閉不發送，重試只送確認失敗者', async () => {
+  const profiles = ['甲', '乙', '丙'].map((userNo, i) => ({
+    id: 'p' + i,
+    userNo,
+    gameServerId: 'UWOGL-US-01',
+  }))
+  storageValue = JSON.stringify({ profiles, activeProfileId: 'p0' })
+  const page = createPageInstance()
+  page.onLoad()
+  page.onShow()
+  page.onToggleAll()
+  watch.mockResolvedValueOnce(false)
+  await page.onSubmit()
+  expect(mockCallFunction).not.toHaveBeenCalled()
+  const ok = { code: 'success', message: '已送出' }
+  const failed = { code: 'rate-limited', message: '請稍候再試。' }
+  for (const data of [[ok, failed], [ok], ok])
+    mockCallFunction.mockResolvedValueOnce({ result: { ok: true, data } })
+  await page.onSubmit()
+  expect(mockCallFunction).toHaveBeenCalledTimes(2)
+  expect(page.data.retryCount).toBe(1)
+  await page.onSubmit()
+  expect(mockCallFunction).toHaveBeenCalledTimes(3)
+  expect(mockCallFunction.mock.calls[2][0].data.userNo).toBe('乙')
+  expect(watch).toHaveBeenCalledTimes(2)
+  expect(page.data.retryCount).toBe(0)
+})
+
+it('觀看期間玩家身分改變，不送出舊名單或沿用獎勵', async () => {
+  seedProfile()
+  const page = createPageInstance()
+  page.onLoad()
+  page.onShow()
+  watch.mockImplementationOnce(async () => {
+    storageValue = undefined
+    return true
+  })
+  await page.onSubmit()
+  expect(mockCallFunction).not.toHaveBeenCalled()
+  expect(page.data.selectedCount).toBe(0)
+})
+
+it('舊雲的暫時失敗可能已提交，單人不保留免費重試或重送', async () => {
+  seedProfile()
+  const page = createPageInstance()
+  page.onLoad()
+  page.onShow()
+  mockCallFunction.mockResolvedValueOnce({
+    result: { ok: false, code: 'retry-later', message: '官方服務暫時不可用，請稍後再試。' },
+  })
+  await page.onSubmit()
+  expect(page.data.results[0]?.result?.label).toBe('需復核')
+  expect(page.data.retryCount).toBe(0)
+  expect(page.data.couponNo).toBe('')
+  await page.onSubmit()
+  expect(mockCallFunction).toHaveBeenCalledTimes(1)
+  page.onUnload()
+})
+
+it('舊雲混批只重試明確限流的玩家，其他未知結果和成功者均不再送', async () => {
+  const profiles = ['甲', '乙', '丙', '丁'].map((userNo, i) => ({
+    id: 'p' + i,
+    userNo,
+    gameServerId: 'UWOGL-US-01',
+  }))
+  storageValue = JSON.stringify({ profiles, activeProfileId: 'p0' })
+  const page = createPageInstance()
+  page.onLoad()
+  page.onShow()
+  page.onToggleAll()
+  const ok = { code: 'success', message: '已送出' }
+  for (const data of [
+    [
+      { code: 'retry-later', message: '官方服務暫時不可用，請稍後再試。' },
+      { code: 'rate-limited', message: '請稍候再試。' },
+    ],
+    [{ code: 'unknown', message: '未確認' }, ok],
+    ok,
+  ])
+    mockCallFunction.mockResolvedValueOnce({ result: { ok: true, data } })
+  await page.onSubmit()
+  expect(page.data.results.map((row) => row.result?.label)).toEqual([
+    '需復核',
+    '兌換失敗',
+    '需復核',
+    '兌換成功',
+  ])
+  expect(page.data.retryCount).toBe(1)
+  await page.onSubmit()
+  expect(mockCallFunction).toHaveBeenCalledTimes(3)
+  expect(mockCallFunction.mock.calls[2][0].data.userNo).toBe('乙')
+  expect(watch).toHaveBeenCalledTimes(1)
+  page.onUnload()
+})
+
+it.each(['保留', '換碼', '改選'])('送出前明確失敗，%s 代碼和玩家後核對免廣告資格', async (edit) => {
+  seedProfile()
+  const page = createPageInstance()
+  page.onLoad()
+  page.onShow()
+  mockCallFunction
+    .mockResolvedValueOnce({
+      result: { ok: false, code: 'retry-later', message: '兌換請求尚未送出，請稍後再試。' },
+    })
+    .mockResolvedValueOnce({ result: { ok: true, data: { code: 'success', message: '已送達' } } })
+  await page.onSubmit()
+  expect(page.data.retryCount).toBe(1)
+  if (edit === '換碼') page.onCouponInput({ detail: { value: 'NEW-CODE' } } as never)
+  if (edit === '改選') {
+    page.onToggleAll()
+    page.onToggleAll()
+  }
+  await page.onSubmit()
+  expect(watch).toHaveBeenCalledTimes(edit === '保留' ? 1 : 2)
+  expect(mockCallFunction).toHaveBeenCalledTimes(2)
+  expect(page.data.retryCount).toBe(0)
+  page.onUnload()
+})
+
+it('同一玩家重新寫入設定後不可沿用上一份快照的免廣告資格', async () => {
+  seedProfile()
+  const page = createPageInstance()
+  page.onLoad()
+  page.onShow()
+  mockCallFunction
+    .mockResolvedValueOnce({ result: { ok: false, code: 'rate-limited', message: '請稍候再試。' } })
+    .mockResolvedValueOnce({ result: { ok: true, data: { code: 'success', message: '已送達' } } })
+  await page.onSubmit()
+  expect(page.data.retryCount).toBe(1)
+  const copy = JSON.parse(String(storageValue))
+  copy.profiles[0].name = '另一份設定'
+  storageValue = JSON.stringify(copy)
+  page.onShow()
+  expect(page.data.retryCount).toBe(0)
+  await page.onSubmit()
+  expect(watch).toHaveBeenCalledTimes(2)
+  expect(mockCallFunction).toHaveBeenCalledTimes(2)
+  page.onUnload()
 })

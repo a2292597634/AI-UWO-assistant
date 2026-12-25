@@ -17,7 +17,8 @@ async function retryOnce(deadline, workMs, operation) {
   try {
     return await operation()
   } catch (error) {
-    if (error === deferred || !hasTime(deadline, workMs + retryMs)) throw error
+    if (error?.officialStatus === 403 || error === deferred || !hasTime(deadline, workMs + retryMs))
+      throw error
     await new Promise((resolve) => setTimeout(resolve, retryMs))
     if (!hasTime(deadline, workMs)) throw error
     return operation()

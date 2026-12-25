@@ -8,6 +8,7 @@ import {
 import type { CatalogFilterState } from '../../../contracts/filter-state'
 import { isCatalogFilterField } from '../../../contracts/page-events'
 import { reverseChange } from '../../../domain/ownership'
+import { foreground, inVisit } from '../../../runtime/foreground'
 import { ownership } from '../../../runtime/ownership-service'
 import { roster, type RosterRole } from './roster'
 const dicts = getDictionaries()
@@ -68,11 +69,16 @@ Page({
     status: '讀取中',
     syncState: 'loading' as ReturnType<typeof ownership.snapshot>['syncState'],
     canUndo: false,
-    fromFleet: false,
+    dirty: false,
+    saving: false,
+    needsCheck: false,
+    localOnly: false,
+    localFailure: false,
+    cloudNotice: '',
     newCount: 0,
   },
-  onLoad(options) {
-    this.setData({ fromFleet: options.from === 'fleet' })
+  onLoad() {
+    this.disposed = false
   },
   onShow() {
     this.show(ownership.refresh())
@@ -81,8 +87,88 @@ Page({
     this.disposed = true
     undo.delete(this)
   },
+  saveToCloud() {
+    const { dirty, saving, needsCheck, syncState, key, ready, localFailure } = ownership.snapshot()
+    if (saving || !ready || localFailure) return
+    if (syncState === 'conflict' || needsCheck) return this.onStatusTap()
+    if (!dirty) {
+      wx.showToast({ title: '沒有待儲存的變更', icon: 'none' })
+      return
+    }
+    const visit = foreground()
+    const done = ownership.save()
+    this.show(done)
+    void done.then(() => {
+      const next = ownership.snapshot()
+      if (
+        !this.disposed &&
+        inVisit(visit) &&
+        next.key === key &&
+        next.ready &&
+        !next.dirty &&
+        !next.localFailure &&
+        next.syncState !== 'retry'
+      )
+        wx.showToast({ title: '已儲存至雲端', icon: 'success' })
+    })
+  },
+  readCloud() {
+    const before = ownership.snapshot()
+    if (before.saving || !before.ready) return
+    if (before.needsCheck || before.localFailure || before.syncState === 'conflict')
+      return this.onStatusTap()
+    const visit = foreground()
+    const load = async () => {
+      const current = ownership.snapshot()
+      if (
+        this.disposed ||
+        !inVisit(visit) ||
+        current.key !== before.key ||
+        current.editSerial !== before.editSerial ||
+        current.saving
+      )
+        return
+      const done = ownership.loadCloud()
+      this.draw()
+      await done
+      if (this.disposed || !inVisit(visit)) return
+      const after = ownership.snapshot()
+      const loaded =
+        after.ready &&
+        !after.localFailure &&
+        after.syncState === 'synced' &&
+        !after.dirty &&
+        !after.localOnly &&
+        after.editSerial === before.editSerial
+      if (loaded) undo.delete(this)
+      this.draw()
+      wx.showToast({
+        title: loaded
+          ? '已載入雲端名單'
+          : after.localOnly && after.syncState === 'synced'
+            ? '雲端尚無名單'
+            : '未載入，請重新核對',
+        icon: 'none',
+      })
+    }
+    if (!before.dirty) return void load()
+    wx.showModal({
+      title: '讀取雲端名單？',
+      content: '使用雲端名單會取代尚未上傳的本機變更。',
+      cancelText: '保留本機',
+      confirmText: '使用雲端',
+      success: ({ confirm }) => {
+        if (confirm) void load()
+      },
+    })
+  },
   onStatusTap() {
     const review = ownership.conflict()
+    if (!review && ownership.snapshot().localFailure) {
+      ownership.retryLocal()
+      this.draw()
+      return
+    }
     if (!review) {
       if (!['loading', 'saving'].includes(this.data.syncState)) this.retry()
       return
@@ -92,12 +178,12 @@ Page({
       .map((id) => getCatalog().find((r) => r.id === id)?.name ?? id)
       .join('、')
     const count = review.ids.length > 3 ? '等 ' + review.ids.length + ' 位' : ''
-    const items = review.canApply ? ['套用本機差異', '使用雲端名單'] : ['使用雲端名單']
+    const items = review.canApply ? ['套用本機差異並儲存', '使用雲端名單'] : ['使用雲端名單']
     wx.showActionSheet({
       itemList: items,
       success: ({ tapIndex }) => {
         if (this.disposed || ownership.conflict() !== review) return
-        const local = items[tapIndex] === '套用本機差異'
+        const local = items[tapIndex] === '套用本機差異並儲存'
         wx.showModal({
           title: items[tapIndex],
           content:
@@ -127,7 +213,19 @@ Page({
   },
   draw() {
     if (this.disposed) return
-    const { owned, fresh, ready, status, syncState, key } = ownership.snapshot()
+    const {
+      owned,
+      fresh,
+      ready,
+      status,
+      syncState,
+      key,
+      dirty,
+      saving,
+      needsCheck,
+      localOnly,
+      localFailure,
+    } = ownership.snapshot()
     if (undo.get(this)?.key !== key) undo.delete(this)
     const model = roster(this.data, owned, fresh)
     // 批量範圍仍取全部搜尋結果；分批掛載頭像，編年史不拆組。
@@ -146,6 +244,15 @@ Page({
       ready,
       status,
       syncState,
+      dirty,
+      saving,
+      needsCheck,
+      localOnly,
+      localFailure,
+      cloudNotice:
+        localFailure || syncState === 'conflict' || syncState === 'retry' || needsCheck || saving
+          ? status
+          : '',
       newCount: fresh.length,
       canUndo: undo.has(this),
     })
@@ -258,8 +365,12 @@ Page({
     const { owned, fresh } = ownership.snapshot()
     this.show(ownership.replace(owned, fresh))
   },
-  back() {
-    if (this.data.fromFleet) wx.navigateBack()
-    else wx.redirectTo({ url: '/subpkg-fleet/pages/index/index' })
+  openFleet(event: WechatMiniprogram.BaseEvent) {
+    const to = event.currentTarget.dataset.to
+    if (to !== 'battle' && to !== 'adventure') return
+    const route = to === 'battle' ? 'subpkg-fleet/pages/index/index' : 'pages/adventure-fleet/index'
+    const pages = getCurrentPages()
+    if (pages[pages.length - 2]?.route === route) wx.navigateBack()
+    else wx.redirectTo({ url: '/' + route })
   },
 })

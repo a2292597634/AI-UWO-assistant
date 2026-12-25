@@ -32,7 +32,7 @@ function eligible(owned) {
   const selected = new Set(owned)
   return owned.filter((id) => rules[id].every((parent) => selected.has(parent)))
 }
-// 首次讀取也在交易中建檔，避免兩台裝置各自推斷預設值。
+// 舊端維持首次建檔；手動模式以版本 0 代表尚未建檔。
 async function ownership(db, ownerUid, payload) {
   if (!ownerUid) return { ok: false, code: 'unauthenticated', message: '無法確認身分' }
   if (payload.schemaVersion !== undefined && payload.schemaVersion !== schemaVersion)
@@ -51,6 +51,8 @@ async function ownership(db, ownerUid, payload) {
   ) {
     return { ok: false, code: 'invalid-state', message: '持有資料無效，請重新載入' }
   }
+  if (!write && payload.manual === true && payload.resumeKey === key)
+    return { ok: true, data: { confirmedKey: key } }
   return db.runTransaction(async (tx) => {
     const doc = tx.collection(collection).doc(key)
     const { data } = await getOptionalDocument(doc, key)
@@ -65,20 +67,22 @@ async function ownership(db, ownerUid, payload) {
         !validRecord(data))
     )
       throw Error('持有資料異常')
-    if (write && (!data || payload.version !== data.version)) {
+    const firstSave = !data && payload.manual === true && payload.version === 0
+    if (write && !firstSave && (!data || payload.version !== data.version)) {
       return { ok: false, code: 'conflict', message: '名單已更新' }
     }
-    if (write && data.known.some((id) => !payload.known.includes(id)))
+    if (write && data && data.known.some((id) => !payload.known.includes(id)))
       return { ok: false, code: 'invalid-state', message: '請更新小程序' }
     const record = write
-      ? { key, version: data.version + 1, known: payload.known, owned: payload.owned }
+      ? { key, version: (data?.version ?? 0) + 1, known: payload.known, owned: payload.owned }
       : data
         ? // 規則更新後，舊名單可能缺少新前置。只在讀取時過濾，不改寫原記錄。
           { key, version: data.version, owned: eligible(data.owned), known: data.known }
-        : { key, version: 1, owned: ids, known: ids }
+        : { key, version: payload.manual === true ? 0 : 1, owned: ids, known: ids }
     // 舊版僅提交付費選擇，保留同一版本中已取消的普通人物。舊記錄沒有此欄時預設全部取得。
     record.regularExcluded =
       (write ? payload.regularExcluded : undefined) ?? data?.regularExcluded ?? []
+    if (!data && !write && payload.manual === true) return { ok: true, data: record }
     if (!data) await doc.set({ data: { ...record, schemaVersion } })
     else if (write) {
       if (!Number.isSafeInteger(record.version)) return incompatible()

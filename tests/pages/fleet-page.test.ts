@@ -115,6 +115,10 @@ interface FleetPageInstance extends FleetPageConfig {
 }
 
 let fleetPage: FleetPageConfig
+vi.mock('../../miniprogram/runtime/fleet-credits', () => ({
+  credits: () => 10,
+  beginCreditUse: () => ({ spend: () => 9, release: vi.fn() }),
+}))
 const wxStub = {
   showToast: vi.fn(),
   showModal: vi.fn(),
@@ -1231,7 +1235,7 @@ describe('battle fleet proposal preview layout', () => {
 
 describe('battle fleet target controls', () => {
   it('shows current progress, skill icons and side-by-side target actions', () => {
-    expect(fleetWxml).toContain('disabled="{{!canRecalculate || isCalculating}}"')
+    expect(fleetWxml).toContain('disabled="{{!canRecalculate || isCalculating || watchingAd}}"')
     expect(fleetWxml).toContain('各船獨立計算')
     expect(fleetWxml).toContain('bindtap="onToggleBattleShip"')
     expect(fleetWxml).toContain('bindtap="onCopyTargetsConfirm"')

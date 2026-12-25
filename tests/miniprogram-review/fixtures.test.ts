@@ -32,6 +32,9 @@ const runtime = () => {
 describe('固定 UI fixture 安全邊界', () => {
   it.each([
     'coupon-recovery',
+    'coupon-retry',
+    'fleet-guest',
+    'fleet-ad',
     'error-report-conflict',
     'error-report-retry',
     'report-connection',
@@ -99,6 +102,21 @@ describe('固定 UI fixture 安全邊界', () => {
     await state.evaluate(fixtureInstallSource(name))
     const cloud = state.wx.cloud as unknown as { callFunction(input: object): Promise<unknown> }
     const call = (a: string) => cloud.callFunction({ name: service, data: { action: a } })
+    if (name === 'notice-connection') {
+      const status = await cloud.callFunction({
+        name: 'game-announcement-subscriptions',
+        data: { action: 'status' },
+      })
+      expect(status).toMatchObject({
+        result: { ok: true, data: { state: 'idle', templateId: '' } },
+      })
+      expect(
+        await cloud.callFunction({
+          name: 'game-announcement-subscriptions',
+          data: { action: 'subscribe' },
+        }),
+      ).toMatchObject({ result: { ok: false } })
+    }
     await expect(call(action)).rejects.toThrow('離線驗收中斷')
     expect(await call('createReport')).toMatchObject({ result: { ok: false } })
     expect(await call(action)).toMatchObject({
@@ -233,7 +251,12 @@ describe('固定 UI fixture 安全邊界', () => {
       expect((await call(major, 'subscribeBatch')).ok).toBe(false)
       expect((await call(notice, 'subscribe')).ok).toBe(false)
       if (name === 'announcement-reminder-recovery') {
-        expect((await call(notice, 'status')).data.state).toBe('pending')
+        const list = await call('game-announcements', 'list')
+        expect(list.data).toHaveProperty('items.length', 20)
+        expect((await call(notice, 'status')).data).toMatchObject({
+          state: 'pending',
+          templateId: '',
+        })
         expect((await call(notice, 'cancel', { revision: 1 })).data.state).toBe('idle')
         const fail = vi.fn()
         ;(wx.requestSubscribeMessage as unknown as (o: object) => void)({ fail })
@@ -323,8 +346,16 @@ describe('固定 UI fixture 安全邊界', () => {
   it('名單驗收隔離雲端及本機持有資料', async () => {
     const state = runtime()
     const api = state.wx.cloud
+    const remove = vi.fn()
+    const device = Object.assign(state.wx, { removeStorageSync: remove })
     Object.defineProperty(state.wx, 'cloud', { configurable: true, get: () => api })
     await state.evaluate(fixtureInstallSource('ownership'))
+    const operation = 'uwo-operation-marker-v1-fleet-calculation'
+    device.setStorageSync(operation, 'once')
+    expect(device.getStorageSync(operation)).toBe('once')
+    device.removeStorageSync(operation)
+    expect(device.getStorageSync(operation)).toBeUndefined()
+    expect(remove).not.toHaveBeenCalled()
     const call = state.wx.cloud.callFunction as unknown as (
       i: object,
     ) => Promise<{ result: { data: { owned: string[] } } }>
@@ -342,7 +373,13 @@ describe('固定 UI fixture 安全邊界', () => {
     expect(
       (await call({ name: 'fleet-config', data: { action: 'ownership' } })).result.data,
     ).toMatchObject({ regularExcluded: ['officer_chacbb028'] })
+    expect(state.wx.getStorageSync('fleet_calculations_v1')).toBe(10)
+    state.wx.setStorageSync('fleet_calculations_v1', 9)
+    expect(state.wx.getStorageSync('fleet_calculations_v1')).toBe(9)
     state.wx.setStorageSync('fleet-ownership-v1', 123)
+    state.wx.setStorageSync('fleet-ownership-manual-v2:review', 456)
+    expect(state.wx.getStorageSync('fleet-ownership-v1')).toBe(123)
+    expect(state.wx.getStorageSync('fleet-ownership-manual-v2:review')).toBe(456)
     expect(state.wx.getStorageSync('fleet-exit-draft-v1-battle-1')).toBeUndefined()
     state.wx.setStorageSync('fleet-exit-draft-v1-adventure-1', 123)
     await state.evaluate(fixtureRestoreSource)
@@ -618,3 +655,73 @@ it('已預熱的提醒模板不能跨過新端離線替身，還原後也不能�
     vi.unstubAllGlobals()
   }
 })
+
+it.each(['coupon-success', 'coupon-retry', 'fleet-ad'] as const)(
+  '%s 模擬觀看完成並還原廣告工廠',
+  async (name) => {
+    const state = runtime()
+    const realAd = vi.fn()
+    const wx = Object.assign(state.wx, {
+      getAccountInfoSync: () => ({ miniProgram: { appId: 'wxd0bc7afdc9cd334a' } }),
+      createRewardedVideoAd: realAd,
+    })
+    Object.assign(wx.cloud, { init: vi.fn() })
+    await state.evaluate(fixtureInstallSource(name))
+    const ad = wx.createRewardedVideoAd()
+    const close = vi.fn()
+    ad.onClose(close)
+    await ad.show()
+    expect(close).toHaveBeenCalledWith({ isEnded: true })
+    expect(realAd).not.toHaveBeenCalled()
+    await state.evaluate(fixtureRestoreSource)
+    expect(wx.createRewardedVideoAd).toBe(realAd)
+  },
+)
+
+it.each(['fleet-guest', 'fleet-ad', 'coupon-retry'] as const)(
+  '%s 隔離配置、廣告次數及重試回包',
+  async (name) => {
+    const state = runtime()
+    const wx = Object.assign(state.wx, {
+      getAccountInfoSync: () => ({ miniProgram: { appId: 'wxd0bc7afdc9cd334a' } }),
+      removeStorageSync: vi.fn(),
+    })
+    Object.assign(wx.cloud, { init: vi.fn() })
+    await state.evaluate(fixtureInstallSource(name))
+    const call: (i: object) => Promise<{ result: { ok: boolean; data: unknown } }> =
+      wx.cloud.callFunction
+    try {
+      wx.setStorageSync(
+        name === 'coupon-retry'
+          ? 'uwo-operation-marker-v1-coupon-redeem-test'
+          : 'fleet_calculations_v1',
+        9,
+      )
+      if (name === 'coupon-retry') {
+        const request = (data: object) => call({ name: 'coupon-redemption', data })
+        expect(
+          (
+            await request({
+              action: 'redeemBatch',
+              players: [{ userNo: 'fixture-user-a' }, { userNo: 'fixture-user-b' }],
+            })
+          ).result.data,
+        ).toMatchObject([{ code: 'retry-later' }, { code: 'rate-limited' }])
+        expect((await request({ userNo: 'fixture-user-a' })).result.ok).toBe(false)
+        expect((await request({ userNo: 'fixture-user-b' })).result.data).toMatchObject({
+          code: 'success',
+        })
+      } else {
+        const request = (action: string) => call({ name: 'fleet-config', data: { action } })
+        expect((await request('ownership')).result.ok).toBe(name === 'fleet-ad')
+        expect((await request('authenticate')).result.ok).toBe(name === 'fleet-guest')
+        expect((await request('createConfig')).result.ok).toBe(false)
+        expect(wx.getStorageSync('fleet_calculations_v1')).toBe(9)
+      }
+      expect(state.realCloud).not.toHaveBeenCalled()
+      expect(state.realWrite).not.toHaveBeenCalled()
+    } finally {
+      await state.evaluate(fixtureRestoreSource)
+    }
+  },
+)

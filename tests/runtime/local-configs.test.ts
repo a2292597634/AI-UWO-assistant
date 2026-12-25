@@ -63,6 +63,42 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 describe('私人配置只共用已核對的摘要', () => {
+  it('換號後舊的清單、開啟及拒絕回包都不能影響新帳號的清單', async () => {
+    const { configs, call } = setup()
+    expect(configs.useVerifiedOwner('a')).toBe(true)
+    let reply!: (value: unknown) => void
+    const response = new Promise((resolve) => {
+      reply = resolve
+    })
+    call
+      .mockReturnValueOnce(response.then(() => ok([{ ...summary, scope: 'unclassified' }])))
+      .mockReturnValueOnce(response.then(() => ok(record)))
+      .mockReturnValueOnce(
+        response.then(() => ({ result: { ok: false, code: 'forbidden', message: '拒絕' } })),
+      )
+    const read = configs.listUnclassifiedConfigs()
+    const load = configs.loadConfig('battle', 'one')
+    const before = configs.listMyConfigs('adventure')
+    expect(configs.useVerifiedOwner('b')).toBe(true)
+    const current = await configs.listMyConfigs('battle')
+    reply(null)
+    const replies = await Promise.allSettled([read, load, before])
+    expect(replies.map((r) => r.status)).toEqual(['rejected', 'rejected', 'rejected'])
+    expect(configs.useVerifiedOwner('b')).toBe(true)
+    expect(await configs.listMyConfigs('battle')).toEqual(current)
+    expect(call).toHaveBeenCalledTimes(4)
+    expect(call.mock.calls.some(([{ data }]) => 'owner' in data || 'key' in data)).toBe(false)
+  })
+
+  it('手動登入的摘要沒有名單歸屬，首次自動登入不能直接沿用', async () => {
+    const { configs, call } = setup()
+    await configs.authenticate()
+    await configs.listMyConfigs('battle')
+    expect(configs.useVerifiedOwner('b')).toBe(true)
+    await configs.listMyConfigs('battle')
+    expect(call).toHaveBeenCalledTimes(3)
+  })
+
   it('同時打開合併讀取、分開類別、獨立複本，30 秒與前台為界', async () => {
     const { configs, call, resume } = setup()
     await configs.authenticate()

@@ -24,7 +24,7 @@ export function validRecord(input: unknown): input is OwnershipRecord {
     typeof r.key === 'string' &&
     !!r.key &&
     Number.isSafeInteger(r.version) &&
-    r.version > 0 &&
+    r.version >= 0 &&
     validIds(r.known) &&
     validIds(r.owned) &&
     (r.regularExcluded === undefined || validIds(r.regularExcluded, regularIds)) &&

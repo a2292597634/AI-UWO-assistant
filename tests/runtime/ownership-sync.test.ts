@@ -1,7 +1,15 @@
-import { it, expect, vi } from 'vitest'
+import { it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createOwnership } from '../../miniprogram/runtime/ownership-service'
 import { paidIds } from '../../miniprogram/runtime/paid-store'
 import { getCatalog } from '../../miniprogram/runtime/main-data-store'
+beforeEach(() => {
+  const store = new Map<string, unknown>()
+  vi.stubGlobal('wx', {
+    getStorageSync: (key: string) => structuredClone(store.get(key)),
+    setStorageSync: (key: string, value: unknown) => store.set(key, structuredClone(value)),
+  })
+})
+afterEach(() => vi.unstubAllGlobals())
 const ordinary = getCatalog()
   .map((o) => o.id)
   .filter((id) => !paidIds.has(id))
@@ -29,6 +37,7 @@ it('跨裝置衝突合併不同人物，連續操作依次寫入', async () => {
   const store = createOwnership(request)
   await store.refresh()
   await store.edit([second], false)
+  await store.save()
   expect(store.snapshot().owned).not.toContain(first)
   expect(store.snapshot().owned).not.toContain(second)
   expect(request.mock.calls.slice(-1)[0]?.[0].version).toBe(2)
@@ -52,8 +61,10 @@ it('整組恢復寫入雲端，之後撤銷與重新載入保留原本未勾選�
   await store.edit([admiral], false)
   expect(store.snapshot().owned).toEqual(off)
   await store.edit([admiral], true)
+  await store.save()
   expect(data.owned).toEqual(known)
   await store.edit([last], false)
+  await store.save()
   await store.refresh()
   expect(store.snapshot().owned).toEqual(before)
 })
@@ -69,6 +80,7 @@ it('首次升級保留原付費清空，普通 423 位全選，取消後持久�
   expect(store.snapshot().owned).toEqual(ordinary)
   expect(store.snapshot().fresh).toEqual([])
   await store.edit([ordinary[0]], false)
+  await store.save()
   expect(data.regularExcluded).toEqual([ordinary[0]])
   expect(data.owned).toEqual([])
   expect(data.known).toEqual(known)
@@ -77,8 +89,10 @@ it('首次升級保留原付費清空，普通 423 位全選，取消後持久�
   expect(restored.snapshot().excluded).toContain(ordinary[0])
   expect(restored.snapshot().owned).toHaveLength(422)
   await restored.edit(ordinary, false)
+  await restored.save()
   expect(restored.snapshot().owned).toEqual([])
   await restored.edit(ordinary, true)
+  await restored.save()
   expect(data.regularExcluded).toEqual([])
   expect(restored.snapshot().owned).toEqual(ordinary)
 })
@@ -92,11 +106,12 @@ it('普通人物變更發生版本衝突時保留另一台裝置的選擇', asyn
   const store = createOwnership(request)
   await store.refresh()
   await store.edit([ordinary[0]], false)
+  await store.save()
   expect(store.snapshot().excluded).toEqual(ordinary.slice(0, 2))
   expect(store.snapshot().owned).toHaveLength(649)
 })
 
-it('底部只在雲端確認後顯示自動儲存與時間，失敗保留待送並可重試', async () => {
+it('底部只在雲端確認後顯示雲端儲存與時間，失敗保留待送並可重試', async () => {
   const saved = { ...record, version: 2, regularExcluded: [ordinary[0]] }
   let finish!: (result: typeof saved) => void
   const request = vi
@@ -113,21 +128,20 @@ it('底部只在雲端確認後顯示自動儲存與時間，失敗保留待送�
     .mockResolvedValueOnce({ ...record, version: 3, regularExcluded: [] })
   const store = createOwnership(request)
   await store.refresh()
-  expect(store.snapshot()).toMatchObject({ syncState: 'synced', status: '自動儲存 · 已同步' })
-  const saving = store.edit([ordinary[0]], false)
+  expect(store.snapshot()).toMatchObject({ syncState: 'synced', status: '已同步至雲端' })
+  await store.edit([ordinary[0]], false)
+  const saving = store.save()
   expect(store.snapshot().status).toBe('儲存中…')
   finish(saved)
   await saving
-  expect(store.snapshot().status).toMatch(/^已自動儲存 \d{2}:\d{2}$/)
-  vi.stubGlobal('wx', { setStorageSync: vi.fn() })
-  try {
-    await store.edit([ordinary[0]], true)
-    expect(store.snapshot()).toMatchObject({ syncState: 'retry', status: '尚未同步，點此重試' })
-    await store.refresh()
-    expect(store.snapshot().syncState).toBe('saved')
-  } finally {
-    vi.unstubAllGlobals()
-  }
+  expect(store.snapshot().status).toMatch(/^已同步至雲端 \d{2}:\d{2}$/)
+  await store.edit([ordinary[0]], true)
+  await store.save()
+  expect(store.snapshot()).toMatchObject({ syncState: 'retry', status: '雲端結果待核對' })
+  await store.refresh(true)
+  expect(store.snapshot().dirty).toBe(true)
+  await store.save()
+  expect(store.snapshot().syncState).toBe('saved')
 })
 
 it('十二月舊名單只標記新付費人物，保留原排除並預設取得兩位普通人物', async () => {

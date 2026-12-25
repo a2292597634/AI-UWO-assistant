@@ -147,7 +147,9 @@ async function fetchHtml(path) {
     !response.body
   ) {
     await response.body?.cancel()
-    throw new Error('官網返回非預期回應：' + response.status)
+    throw Object.assign(new Error('官網返回非預期回應：' + response.status), {
+      officialStatus: response.status,
+    })
   }
   const chunks = []
   let size = 0
@@ -165,7 +167,9 @@ async function readListPage(page, observe) {
     parseList(await fetchHtml('/tw/bbs/notice/notice_tw/' + page), observe)
   try {
     return await loadPage()
-  } catch {
+  } catch (error) {
+    // 官網拒絕存取時，本輪不再向相同頁面送出請求。
+    if (error?.officialStatus === 403) throw error
     await new Promise((resolve) => setTimeout(resolve, pageRetryMs))
     return loadPage()
   }
@@ -180,10 +184,14 @@ async function readOfficialList(observe) {
     }),
   )
   const missingPages = pages.flatMap((result, i) => (result.status === 'rejected' ? [i + 1] : []))
+  const deniedPages = pages.flatMap((result, i) =>
+    result.status === 'rejected' && result.reason?.officialStatus === 403 ? [i + 1] : [],
+  )
+  const incomplete = deniedPages.length ? { missingPages, deniedPages } : { missingPages }
   // 首頁不可信時，單靠次頁無法確認哪一篇是下一則公告。保留原資料等候下輪。
-  if (pages[0].status === 'rejected') return { ids: [], missingPages }
+  if (pages[0].status === 'rejected') return { ids: [], ...incomplete }
   const first = pages[0].value
-  if (pages[1].status === 'rejected') return { ids: first, missingPages }
+  if (pages[1].status === 'rejected') return { ids: first, ...incomplete }
   const ids = [...new Set([...first, ...pages[1].value])]
   return ids.length > 100 ? { ids: first, missingPages: [2] } : { ids, missingPages }
 }
