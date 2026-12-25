@@ -231,6 +231,7 @@ export function createOwnership(request = requestOwnership) {
     const excluded = [...rosterIds].filter((id) => !selected.has(id))
     return {
       ready: !!data,
+      editSerial,
       dirty: !!data && !!cache?.pending.length,
       localFailure: !!data && storageFailed,
       localOnly: data?.version === 0,
@@ -278,7 +279,7 @@ export function createOwnership(request = requestOwnership) {
       add.length || remove.length || seen.length ? [...prefix, { add, remove, seen }] : prefix
   }
 
-  async function sync(read: boolean, session: Visit, resume?: OwnershipRecord) {
+  async function sync(read: boolean | 'load', session: Visit, resume?: OwnershipRecord) {
     const startEdit = editSerial
     let merged = false
     let wrote = false
@@ -287,6 +288,29 @@ export function createOwnership(request = requestOwnership) {
         const base = resume ? await request(undefined, resume) : await request()
         if (!inVisit(session)) return
         if (!compatible(base)) throw new UnreadableOwnership()
+        if (read === 'load') {
+          if (!cache || base.key !== cache.base.key || !verified()) {
+            visit = undefined
+            syncState = 'retry'
+            return
+          }
+          if (base.version < cache.base.version || startEdit !== editSerial || !base.version) {
+            syncState = base.version < cache.base.version ? 'retry' : 'synced'
+            return
+          }
+          const original = cache
+          cache = { base, pending: [] }
+          persist()
+          if (storageFailed) {
+            cache = original
+            kept.set(original.base.key, original)
+            syncState = 'retry'
+            return
+          }
+          unsupported = false
+          syncState = 'synced'
+          return
+        }
         const local = journal(base.key)
         path = local.path
         const previous = kept.get(base.key) ?? local.saved
@@ -365,7 +389,7 @@ export function createOwnership(request = requestOwnership) {
       syncState = 'retry'
     }
   }
-  function run(read: boolean, resume?: OwnershipRecord): Promise<void> {
+  function run(read: boolean | 'load', resume?: OwnershipRecord): Promise<void> {
     const session = foreground()
     if (!session.visible) return Promise.resolve()
     if (syncing?.visit === session) return syncing.job
@@ -420,6 +444,10 @@ export function createOwnership(request = requestOwnership) {
   }
   return {
     save,
+    loadCloud() {
+      if (!verified() || syncing || storageFailed || cache?.sending) return Promise.resolve()
+      return run('load')
+    },
     retryLocal() {
       if (storageFailed && active() && !syncing && !review) persist()
     },

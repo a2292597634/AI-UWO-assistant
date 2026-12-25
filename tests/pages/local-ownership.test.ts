@@ -29,6 +29,9 @@ interface Screen {
   onUnload?(): void
   change(event: object): void
   saveToCloud(): void
+  readCloud(): void
+  openFleet(event: object): void
+  restore(): void
   onConfigToggle(): void
   onAddTarget(): void
   onSkillSelect(event: object): void
@@ -341,6 +344,57 @@ it('同帳號帶著本機修改回前台只核身，主動更新才讀雲端摘�
   )
   expect(read).toHaveBeenCalledTimes(3)
   p.onUnload?.()
+})
+
+const battleRoute = 'subpkg-fleet/pages/index/index'
+const adventureRoute = 'pages/adventure-fleet/index'
+it.each([
+  [battleRoute, 'battle', battleRoute],
+  [adventureRoute, 'adventure', adventureRoute],
+  [battleRoute, 'adventure', adventureRoute],
+  [adventureRoute, 'battle', battleRoute],
+  ['pages/home/index', 'adventure', adventureRoute],
+  ['pages/home/index', 'battle', battleRoute],
+])('從 %s 進入名單後選擇 %s，保留原編輯頁且不自動儲存', async (from, to, target) => {
+  const { open, read } = setup()
+  const navigateBack = vi.fn(),
+    redirectTo = vi.fn()
+  Object.assign(wx, { navigateBack, redirectTo })
+  vi.stubGlobal('getCurrentPages', () => [
+    { route: from },
+    { route: 'subpkg-fleet/pages/ownership/index' },
+  ])
+  const page = open(2)
+  await vi.waitFor(() => expect(page.data.ready).toBe(true))
+  page.change({ currentTarget: { dataset: { id: 'officer_wo_offline_cyriacus_ancona' } } })
+  page.openFleet({ currentTarget: { dataset: { to } } })
+  if (from === target) {
+    expect(navigateBack).toHaveBeenCalledOnce()
+    expect(redirectTo).not.toHaveBeenCalled()
+  } else {
+    expect(redirectTo).toHaveBeenCalledWith(expect.objectContaining({ url: '/' + target }))
+    expect(navigateBack).not.toHaveBeenCalled()
+  }
+  expect(read).toHaveBeenCalledTimes(1)
+  page.onUnload?.()
+})
+
+it('無變更不寫雲端，讀取前可取消，有確認才取回雲端名單', async () => {
+  const { open, read, modal } = setup()
+  const page = open(2)
+  await vi.waitFor(() => expect(page.data.ready).toBe(true))
+  page.saveToCloud()
+  expect(read).toHaveBeenCalledTimes(1)
+  page.change({ currentTarget: { dataset: { id: 'officer_wo_offline_cyriacus_ancona' } } })
+  page.readCloud()
+  modal.mock.calls[0][0].success({ confirm: false })
+  expect(read).toHaveBeenCalledTimes(1)
+  expect(page.data).toMatchObject({ count: 650, canUndo: true })
+  page.readCloud()
+  modal.mock.calls[1][0].success({ confirm: true })
+  await vi.waitFor(() => expect(page.data).toMatchObject({ count: 651, canUndo: false }))
+  expect(read).toHaveBeenCalledTimes(2)
+  page.onUnload?.()
 })
 
 function selectTarget(p: Screen, n: number) {

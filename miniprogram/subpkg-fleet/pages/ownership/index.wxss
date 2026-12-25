@@ -58,14 +58,12 @@
 .roster__tab,
 .roster__grow,
 .roster__query,
-.roster__save,
 .roster__parent {
   min-width: 0;
   flex: 1;
 }
 .roster__tab,
-.roster__parent,
-.roster__save {
+.roster__parent {
   min-height: 88rpx;
   font-weight: 600;
 }
@@ -181,54 +179,94 @@
   color: var(--uwo-color-text-secondary);
   font-weight: 400;
 }
-.roster__foot {
-  padding-bottom: calc(var(--uwo-space-4) + env(safe-area-inset-bottom));
-  border-top: 2rpx solid var(--uwo-color-border-subtle);
-}
-.roster__foot button.roster__action {
-  flex: 1;
-  min-height: max(88rpx, 44px);
-}
-.roster__foot button.roster__upload {
-  flex: 1.3;
-}
-.roster__foot button.roster__undo {
-  flex: 0 0 144rpx;
-}
-.roster__foot .roster__save {
-  min-height: 0;
-  margin-bottom: var(--uwo-space-2);
-}
-.roster__foot button.roster__refresh {
-  min-height: max(64rpx, 36px);
+.roster__routes {
+  margin-bottom: var(--uwo-space-3);
 }
 .roster__count {
-  white-space: nowrap;
+  flex: 1;
   font-size: var(--uwo-font-size-body);
   font-weight: 600;
 }
-.roster__sync {
+.roster__row button.roster__route {
+  min-height: max(64rpx, 36px);
+  gap: var(--uwo-space-2);
+  color: var(--uwo-color-ink);
+  font-size: var(--uwo-font-size-supporting);
+}
+.roster__route text {
+  font-size: var(--uwo-font-size-section-title);
+  line-height: 1;
+}
+.roster__foot {
+  padding: 0 var(--uwo-space-6) calc(var(--uwo-space-4) + env(safe-area-inset-bottom));
+  border-top: 2rpx solid var(--uwo-color-border-subtle);
+}
+.roster__foot .roster__row {
+  gap: var(--uwo-space-4);
+}
+.roster__foot button.roster__action {
+  flex: 1;
+  min-width: 0;
+  gap: var(--uwo-space-2);
+  min-height: max(88rpx, 44px);
+  font-weight: 600;
+  font-size: var(--uwo-font-size-emphasis);
+}
+.roster__save,
+.roster__sync,
+.roster__check {
   display: flex;
   align-items: center;
+  justify-content: center;
+}
+.roster__save {
+  position: relative;
+  min-height: max(72rpx, 40px);
+  padding: 0 112rpx;
+}
+.roster__sync {
   gap: var(--uwo-space-2);
-  flex: 1;
-  justify-content: flex-end;
-  text-align: right;
   color: var(--uwo-color-success);
-  font-size: var(--uwo-font-size-supporting);
-  line-height: 1.35;
+  font-size: var(--uwo-font-size-body);
   font-weight: 600;
 }
-.roster__sync--local,
-.roster__sync--loading,
-.roster__sync--saving,
-.roster__sync--merged {
+.roster__check {
+  width: 30rpx;
+  height: 30rpx;
+  border: 2rpx solid currentColor;
+  border-radius: 50%;
+  font-size: var(--uwo-font-size-minimum-action);
+  line-height: 1;
+}
+.roster button.roster__undo {
+  position: absolute;
+  right: 0;
+  width: 112rpx;
+  min-height: max(72rpx, 40px);
+  font-weight: 600;
+  color: var(--uwo-color-accent-text);
+  font-size: var(--uwo-font-size-body);
+}
+.roster button.roster__retry,
+.roster__notice {
+  color: var(--uwo-color-danger);
+  text-align: center;
+  font-size: var(--uwo-font-size-supporting);
+}
+.roster__notice {
+  padding-bottom: var(--uwo-space-2);
   color: var(--uwo-color-warning);
 }
-.roster__sync--conflict,
-.roster__sync--retry {
-  color: var(--uwo-color-danger);
-  text-decoration: underline;
+.roster__cloud {
+  width: 40rpx;
+  height: 40rpx;
+  background: center / contain no-repeat;
+}
+.roster__cloud--up {
+  background-image: url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRjVFRkUwIiBzdHJva2Utd2lkdGg9IjEuOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBkPSJNNiAxN0E1IDUgMCAwIDEgNiA3YTYuNiA2LjYgMCAwIDEgMTIuNCAxLjRBNC40IDQuNCAwIDAgMSAxOCAxN00xMiAyMVYxMW0tNCA0IDQtNCA0IDQiLz48L3N2Zz4=');
+}
+.roster__cloud--down {
+  background-image: url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMjYzMzJGIiBzdHJva2Utd2lkdGg9IjEuOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBkPSJNNiAxN0E1IDUgMCAwIDEgNiA3YTYuNiA2LjYgMCAwIDEgMTIuNCAxLjRBNC40IDQuNCAwIDAgMSAxOCAxN00xMiAxMVYyMW0tNC00IDQgNCA0LTQiLz48L3N2Zz4=');
 }
 .roster button.roster__parent {
   justify-content: flex-start;

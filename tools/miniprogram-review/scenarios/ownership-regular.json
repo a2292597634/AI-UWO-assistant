@@ -10,10 +10,19 @@
   "fixture": "ownership",
   "devices": ["iphone-standard"],
   "steps": [
+    { "action": "waitFor", "selector": ".roster__cell" },
     {
-      "action": "waitFor",
-      "selector": ".roster__cell"
+      "action": "assertText",
+      "selector": ".roster__route[data-to='battle']",
+      "contains": "戰鬥配隊"
     },
+    {
+      "action": "assertText",
+      "selector": ".roster__route[data-to='adventure']",
+      "contains": "冒險配隊"
+    },
+    { "action": "assertText", "selector": ".roster__refresh", "contains": "讀取雲端" },
+
     {
       "action": "assertText",
       "selector": ".roster__tab--admiral",
@@ -41,7 +50,7 @@
     {
       "action": "assertText",
       "selector": ".roster__sync",
-      "contains": "已同步"
+      "contains": "已自動儲存於本機"
     },
     {
       "action": "screenshot",
@@ -108,13 +117,13 @@
     },
     {
       "action": "assertText",
-      "selector": ".roster__save",
+      "selector": ".roster__count",
       "contains": "650 / 651"
     },
     {
       "action": "assertText",
       "selector": ".roster__sync",
-      "contains": "尚未同步"
+      "contains": "已自動儲存於本機"
     },
     {
       "action": "screenshot",
@@ -122,8 +131,8 @@
     },
     { "action": "assertText", "selector": ".roster__upload", "equals": "儲存至雲端" },
     { "action": "tap", "selector": ".roster__upload" },
-    { "action": "waitFor", "durationMs": 500 },
-    { "action": "assertText", "selector": ".roster__upload", "equals": "已同步" },
+    { "action": "waitFor", "selector": ".roster__upload[data-synced='yes']" },
+    { "action": "assertText", "selector": ".roster__upload", "contains": "儲存至雲端" },
     { "action": "screenshot", "name": "regular-cloud-saved" },
     {
       "action": "tap",
@@ -135,7 +144,7 @@
     },
     {
       "action": "assertText",
-      "selector": ".roster__save",
+      "selector": ".roster__count",
       "contains": "651 / 651"
     },
     {
@@ -153,7 +162,7 @@
     },
     {
       "action": "assertText",
-      "selector": ".roster__save",
+      "selector": ".roster__count",
       "contains": "228 / 651"
     },
     {
@@ -175,7 +184,7 @@
     },
     {
       "action": "assertText",
-      "selector": ".roster__save",
+      "selector": ".roster__count",
       "contains": "651 / 651"
     },
     {
@@ -254,7 +263,7 @@
     },
     {
       "action": "assertText",
-      "selector": ".roster__save",
+      "selector": ".roster__count",
       "contains": "651 / 651"
     }
   ]

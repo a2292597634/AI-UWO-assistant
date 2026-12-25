@@ -599,3 +599,36 @@ it.each([legacy, legacy + ':' + record.key])(
     expect(request).toHaveBeenCalledTimes(2)
   },
 )
+
+it.each(['沒有存檔', '切換帳號', '讀取中又編輯', '儲存不足', '讀取失敗'])(
+  '主動載入時%s不能覆蓋本機修改',
+  async (fault) => {
+    const { storage } = storageFixture()
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce(record)
+      .mockImplementation(async () => {
+        if (fault === '讀取失敗') throw Error('offline')
+        return {
+          ...record,
+          key: fault === '切換帳號' ? 'B' : record.key,
+          version: fault === '沒有存檔' ? 0 : 2,
+        }
+      })
+    const app = createOwnership(read)
+    await app.refresh()
+    await app.edit([regular[0]], false)
+    if (fault === '儲存不足')
+      wx.setStorageSync = () => {
+        throw Error('滿')
+      }
+    const pendingRead = app.loadCloud()
+    if (fault === '讀取中又編輯') await app.edit([regular[1]], false)
+    await pendingRead
+    expect(storage.get(manual)).toMatchObject({
+      pending: [{ remove: expect.arrayContaining([regular[0]]) }],
+    })
+    if (fault === '讀取中又編輯') expect(app.snapshot().excluded).toEqual(regular.slice(0, 2))
+    expect(read).toHaveBeenCalledTimes(2)
+  },
+)

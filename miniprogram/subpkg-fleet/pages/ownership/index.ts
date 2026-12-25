@@ -8,6 +8,7 @@ import {
 import type { CatalogFilterState } from '../../../contracts/filter-state'
 import { isCatalogFilterField } from '../../../contracts/page-events'
 import { reverseChange } from '../../../domain/ownership'
+import { foreground, inVisit } from '../../../runtime/foreground'
 import { ownership } from '../../../runtime/ownership-service'
 import { roster, type RosterRole } from './roster'
 const dicts = getDictionaries()
@@ -73,11 +74,11 @@ Page({
     needsCheck: false,
     localOnly: false,
     localFailure: false,
-    fromFleet: false,
+    cloudNotice: '',
     newCount: 0,
   },
-  onLoad(options) {
-    this.setData({ fromFleet: options.from === 'fleet' })
+  onLoad() {
+    this.disposed = false
   },
   onShow() {
     this.show(ownership.refresh())
@@ -87,10 +88,79 @@ Page({
     undo.delete(this)
   },
   saveToCloud() {
-    const { dirty, saving, needsCheck, syncState } = ownership.snapshot()
-    if (saving) return
+    const { dirty, saving, needsCheck, syncState, key, ready, localFailure } = ownership.snapshot()
+    if (saving || !ready || localFailure) return
     if (syncState === 'conflict' || needsCheck) return this.onStatusTap()
-    if (dirty) this.show(ownership.save())
+    if (!dirty) {
+      wx.showToast({ title: '沒有待儲存的變更', icon: 'none' })
+      return
+    }
+    const visit = foreground()
+    const done = ownership.save()
+    this.show(done)
+    void done.then(() => {
+      const next = ownership.snapshot()
+      if (
+        !this.disposed &&
+        inVisit(visit) &&
+        next.key === key &&
+        next.ready &&
+        !next.dirty &&
+        !next.localFailure &&
+        next.syncState !== 'retry'
+      )
+        wx.showToast({ title: '已儲存至雲端', icon: 'success' })
+    })
+  },
+  readCloud() {
+    const before = ownership.snapshot()
+    if (before.saving || !before.ready) return
+    if (before.needsCheck || before.localFailure || before.syncState === 'conflict')
+      return this.onStatusTap()
+    const visit = foreground()
+    const load = async () => {
+      const current = ownership.snapshot()
+      if (
+        this.disposed ||
+        !inVisit(visit) ||
+        current.key !== before.key ||
+        current.editSerial !== before.editSerial ||
+        current.saving
+      )
+        return
+      const done = ownership.loadCloud()
+      this.draw()
+      await done
+      if (this.disposed || !inVisit(visit)) return
+      const after = ownership.snapshot()
+      const loaded =
+        after.ready &&
+        !after.localFailure &&
+        after.syncState === 'synced' &&
+        !after.dirty &&
+        !after.localOnly &&
+        after.editSerial === before.editSerial
+      if (loaded) undo.delete(this)
+      this.draw()
+      wx.showToast({
+        title: loaded
+          ? '已載入雲端名單'
+          : after.localOnly && after.syncState === 'synced'
+            ? '雲端尚無名單'
+            : '未載入，請重新核對',
+        icon: 'none',
+      })
+    }
+    if (!before.dirty) return void load()
+    wx.showModal({
+      title: '讀取雲端名單？',
+      content: '使用雲端名單會取代尚未上傳的本機變更。',
+      cancelText: '保留本機',
+      confirmText: '使用雲端',
+      success: ({ confirm }) => {
+        if (confirm) void load()
+      },
+    })
   },
   onStatusTap() {
     const review = ownership.conflict()
@@ -179,6 +249,10 @@ Page({
       needsCheck,
       localOnly,
       localFailure,
+      cloudNotice:
+        localFailure || syncState === 'conflict' || syncState === 'retry' || needsCheck || saving
+          ? status
+          : '',
       newCount: fresh.length,
       canUndo: undo.has(this),
     })
@@ -291,8 +365,12 @@ Page({
     const { owned, fresh } = ownership.snapshot()
     this.show(ownership.replace(owned, fresh))
   },
-  back() {
-    if (this.data.fromFleet) wx.navigateBack()
-    else wx.redirectTo({ url: '/subpkg-fleet/pages/index/index' })
+  openFleet(event: WechatMiniprogram.BaseEvent) {
+    const to = event.currentTarget.dataset.to
+    if (to !== 'battle' && to !== 'adventure') return
+    const route = to === 'battle' ? 'subpkg-fleet/pages/index/index' : 'pages/adventure-fleet/index'
+    const pages = getCurrentPages()
+    if (pages[pages.length - 2]?.route === route) wx.navigateBack()
+    else wx.redirectTo({ url: '/' + route })
   },
 })

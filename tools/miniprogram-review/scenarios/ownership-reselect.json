@@ -59,7 +59,7 @@
     },
     {
       "action": "assertText",
-      "selector": ".roster__save",
+      "selector": ".roster__count",
       "contains": "645 / 651"
     },
     {
@@ -81,7 +81,7 @@
     },
     {
       "action": "assertText",
-      "selector": ".roster__save",
+      "selector": ".roster__count",
       "contains": "651 / 651"
     },
     {
@@ -98,7 +98,7 @@
     },
     {
       "action": "assertText",
-      "selector": ".roster__save",
+      "selector": ".roster__count",
       "contains": "645 / 651"
     },
     {
@@ -133,7 +133,7 @@
     },
     {
       "action": "assertText",
-      "selector": ".roster__save",
+      "selector": ".roster__count",
       "contains": "647 / 651"
     },
     {
@@ -151,7 +151,7 @@
     },
     {
       "action": "assertText",
-      "selector": ".roster__save",
+      "selector": ".roster__count",
       "contains": "651 / 651"
     },
     {

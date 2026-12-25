@@ -5,6 +5,11 @@
   </view>
   <block wx:else>
     <view class="roster__bar">
+      <view class="roster__row roster__routes">
+        <text class="roster__count">已取得 {{count}} / {{total}} 位</text>
+        <button class="ui-button ui-button--compact ui-button--secondary roster__route" data-to="battle" bindtap="openFleet">戰鬥配隊 <text aria-hidden="true">›</text></button>
+        <button class="ui-button ui-button--compact ui-button--secondary roster__route" data-to="adventure" bindtap="openFleet">冒險配隊 <text aria-hidden="true">›</text></button>
+      </view>
       <view class="roster__row roster__tabs">
         <button wx:for="{{tabs}}" wx:key="role" class="roster__tab roster__tab--{{item.role}} {{role === item.role ? 'roster__active' : ''}}" data-index="{{index}}" bindtap="tab" aria-selected="{{role === item.role}}">
           <text>{{item.title}}</text>
@@ -54,15 +59,15 @@
       <view class="roster__note">{{role === 'admiral' ? '勾選或取消提督會同步選取或取消整組編年史航海士。' : role === 'regular' ? '包含非付費提督與航海士。預設全選，未勾選者不參與自動配隊。' : '首次全部勾選。批量操作只影響目前結果與其關聯人物。手動配隊不受限制。'}}</view>
     </scroll-view>
     <view class="roster__foot">
-      <view class="roster__row roster__save">
-        <text class="roster__count">已取得 {{count}} / {{total}} 位</text>
-        <text class="roster__sync roster__sync--{{localFailure ? 'retry' : dirty && syncState !== 'conflict' && syncState !== 'retry' ? 'local' : syncState}}" aria-role="status" aria-live="polite">{{status}}</text>
-        <button class="ui-button ui-button--compact ui-button--secondary roster__refresh" bindtap="onStatusTap" disabled="{{saving}}">{{syncState === 'conflict' ? '核對' : localFailure ? '重試本機' : '重讀雲端'}}</button>
+      <view class="roster__save">
+        <view wx:if="{{!localFailure}}" class="roster__sync" aria-role="status" aria-live="polite"><text class="roster__check" aria-hidden="true">✓</text><text>已自動儲存於本機</text></view>
+        <button wx:else class="roster__retry" bindtap="onStatusTap">本機儲存失敗，重試</button>
+        <button wx:if="{{canUndo}}" class="roster__undo" bindtap="restore" hover-class="ui-button--pressed">撤銷</button>
       </view>
+      <view wx:if="{{cloudNotice && !localFailure}}" class="roster__notice" aria-live="polite" bindtap="onStatusTap">{{cloudNotice}}</view>
       <view class="roster__row">
-        <button wx:if="{{canUndo}}" class="ui-button ui-button--secondary roster__action roster__undo" hover-class="ui-button--pressed" bindtap="restore">撤銷</button>
-        <button class="ui-button ui-button--primary roster__action roster__upload" disabled="{{saving || !dirty || localFailure}}" loading="{{saving}}" hover-class="ui-button--pressed" bindtap="saveToCloud">{{saving ? '處理中…' : localFailure ? '請先核對' : syncState === 'conflict' || needsCheck ? '核對雲端' : dirty ? '儲存至雲端' : localOnly ? '無變更' : '已同步'}}</button>
-        <button class="ui-button ui-button--secondary roster__action" hover-class="ui-button--pressed" bindtap="back">{{fromFleet?'返回配隊':'戰鬥配隊'}}</button>
+        <button class="ui-button ui-button--primary roster__action roster__upload" data-synced="{{!saving && !dirty && !localOnly && !localFailure && syncState !== 'retry' ? 'yes' : 'no'}}" disabled="{{saving || localFailure}}" hover-class="ui-button--pressed" bindtap="saveToCloud"><view class="roster__cloud roster__cloud--up" aria-hidden="true"/>{{syncState === 'conflict' || (needsCheck && !saving) ? '核對雲端' : '儲存至雲端'}}</button>
+        <button class="ui-button ui-button--secondary roster__action roster__refresh" disabled="{{saving || localFailure}}" hover-class="ui-button--pressed" bindtap="readCloud"><view class="roster__cloud roster__cloud--down" aria-hidden="true"/>讀取雲端</button>
       </view>
     </view>
     <block wx:if="{{filterOpen}}">
