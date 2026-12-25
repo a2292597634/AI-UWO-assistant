@@ -17,7 +17,7 @@ type Stored = Omit<Article, 'id'> & {
   firstSeenAt: number
   checkedAt: number
 }
-function fixture(legacyHandler = false) {
+function fixture(legacyHandler = false, realSource = false) {
   const clock = vi.spyOn(Date, 'now')
   const articles = new Map<string, Article>()
   const records = new Map<string, Stored>()
@@ -78,7 +78,7 @@ function fixture(legacyHandler = false) {
         ? { createHandler: (_cloud: unknown, call: () => Promise<unknown>) => () => call() }
         : path === 'wx-server-sdk'
           ? cloud
-          : path === './source'
+          : path === './source' && !realSource
             ? { readOfficialList, readOfficialArticle }
             : local(path),
     )
@@ -511,4 +511,112 @@ it('日間初始化資料庫跨過預留界線時不再呼叫 add', async () => 
   })
   expect(await f.run(start)).toMatchObject({ ok: false, deferred: 1, saved: 0, failed: [] })
   expect(f.add).not.toHaveBeenCalled()
+})
+
+const pageHtml = (key: string, label = '3天前') =>
+  '<a class="bbs-detail-link" data-status="NORMAL" data-bbs-id="notice_tw" article-id="' +
+  key +
+  '" href="/tw/bbsCmn/detail/' +
+  key +
+  '"><span class="ago">' +
+  label +
+  '</span></a>'
+
+function html(text: string, status = 200) {
+  return new Response(text, { status, headers: { 'content-type': 'text/html' } })
+}
+
+it('首頁明確拒絕時停止兩層重試，不用次頁開庫，回報哪一頁被拒絕', async () => {
+  const f = fixture(false, true)
+  const requests = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async (url) =>
+      String(url).endsWith('/1') ? html('private message', 403) : html(pageHtml(old)),
+    )
+  try {
+    const result = await f.run(at(8, 0))
+    expect(requests).toHaveBeenCalledTimes(2)
+    expect(result).toMatchObject({ ok: false, missingPages: [1], deniedPages: [1] })
+    expect(JSON.stringify(result)).not.toContain('private message')
+    expect(f.database).not.toHaveBeenCalled()
+  } finally {
+    requests.mockRestore()
+  }
+})
+
+it('次頁被拒時保留首頁新文，記錄原定時點，不能將部分成功當作完整', async () => {
+  const f = fixture(false, true)
+  const requests = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+    if (String(url).endsWith('/2')) return html('', 403)
+    if (String(url).endsWith('/1')) return html(pageHtml(id, ''))
+    return html(
+      '<input id="article-id" value="' +
+        id +
+        '"><p id="title">測試公告</p><div class="date">2026.12.22 星期二 13:40 (UTC + 9)</div><div class="content ql-editor">正文</div>',
+    )
+  })
+  try {
+    const scheduled = at(12, 45)
+    const result = await f.run(scheduled + 180000, scheduled)
+    expect(f.records.has(id)).toBe(true)
+    expect(requests).toHaveBeenCalledTimes(3)
+    expect(result).toMatchObject({
+      ok: false,
+      saved: 1,
+      missingPages: [2],
+      deniedPages: [2],
+      scheduledAt: scheduled,
+    })
+  } finally {
+    requests.mockRestore()
+  }
+})
+
+it('置頂正文被拒時不再重試，不漏記單篇原因，不洩露回應內容', async () => {
+  const f = fixture(false, true)
+  const requests = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async (url) =>
+      String(url).includes('/detail/') ? html('secret', 403) : html(pageHtml(id, '')),
+    )
+  try {
+    const result = await f.run(at(11, 15))
+    expect(requests).toHaveBeenCalledTimes(3)
+    expect(result).toMatchObject({ ok: false, failed: [id], deniedArticles: [id], probeOnly: true })
+    expect(JSON.stringify(result)).not.toContain('secret')
+    expect(f.database).not.toHaveBeenCalled()
+  } finally {
+    requests.mockRestore()
+  }
+})
+
+it('已核實首發時間的兩篇無日期舊置頂僅在晨間核對，新置頂及明示近期的項目照常確認', async () => {
+  const f = fixture()
+  const pins = ['1757986656829029738', '1761810727906002495']
+  for (const key of pins) f.publish(key, at(7, 0))
+  f.publish(id, at(11, 7))
+  expect((await f.run(at(11, 15))).saved).toBe(1)
+  expect(f.readOfficialArticle.mock.calls.map(([key]) => key)).toEqual([id])
+  f.marks.set(pins[0], '5分鐘前')
+  f.readOfficialArticle.mockClear()
+  await f.run(at(11, 30))
+  expect(f.readOfficialArticle).toHaveBeenCalledWith(pins[0])
+  expect(f.query).not.toHaveBeenCalled()
+  expect((await f.run(at(32, 0))).saved).toBe(2)
+  for (const key of pins) expect(f.records.has(key)).toBe(true)
+})
+
+it('08:00 官網拒絕後重啟，08:15 只收本輪新文，次日晨間才補漏，重複補核不改寫', async () => {
+  const f = fixture()
+  f.publish(old, at(7, 57))
+  const refused = { ids: [] as string[], missingPages: [1], deniedPages: [1] }
+  f.readOfficialList.mockResolvedValueOnce(refused)
+  expect(await f.run(at(8, 0))).toMatchObject({ ok: false, missingPages: [1] })
+  f.publish(id, at(8, 6))
+  expect(await f.run(at(8, 15))).toMatchObject({ ok: true, saved: 1 })
+  expect(f.records.has(old)).toBe(false)
+  expect(f.query).not.toHaveBeenCalled()
+  expect((await f.run(at(32, 0))).saved).toBe(1)
+  expect((await f.run(at(32, 0))).saved).toBe(0)
+  expect(f.write).toHaveBeenCalledTimes(2)
 })

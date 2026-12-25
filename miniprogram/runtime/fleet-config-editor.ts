@@ -73,6 +73,23 @@ export function canStartConfig(page: Page, state: ConfigEditor, load = false) {
   )
 }
 
+export function canAcceptDraft(
+  page: Page,
+  state: ConfigEditor & {
+    authStatus: 'guest' | 'loading' | 'authenticated'
+    verifiedOwner?: string
+  },
+  owner: string | undefined,
+) {
+  return (
+    canStartConfig(page, state) &&
+    state.configOperationVersion === 0 &&
+    !state.isDirty &&
+    state.authStatus !== 'loading' &&
+    (state.verifiedOwner ? state.verifiedOwner === owner : state.authStatus === 'guest')
+  )
+}
+
 export function sameConfig(state: ConfigEditor, target: ConfigTarget) {
   return (
     !state.unloaded &&

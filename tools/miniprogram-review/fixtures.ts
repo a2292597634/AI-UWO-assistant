@@ -4,6 +4,8 @@ import type { ReviewAdapter } from './adapter'
 export const REVIEW_FIXTURE_NAMES = [
   'ownership',
   'fleet-config-load',
+  'fleet-ad',
+  'fleet-guest',
   'error-report-review',
   'error-report-mine',
   'report-connection',
@@ -12,6 +14,7 @@ export const REVIEW_FIXTURE_NAMES = [
   'error-report-retry',
   'error-report-conflict',
   'coupon-success',
+  'coupon-retry',
   'coupon-known-failure',
   'coupon-unknown',
   'coupon-recovery',
@@ -54,12 +57,13 @@ const fleetLoadFixture = `
     replace(wx.cloud,'callFunction',function(input){
       var data=input.data||{};
       if(input.name!=='fleet-config')return Promise.resolve(failure());
+      if(data.action==='ownership' && name==='fleet-guest')return Promise.resolve(failure());
       if(data.action==='ownership' && !data.version)return Promise.resolve(success({key:'review',version:1,known:roster,owned:roster,regularExcluded:[]}));
-      if(data.action==='authenticate')return Promise.resolve(success({authenticated:true}));
+      if(data.action==='authenticate')return Promise.resolve(name==='fleet-guest'?success({authenticated:true}):failure());
       if(data.action==='listUnclassifiedConfigs')return Promise.resolve(success([]));
       var good={configId:'available',name:'備用艦隊',scope:data.scope,version:1,updatedAt:stamp,lastUsedAt:stamp};
       var bad=Object.assign({},good,{configId:'invalid',name:'舊版配置',lastUsedAt:'2026-12-21T00:00:00Z'});
-      if(data.action==='listMyConfigs')return Promise.resolve(success([good,bad]));
+      if(data.action==='listMyConfigs')return Promise.resolve(success(name==='fleet-guest'?[good]:[good,bad]));
       if(data.action==='loadConfig' && data.configId===bad.configId)
         return new Promise(function(resolve){setTimeout(function(){resolve({result:{ok:false,code:'invalid-state',message:'配置資料無效'}});},10000);});
       if(data.action==='loadConfig' && data.configId===good.configId){
@@ -102,7 +106,10 @@ const reminderVerification = `
         }
       }
       if(name==='announcement-reminder-recovery'){
-        if(input.name==='game-announcements' && action==='list')response=success({items:[{id:'1796885370428028800',title:'維護公告',publishedAt:1796798400000}],nextCursor:null});
+        if(input.name==='game-announcements' && action==='list'){
+          var items=Array.from({length:20},function(_,i){return {id:'17968853704280288'+(99-i),title:'維護公告 '+(i+1),publishedAt:1796798400000-60000*i};});
+          response=success({items:items,nextCursor:null});
+        }
         if(input.name==='game-announcement-subscriptions'){
           if(action==='cancel'&&data.revision===1&&!cancelled)cancelled=true;
           if(action==='status'||action==='cancel'&&cancelled)response=success(cancelled?{templateId:'fixture-template-00000001',state:'idle',revision:2}:{templateId:'',state:'pending',revision:1});
@@ -119,7 +126,7 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
   return `function () {
     var name = '${name}';
     var nativeApp = typeof wx.getAccountInfoSync === 'function' && wx.getAccountInfoSync().miniProgram.appId === 'wxd0bc7afdc9cd334a';
-    if(!nativeApp&&['error-report-conflict','error-report-retry','coupon-recovery','notice-connection','report-connection','notice-public-detail'].indexOf(name)>=0)throw new Error('此驗收僅限隔離的新端');
+    if(!nativeApp&&['fleet-guest','fleet-ad','coupon-retry','error-report-conflict','error-report-retry','coupon-recovery','notice-connection','report-connection','notice-public-detail'].indexOf(name)>=0)throw new Error('此驗收僅限隔離的新端');
     if (nativeApp && name !== 'ownership' && (!wx.cloud || typeof wx.cloud.init !== 'function')) throw new Error('共享連線尚未支援安全 fixture，禁止開啟目標頁');
     if (!wx.cloud || typeof wx.cloud.callFunction !== 'function') throw new Error('缺少可替代的 cloud API');
     if (wx.__uwoReviewFixture) throw new Error('前次 fixture 尚未恢復');
@@ -152,17 +159,26 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
       if(typeof wx.getStorageInfoSync==='function')isolate('getStorageInfoSync',function(){return {keys:Object.keys(ram),currentSize:0,limitSize:0};});
       if(typeof wx.chooseMedia==='function')isolate('chooseMedia',function(){throw new Error('禁止真實選圖');});
       if(typeof wx.requestSubscribeMessage==='function')isolate('requestSubscribeMessage',function(){throw new Error('禁止真實授權');});
-      if(typeof wx.createRewardedVideoAd==='function')isolate('createRewardedVideoAd',function(){throw new Error('禁止真實廣告');});
+      if(typeof wx.createRewardedVideoAd==='function')isolate('createRewardedVideoAd',function(){
+        if(name.indexOf('coupon-')!==0 && name!=='fleet-ad')throw new Error('禁止真實廣告');
+        if((name==='coupon-retry'||name==='fleet-ad')&&marker.watched)throw new Error('重複要求廣告');
+        marker.watched=true;
+        var close=null;
+        return {onError:function(){},offError:function(){},onClose:function(fn){close=fn;},offClose:function(){close=null;},destroy:function(){close=null;},show:function(){return Promise.resolve().then(function(){if(close)close({isEnded:true});});}};
+      });
     }
     ${name === 'major-reminder-conflict' || name === 'announcement-reminder-recovery' ? reminderVerification : ''}
-    ${name === 'fleet-config-load' ? fleetLoadFixture : ''}if(name==='ownership'){
+    ${name.startsWith('fleet-') ? fleetLoadFixture : ''}if(name==='ownership'){
       var ids=${name === 'ownership' ? JSON.stringify(Object.keys(rules)) : '[]'}, value={key:'review',version:1,known:ids,owned:ids,regularExcluded:[]}, memo=null;
       var get=wx.getStorageSync, set=wx.setStorageSync;
       marker.read=Object.getOwnPropertyDescriptor(wx,'getStorageSync');
       marker.write=Object.getOwnPropertyDescriptor(wx,'setStorageSync');
-      var probe='__ownership_review_probe__';
-      Object.defineProperty(wx,'getStorageSync',{configurable:true,value:function(k){return String(k).indexOf('fleet-exit-draft-v1-')===0?undefined:k===probe?probe:k==='fleet-ownership-v1'?clone(memo):String(k).indexOf('fleet-ownership-v1:')===0?undefined:get.call(wx,k);}});
-      Object.defineProperty(wx,'setStorageSync',{configurable:true,value:function(k,v){if(String(k).indexOf('fleet-exit-draft-v1-')===0)return;if(k==='fleet-ownership-v1')memo=clone(v);else if(String(k).indexOf('fleet-ownership-v1:')===0)throw new Error('禁止觸碰其他名單');else set.call(wx,k,v);}});
+      var probe='__ownership_review_probe__',credits=10;
+      var operations=Object.create(null);
+      function isCreditMarker(k){return String(k).indexOf('uwo-operation-marker-v1-fleet-')===0;}
+      if(typeof wx.removeStorageSync==='function')isolate('removeStorageSync',function(k){if(isCreditMarker(k))delete operations[k];});
+      Object.defineProperty(wx,'getStorageSync',{configurable:true,value:function(k){if(isCreditMarker(k))return operations[k];if(k==='fleet_calculations_v1')return credits;return String(k).indexOf('fleet-exit-draft-v1-')===0?undefined:k===probe?probe:k==='fleet-ownership-v1'?clone(memo):String(k).indexOf('fleet-ownership-v1:')===0?undefined:get.call(wx,k);}});
+      Object.defineProperty(wx,'setStorageSync',{configurable:true,value:function(k,v){if(isCreditMarker(k)){operations[k]=v;return;}if(k==='fleet_calculations_v1'){credits=v;return;}if(String(k).indexOf('fleet-exit-draft-v1-')===0)return;if(k==='fleet-ownership-v1')memo=clone(v);else if(String(k).indexOf('fleet-ownership-v1:')===0)throw new Error('禁止觸碰其他名單');else set.call(wx,k,v);}});
       if(wx.getStorageSync(probe)!==probe)throw new Error('未隔離快取');
       marker.cloud=Object.getOwnPropertyDescriptor(wx,'cloud');
       var fake={init:function(){},callFunction:function(input){
@@ -197,7 +213,7 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
     function success(value) { return { result: { ok: true, data: clone(value) } }; }
     replace(wx.cloud, 'callFunction', function(input) {
       input = input || {}; var data = input.data || {}; var action = data.action; var response;
-      if(name==='notice-connection' && input.name==='game-announcements' && action==='list'){
+      ${name === 'notice-connection' ? "if(input.name==='game-announcement-subscriptions' && action==='status')return Promise.resolve(success({templateId:'',state:'idle',revision:0}));" : ''}if(name==='notice-connection' && input.name==='game-announcements' && action==='list'){
         if(listAttempts++===0)return Promise.reject(new Error('離線驗收中斷'));
         response=success({items:[{id:'1796885370428028800',title:'維護公告',publishedAt:1796798400000}],nextCursor:null});
       } else if(name==='report-connection' && input.name==='officer-maintenance'){
@@ -207,6 +223,11 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
         if(action==='getMyReport' && data.reportId===report.reportId)response=success(report);
       } else if (input.name === 'major-event-reminder' && name === 'major-event-reminder-unconfigured') {
         response = action === 'getBatchConfig' ? success({ enabled: false, reason: '尚未配置有效的微信訂閱消息模板', templates: [], adUnitId: 'adunit-accfb914625e0bc7' }) : action === 'getConfig' ? success({ enabled: false, reason: '尚未配置有效的微信訂閱消息模板', templateId: '', adUnitId: 'adunit-accfb914625e0bc7' }) : action === 'list' ? success({ subscriptions: [] }) : { result: { ok: false, code: 'disabled', message: '尚未配置有效的微信訂閱消息模板' } };
+      } else if (input.name === 'coupon-redemption' && name === 'coupon-retry') {
+        response=failure();
+        if(action==='redeemBatch' && data.players.length===2 && data.players[0].userNo==='fixture-user-a' && data.players[1].userNo==='fixture-user-b'){
+          response=success([{code:'retry-later',message:'官方服務暫時不可用，請稍後再試。'},{code:'rate-limited',message:'請稍候再試。'}]);
+        }else if(!action && data.userNo==='fixture-user-b')response=success({code:'success',message:'兌換成功'});
       } else if (input.name === 'coupon-redemption' && name.indexOf('coupon-') === 0) {
         response = name === 'coupon-success' ? success({ code: 'success', message: '兌換成功' }) : name === 'coupon-known-failure' ? { result: { ok: false, code: 'coupon-used', message: '此兌換碼已使用' } } : { result: { ok: false, code: 'unknown', message: '結果未確認，請先到官方頁面確認再嘗試。' } };
       } else if (input.name === 'fleet-config' && action === 'authenticate') response = success({ authenticated: true });

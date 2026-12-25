@@ -2,6 +2,9 @@
   "name": "冒險自動配隊新增目標與方案預覽",
   "entry": "/pages/adventure-fleet/index",
   "watchPaths": [
+    "miniprogram/runtime/action-ad.ts",
+    "miniprogram/runtime/fleet-credits.ts",
+    "miniprogram/runtime/foreground.ts",
     "miniprogram/pages/adventure-fleet/",
     "miniprogram/components/fleet-calculation-panel/",
     "miniprogram/components/result-preview-sheet/",
@@ -16,7 +19,7 @@
     "miniprogram/domain/adventure-fleet-solver.ts"
   ],
   "state": "normal",
-  "fixture": "ownership",
+  "fixture": "fleet-ad",
   "devices": ["iphone-small", "iphone-standard", "android-large"],
   "steps": [
     { "action": "waitFor", "selector": ".fleet-context" },
@@ -39,11 +42,23 @@
     { "action": "assertText", "selector": ".tracking-column-header__level", "equals": "等級" },
     { "action": "assertText", "selector": ".tracking-row__current-level", "contains": "目前 Lv." },
     { "action": "screenshot", "name": "adventure-target-current-levels-and-tracker" },
+    {
+      "action": "assertText",
+      "selector": ".target-actions .ui-button--primary",
+      "contains": "看廣告計算"
+    },
+    { "action": "screenshot", "name": "adventure-ad-ready" },
     { "action": "tap", "selector": ".target-actions .ui-button--primary" },
     { "action": "waitFor", "selector": ".result-preview-sheet__title", "timeoutMs": 15000 },
     { "action": "assertText", "selector": ".result-preview-sheet__title", "equals": "方案預覽" },
     { "action": "screenshot", "name": "adventure-calculation-preview" },
     { "action": "tap", "selector": ".result-preview-sheet__actions .ui-button--secondary" },
+    {
+      "action": "assertText",
+      "selector": ".target-actions .ui-button--primary",
+      "contains": "剩餘9次"
+    },
+    { "action": "screenshot", "name": "adventure-ad-remaining" },
     { "action": "tap", "selector": ".target-actions .ui-button--primary" },
     {
       "action": "waitFor",

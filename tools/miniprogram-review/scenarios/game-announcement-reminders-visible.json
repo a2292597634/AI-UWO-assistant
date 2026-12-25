@@ -1,7 +1,9 @@
 {
-  "name": "遊戲公告提醒入口",
+  "name": "暫停新訂閱後仍可查看既有公告提醒",
+  "fixture": "announcement-reminder-recovery",
   "entry": "/subpkg-game-announcements/pages/list/index",
   "watchPaths": [
+    "tools/miniprogram-review/fixtures.ts",
     "miniprogram/runtime/subscription-ad-units.ts",
     "miniprogram/runtime/major-event-reminder-platform.ts",
     "miniprogram/runtime/game-announcement-subscription-service.ts",
@@ -25,6 +27,11 @@
       "action": "assertText",
       "selector": "#notice-reminder-action",
       "contains": "訂閱下次公告"
+    },
+    {
+      "action": "assertText",
+      "selector": "#notice-reminder-action",
+      "contains": "已訂閱，點按取消"
     },
     {
       "timeoutMs": 15000,

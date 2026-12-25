@@ -50,9 +50,14 @@ const run = (condition: unknown, overrides: Partial<ReviewAdapter> = {}, timeout
 afterEach(() => vi.useRealTimers())
 
 describe('waitUntil 相容性與有界等待', () => {
-  it('回報與玩家復原的每張截圖都先核對當下仍在的文字元素，讓啟動來源可追溯', () => {
+  it('公告、回報與玩家復原的每張截圖都先核對當下仍在的文字元素，讓啟動來源可追溯', () => {
     const keys: string[] = []
-    for (const name of ['coupon-recovery', 'error-report-conflict', 'error-report-retry']) {
+    for (const name of [
+      'coupon-recovery',
+      'error-report-conflict',
+      'error-report-retry',
+      'notice-connection',
+    ]) {
       const { steps } = loadScenario(resolve('tools/miniprogram-review/scenarios', name + '.json'))
       for (const [index, step] of steps.entries()) {
         if (step.action !== 'screenshot') continue
@@ -62,7 +67,7 @@ describe('waitUntil 相容性與有界等待', () => {
           .toMatchObject({ action: 'assertText', selector: expect.any(String) })
       }
     }
-    expect(keys).toHaveLength(8)
+    expect(keys).toHaveLength(10)
   })
   it('既有 32 份條件等待場景及冒險、配隊、提醒、回報、兌換、發布與貿易品月份表皆可載入', () => {
     const directory = resolve('tools/miniprogram-review/scenarios')
@@ -103,6 +108,17 @@ describe('waitUntil 相容性與有界等待', () => {
       '/pages/adventure-fleet/index',
       '/subpkg-fleet/pages/index/index',
     ])
+    const rewards = waits.filter((s) => s.fixture === 'fleet-guest' || s.fixture === 'coupon-retry')
+    expect(rewards.map((s) => [s.fixture, s.entry]).sort()).toEqual([
+      ['coupon-retry', '/subpkg-coupon/pages/redemption/index'],
+      ['fleet-guest', '/pages/adventure-fleet/index'],
+      ['fleet-guest', '/subpkg-fleet/pages/index/index'],
+    ])
+    const calculations = scenarios.filter((s) => s.fixture === 'fleet-ad')
+    expect(calculations.map((s) => s.entry).sort()).toEqual([
+      '/pages/adventure-fleet/index',
+      '/subpkg-fleet/pages/index/index',
+    ])
     const reminders = waits.filter(
       (s) =>
         s.fixture === 'major-reminder-conflict' || s.fixture === 'announcement-reminder-recovery',
@@ -118,6 +134,7 @@ describe('waitUntil 相容性與有界等待', () => {
           s.name !== trade.name &&
           !releaseCases.some((scenario) => scenario.name === s.name) &&
           !configs.includes(s) &&
+          !rewards.includes(s) &&
           !reminders.includes(s) &&
           !reports.includes(s) &&
           !recoveries.includes(s),

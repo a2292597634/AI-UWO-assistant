@@ -18,12 +18,12 @@
       <view wx:if="{{players.length}}" class="coupon-redemption__profile">
         <view class="coupon-redemption__profile-header">
           <text class="coupon-redemption__label">選擇玩家（已選 {{selectedCount}} 位）</text>
-          <button class="ui-button ui-button--secondary coupon-redemption__compact-button coupon-redemption__change" bindtap="onOpenSettings">玩家設定</button>
+          <button class="ui-button ui-button--secondary coupon-redemption__compact-button coupon-redemption__change" disabled="{{watchingAd || isSubmitting}}" bindtap="onOpenSettings">玩家設定</button>
         </view>
         <scroll-view class="coupon-redemption__player-list" scroll-y="{{true}}">
           <checkbox-group name="players" aria-label="選擇兌換玩家" bindchange="onSelectionChange">
             <label wx:for="{{players}}" wx:key="id" class="coupon-redemption__player" data-id="{{item.id}}">
-              <checkbox value="{{item.id}}" checked="{{item.checked}}" aria-label="{{item.name}}，{{item.serverName}}" />
+              <checkbox disabled="{{watchingAd || isSubmitting}}" value="{{item.id}}" checked="{{item.checked}}" aria-label="{{item.name}}，{{item.serverName}}" />
               <view class="coupon-redemption__profile-copy">
                 <text class="coupon-redemption__profile-name">{{item.name}}</text>
                 <text class="coupon-redemption__profile-meta">{{item.serverName}}</text>
@@ -32,7 +32,7 @@
           </checkbox-group>
         </scroll-view>
         <text wx:if="{{playerError}}" class="form-error" aria-role="alert" aria-live="polite">{{playerError}}</text>
-        <button wx:if="{{players.length > 1}}" class="ui-button ui-button--secondary coupon-redemption__compact-button coupon-redemption__select-all" bindtap="onToggleAll">{{selectedCount === players.length ? '取消全選' : '全選'}}</button>
+        <button wx:if="{{players.length > 1}}" class="ui-button ui-button--secondary coupon-redemption__compact-button coupon-redemption__select-all" disabled="{{watchingAd || isSubmitting}}" bindtap="onToggleAll">{{selectedCount === players.length ? '取消全選' : '全選'}}</button>
       </view>
 
       <view wx:else class="coupon-redemption__empty">
@@ -40,12 +40,13 @@
           <text class="coupon-redemption__empty-title">{{storageNotice ? '請核對玩家設定' : '尚未新增玩家設定'}}</text>
           <text class="coupon-redemption__empty-copy">{{storageNotice || '先設定伺服器與遊戲內暱稱。'}}</text>
         </view>
-        <button class="ui-button ui-button--secondary coupon-redemption__compact-button coupon-redemption__button" bindtap="onOpenSettings">{{storageNotice ? '玩家設定' : '新增玩家'}}</button>
+        <button class="ui-button ui-button--secondary coupon-redemption__compact-button coupon-redemption__button" disabled="{{watchingAd || isSubmitting}}" bindtap="onOpenSettings">{{storageNotice ? '玩家設定' : '新增玩家'}}</button>
       </view>
 
       <view class="coupon-redemption__form">
         <label class="coupon-redemption__label" for="coupon-code">兌換碼</label>
         <input
+          disabled="{{watchingAd || isSubmitting}}"
           id="coupon-code"
           name="couponNo"
           aria-label="兌換碼"
@@ -75,8 +76,8 @@
     <button
       class="ui-button ui-button--primary coupon-redemption__submit"
       loading="{{isSubmitting}}"
-      disabled="{{submitDisabled}}"
+      disabled="{{submitDisabled || watchingAd}}"
       bindtap="onSubmit"
-    >{{isSubmitting ? '兌換處理中…' : (selectedCount ? '為 ' + selectedCount + ' 位玩家兌換' : '確認並領取')}}</button>
+    >{{watchingAd ? '廣告載入中…' : isSubmitting ? '兌換處理中…' : retryCount ? '免費重試 ' + retryCount + ' 位' : (selectedCount ? '▶ 看廣告為 ' + selectedCount + ' 位玩家兌換' : '確認並領取')}}</button>
   </view>
 </view>

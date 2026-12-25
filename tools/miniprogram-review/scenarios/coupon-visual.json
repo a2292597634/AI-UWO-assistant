@@ -3,6 +3,7 @@
   "entry": "/subpkg-coupon/pages/redemption/index",
   "fixture": "coupon-success",
   "watchPaths": [
+    "miniprogram/runtime/action-ad.ts",
     "miniprogram/runtime/shared-cloud-client.ts",
     "miniprogram/subpkg-coupon/pages/redemption/",
     "miniprogram/presenters/coupon-redemption-presenter.ts",

@@ -65,6 +65,7 @@ describe('LINE Games 兌換 HTTP client', () => {
     await expect(dispatch(request).dispatch(validInput, 'a')).resolves.toMatchObject({
       ok: false,
       code: 'retry-later',
+      message: '兌換請求尚未送出，請稍後再試。',
     })
     expect(request).toHaveBeenCalledTimes(1)
   })

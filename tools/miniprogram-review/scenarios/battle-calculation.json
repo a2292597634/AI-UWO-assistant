@@ -2,6 +2,9 @@
   "name": "戰鬥聯合配隊、複製目標、逐船預覽與整批撤銷",
   "entry": "/subpkg-fleet/pages/index/index",
   "watchPaths": [
+    "miniprogram/runtime/action-ad.ts",
+    "miniprogram/runtime/fleet-credits.ts",
+    "miniprogram/runtime/foreground.ts",
     "miniprogram/subpkg-fleet/pages/index/",
     "miniprogram/components/fleet-calculation-panel/",
     "miniprogram/components/result-preview-sheet/",
@@ -16,7 +19,7 @@
     "miniprogram/subpkg-fleet/domain/battle-joint.ts"
   ],
   "state": "normal",
-  "fixture": "ownership",
+  "fixture": "fleet-ad",
   "devices": ["iphone-small", "iphone-standard", "android-large"],
   "steps": [
     { "action": "waitFor", "selector": ".fleet-context" },
@@ -74,6 +77,12 @@
       }
     },
     { "action": "screenshot", "name": "battle-range" },
+    {
+      "action": "assertText",
+      "selector": ".target-actions .ui-button--primary",
+      "contains": "看廣告計算"
+    },
+    { "action": "screenshot", "name": "battle-ad-ready" },
     { "action": "tap", "selector": ".target-actions .ui-button--primary" },
     { "action": "waitFor", "selector": ".result-preview-sheet__title", "timeoutMs": 15000 },
     { "action": "assertText", "selector": ".result-preview-sheet__title", "equals": "方案預覽" },
@@ -89,6 +98,12 @@
       "action": "waitUntil",
       "condition": { "kind": "exists", "selector": ".result-preview-sheet__title", "exists": false }
     },
+    {
+      "action": "assertText",
+      "selector": ".target-actions .ui-button--primary",
+      "contains": "剩餘9次"
+    },
+    { "action": "screenshot", "name": "battle-ad-remaining" },
     { "action": "tap", "selector": ".target-actions .ui-button--primary" },
     {
       "action": "waitFor",
@@ -109,6 +124,11 @@
     },
     { "action": "assertVisible", "selector": ".fleet-context__count" },
     { "action": "screenshot", "name": "battle-undone" },
+    {
+      "action": "assertText",
+      "selector": ".target-actions .ui-button--primary",
+      "contains": "剩餘8次"
+    },
     { "action": "tap", "selector": ".target-actions .ui-button--primary" },
     {
       "action": "waitFor",

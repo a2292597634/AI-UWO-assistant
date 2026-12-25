@@ -801,6 +801,31 @@ describe('小程序验收 CLI', () => {
     const report = writeReport.mock.calls[0]?.[1]
     expect(report?.results[0]?.error).toContain(failure.message)
   })
+  it.each(['場景', '參數'])('單跑兌換離線驗收以 SDK 傳遞長腳本，來源 %s', async (source) => {
+    const connections: Array<Record<string, unknown>> = []
+    const deps = dependencies({
+      loadScenario: () => ({
+        name: '免費重試',
+        entry: '/subpkg-coupon/pages/redemption/index',
+        state: 'normal',
+        devices: ['iphone-standard'],
+        fixture: source === '場景' ? 'coupon-retry' : undefined,
+        steps: [{ action: 'tap', selector: '.coupon-redemption__submit' }],
+      }),
+      connect: async (config) => {
+        connections.push({ ...config })
+        return {
+          installFixture: vi.fn(),
+          restoreFixture: vi.fn(),
+          disconnect: vi.fn(),
+        } as never
+      },
+    })
+    const extra = source === '參數' ? ['--fixture', 'coupon-retry'] : []
+    expect(await runCli(['run', '--scenario', 'coupon-retry', ...extra], deps)).toBe(0)
+    expect(connections[0]?.requiresComponentScope).toBe(true)
+  })
+
   it.each([9420, 9447])('多個技能場景重用實際端口 %i，不反覆重啟', async (actualPort) => {
     const connections: Array<Record<string, unknown>> = []
     const restartDevTools = vi.fn()

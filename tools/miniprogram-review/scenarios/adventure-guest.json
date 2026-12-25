@@ -1,0 +1,63 @@
+{
+  "name": "冒險未能自動登入時可手動登入",
+  "entry": "/pages/adventure-fleet/index",
+  "watchPaths": [
+    "miniprogram/runtime/fleet-config-service.ts",
+    "miniprogram/runtime/fleet-config-editor.ts",
+    "miniprogram/components/config-bar/",
+    "miniprogram/pages/adventure-fleet/",
+    "tools/miniprogram-review/fixtures.ts"
+  ],
+  "fixture": "fleet-guest",
+  "state": "normal",
+  "devices": ["iphone-small", "iphone-standard", "android-large"],
+  "steps": [
+    {
+      "action": "waitFor",
+      "selector": ".config-bar__config-toggle"
+    },
+    {
+      "action": "tap",
+      "selector": ".config-bar__config-toggle"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".config-bar__action-row .ui-button--primary",
+        "contains": "登入後保存"
+      },
+      "timeoutMs": 10000
+    },
+    {
+      "action": "assertVisible",
+      "selector": ".config-bar__action-row .ui-button--primary"
+    },
+    {
+      "action": "screenshot",
+      "name": "adventure-guest"
+    },
+    {
+      "action": "tap",
+      "selector": ".config-bar__action-row .ui-button--primary"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".config-bar__name",
+        "contains": "備用艦隊"
+      },
+      "timeoutMs": 10000
+    },
+    {
+      "action": "assertText",
+      "selector": ".config-bar__status-label",
+      "equals": "已保存"
+    },
+    {
+      "action": "screenshot",
+      "name": "adventure-signed-in"
+    }
+  ]
+}

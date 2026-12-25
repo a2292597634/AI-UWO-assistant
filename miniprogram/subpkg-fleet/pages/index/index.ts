@@ -1,5 +1,7 @@
+import { beginCreditUse, credits, watchForCredits } from '../../../runtime/fleet-credits'
 import {
   beginConfigOperation,
+  canAcceptDraft,
   canStartConfig,
   configTarget,
   dismissPrompt,
@@ -138,6 +140,8 @@ interface FleetPageData extends BattleFleetPageData {
   conflictConfigName: string
   conflictCanForce: boolean
   calculation: FleetCalculationView | null
+  remainingCalculations: number | null
+  watchingAd: boolean
   isCalculating: boolean
   proposalPreview: ReturnType<typeof buildBattlePreview> | null
   copyOptions: { id: string; label: string; selected: boolean }[]
@@ -323,6 +327,8 @@ const emptyPageData: FleetPageData = {
   ],
   skillCategories: [],
   targets: [],
+  remainingCalculations: 0,
+  watchingAd: false,
   canRecalculate: false,
   battleShipCount: 0,
   battleShipOptions: [],
@@ -1274,9 +1280,7 @@ Page({
     })
     state.exitGuard.offer(
       () =>
-        isCurrentPageState(this, state) &&
-        state.configOperationVersion === 0 &&
-        state.authStatus === 'guest',
+        isCurrentPageState(this, state) && canAcceptDraft(this, state, ownership.snapshot().key),
       (fleet, selectedShipId) => {
         state.fleet = fleet
         state.omittedShipIds = []
@@ -1647,7 +1651,13 @@ Page({
       state.verifiedOwner = key
       state.exitGuard.bindOwner(key)
     }
-    if (needsAuth) void refreshExpandedConfigs(this, state)
+    const signIn = state.authStatus === 'guest' || needsAuth
+    if (signIn && key && ownership.verified() && state.configService.useVerifiedOwner(key)) {
+      state.authStatus = 'authenticated'
+      state.configVisit = foreground()
+      this.setData({ authStatus: 'authenticated' })
+      void refreshExpandedConfigs(this, state)
+    } else if (needsAuth) void refreshExpandedConfigs(this, state)
     const stamp = JSON.stringify([key, version, syncState === 'conflict'])
     const changed = state.ownershipStamp !== undefined && state.ownershipStamp !== stamp
     state.ownershipStamp = stamp
@@ -1721,6 +1731,7 @@ Page({
   },
 
   onShow() {
+    this.setData({ remainingCalculations: credits() })
     const state = pageStateByInstance.get(this)
     if (state) {
       state.hidden = false
@@ -2038,7 +2049,13 @@ Page({
       showError('正在同步持有名單，請稍候')
       return
     }
-    if (state.hidden || state.unloaded || this.data.isCalculating) return
+    if (state.hidden || state.unloaded || this.data.isCalculating || this.data.watchingAd) return
+    if (this.data.remainingCalculations === null) {
+      const remainingCalculations = credits()
+      this.setData({ remainingCalculations })
+      if (remainingCalculations === null) showError('無法讀取次數，請檢查本機儲存空間')
+      return
+    }
     if (state.ownershipStamp !== undefined && ownership.verified()) {
       this.updateOwnership()
       if (this.data.accountCheck) return
@@ -2048,7 +2065,7 @@ Page({
       await ownership.refresh()
       if (state.hidden || state.unloaded || pageStateByInstance.get(this) !== state) return
       this.updateOwnership()
-      if (baseline !== fleetStateFingerprint(state.fleet)) return
+      if (this.data.accountCheck || baseline !== fleetStateFingerprint(state.fleet)) return
     }
     const current = state.fleet.ships.find((ship) => ship.id === state.currentShipId)!
     if (!this.data.canRecalculate) {
@@ -2062,6 +2079,36 @@ Page({
     if (this.data.ownershipIssues.length) {
       this.setData({ showOwnershipIssues: true })
       return
+    }
+    const credit = beginCreditUse()
+    if (credit === null) {
+      this.setData({ remainingCalculations: null })
+      showError('無法讀取次數，請檢查本機儲存空間')
+      return
+    }
+    if (credit === 0) {
+      const before = fleetStateFingerprint(state.fleet)
+      this.setData({ watchingAd: true, remainingCalculations: 0 })
+      const reward = await watchForCredits(
+        () =>
+          isCurrentPageState(this, state) &&
+          !state.hidden &&
+          !state.denied &&
+          !this.data.accountCheck &&
+          state.verifiedOwner === ownership.snapshot().key,
+      )
+      if (!isCurrentPageState(this, state)) return
+      this.setData({ watchingAd: false })
+      if (reward === 'storage-error') showError('無法保存次數，請檢查本機儲存空間')
+      if (reward !== 'granted') return
+      this.setData({ remainingCalculations: 10 })
+      if (
+        state.hidden ||
+        before !== fleetStateFingerprint(state.fleet) ||
+        state.ownershipRefreshing
+      )
+        return
+      return this.onRecalculate()
     }
     const input = batchInput(state)
     const taskId = ++state.calculationTaskId
@@ -2104,7 +2151,11 @@ Page({
       }
       if (outcome.status === 'completed') {
         const preview = buildBattlePreview(state, outcome.value)
-        if (!isCurrent()) return
+        if (state.ownershipStamp !== undefined) this.updateOwnership()
+        if (!isCurrent() || this.data.accountCheck) return
+        const remainingCalculations = credit.spend()
+        this.setData({ remainingCalculations })
+        if (remainingCalculations === null) throw new Error('無法核對次數')
         state.proposal = outcome.value
         this.setData({ proposalPreview: preview, calculation: null })
       } else if (outcome.status === 'error') {
@@ -2118,6 +2169,7 @@ Page({
       if (isCurrent())
         this.setData({ calculation: createFleetCalculationView('error', '目前編隊未變更，請重試') })
     } finally {
+      credit.release()
       if (
         pageStateByInstance.get(this) === state &&
         !state.unloaded &&

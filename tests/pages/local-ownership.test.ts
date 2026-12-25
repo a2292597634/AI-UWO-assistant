@@ -1,9 +1,20 @@
 import { it, expect, vi, afterEach, beforeAll } from 'vitest'
+import { createFleetState } from '../../miniprogram/domain/battle-fleet'
+import { createFleetExitGuard } from '../../miniprogram/runtime/fleet-exit-guard'
 import { paidIds } from '../../miniprogram/runtime/paid-store'
+const watch = vi.hoisted(() => vi.fn(async (_kind: string) => true))
+vi.mock('../../miniprogram/runtime/action-ad', () => ({ watchActionAd: watch }))
 const paid = [...paidIds]
 const record = { key: 'own-1', known: paid, owned: paid, version: 1, regularExcluded: [] }
 interface Screen {
   data: {
+    configListState: string
+    configList: unknown[]
+    unclassifiedConfigs: unknown[]
+    watchingAd: boolean
+    configStatus: string
+    remainingCalculations: number | null
+    authStatus: string
     accountCheck: string
     ownershipLabel: string
     targets: { skillId: string }[]
@@ -16,8 +27,10 @@ interface Screen {
   onShow(): void
   onHide?(): void
   onUnload?(): void
+  onConfigToggle(): void
   onAddTarget(): void
   onSkillSelect(event: object): void
+  onCancelCalculation(): void
   onRecalculate(): Promise<void>
   onProposalApply(): void
 }
@@ -36,7 +49,11 @@ function setup() {
   let version = 1
   const read = vi.fn(async () => ({ result: { ok: true, data: { ...record, version } } }))
   const store = new Map()
+  const modal = vi.fn()
   const api = {
+    showModal: modal,
+    removeStorageSync: (k: string) => store.delete(k),
+    getStorageInfoSync: () => ({ keys: [...store.keys()] }),
     cloud: { init: vi.fn(), callFunction: read },
     setNavigationBarTitle: vi.fn(),
     showToast: vi.fn(),
@@ -61,16 +78,248 @@ function setup() {
   return {
     open,
     read,
+    store,
+    modal,
     expire() {
       clock += 61_000
       version++
     },
   }
 }
+for (const [n, scope] of [
+  [0, 'battle'],
+  [1, 'adventure'],
+] as const) {
+  it.each(['恢復', '放棄', '編輯後放棄', '換號後恢復', '換號後放棄'])(
+    scope + ' 自動登入後處理同帳號的草稿，%s',
+    async (action) => {
+      const { open, modal, store, read } = setup()
+      const draft = createFleetExitGuard(scope)
+      draft.bindOwner(record.key)
+      const fleet = createFleetState()
+      draft.update(fleet)
+      draft.unload(fleet)
+      const [key] = store.keys()
+      const original = store.get(key)
+      const p = open(n)
+      await vi.waitFor(() => expect(p.data.authStatus).toBe('authenticated'))
+      expect(modal).toHaveBeenCalledTimes(1)
+      if (action.startsWith('編輯')) selectTarget(p, n)
+      if (action.startsWith('換號')) {
+        const { ownership } = await import('../../miniprogram/runtime/ownership-service')
+        read.mockResolvedValueOnce({ result: { ok: true, data: { ...record, key: 'own-2' } } })
+        await ownership.refresh(true)
+        expect(ownership.snapshot().key).toBe('own-2')
+      }
+      const confirm = action.endsWith('恢復')
+      modal.mock.calls[0][0].success({ confirm, cancel: !confirm })
+      if (action === '恢復') {
+        expect(p.data.configStatus).toBe('unsaved')
+        expect(store.get(key)).toMatchObject({ owner: record.key })
+      } else if (action === '放棄') {
+        expect(store.has(key)).toBe(false)
+      } else {
+        expect(store.get(key)).toEqual(original)
+        expect(p.data.configStatus).toBe(action.startsWith('編輯') ? 'unsaved' : 'new')
+      }
+      expect(read).toHaveBeenCalledTimes(action.startsWith('換號') ? 2 : 1)
+      p.onUnload?.()
+    },
+  )
+}
+
+it.each([0, 1])('頁面 %i 廣告期間換本機儲存區不發放、不計算、不補讀', async (n) => {
+  const { open, read, store } = setup()
+  const p = open(n)
+  await vi.waitFor(() => expect(p.data.authStatus).toBe('authenticated'))
+  selectTarget(p, n)
+  let done!: (completed: boolean) => void
+  watch.mockClear().mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        done = resolve
+      }),
+  )
+  const pending = p.onRecalculate()
+  expect(p.data.watchingAd).toBe(true)
+  await p.onRecalculate()
+  expect(watch).toHaveBeenCalledTimes(1)
+  store.clear()
+  store.set('fleet_calculations_v1', 4)
+  done(true)
+  await pending
+  expect(store.get('fleet_calculations_v1')).toBe(4)
+  expect(p.data.proposalPreview).toBeFalsy()
+  expect(p.data.watchingAd).toBe(false)
+  expect(read).toHaveBeenCalledTimes(1)
+  p.onUnload?.()
+})
+
+it.each([0, 1])('頁面 %i 廣告期間離開且切換前台，舊回調不能在新前台寫入', async (n) => {
+  const { open, read, store } = setup()
+  let hide = () => {}
+  Object.assign(wx, {
+    onAppHide: (cb: () => void) => {
+      hide = cb
+    },
+  })
+  const p = open(n)
+  await vi.waitFor(() => expect(p.data.authStatus).toBe('authenticated'))
+  selectTarget(p, n)
+  watch.mockImplementationOnce(async () => {
+    p.onHide?.()
+    hide()
+    return true
+  })
+  await p.onRecalculate()
+  expect(store.has('fleet_calculations_v1')).toBe(false)
+  expect(p.data.proposalPreview).toBeFalsy()
+  expect(read).toHaveBeenCalledTimes(1)
+  p.onUnload?.()
+})
+
+it.each([0, 1])('頁面 %i 計算途中換號不從新帳號扣次或發出舊預覽', async (n) => {
+  const { open, read, store } = setup()
+  store.set('fleet_calculations_v1', 2)
+  const p = open(n)
+  await vi.waitFor(() => expect(p.data.authStatus).toBe('authenticated'))
+  selectTarget(p, n)
+  const pending = p.onRecalculate()
+  const { ownership } = await import('../../miniprogram/runtime/ownership-service')
+  read.mockResolvedValueOnce({ result: { ok: true, data: { ...record, key: 'own-2' } } })
+  store.set('fleet_calculations_v1', 5)
+  await ownership.refresh(true)
+  await pending
+  expect(ownership.snapshot().key).toBe('own-2')
+  expect(store.get('fleet_calculations_v1')).toBe(5)
+  expect(p.data.proposalPreview).toBeFalsy()
+  p.onUnload?.()
+})
+
+it.each([0, 1])('頁面 %i 計算期間只換本機儲存區，尚未刷新雲端時不扣新帳號次數', async (n) => {
+  const { open, read, store } = setup()
+  store.set('fleet_calculations_v1', 2)
+  const p = open(n)
+  await vi.waitFor(() => expect(p.data.authStatus).toBe('authenticated'))
+  selectTarget(p, n)
+  const pending = p.onRecalculate()
+  store.clear()
+  store.set('fleet-ownership-v1', { base: { ...record, key: 'own-2' }, pending: [] })
+  store.set('fleet_calculations_v1', 5)
+  await pending
+  expect(store.get('fleet_calculations_v1')).toBe(5)
+  expect(p.data.proposalPreview).toBeFalsy()
+  expect(read).toHaveBeenCalledTimes(1)
+  p.onUnload?.()
+})
+
+it.each([0, 1])('頁面 %i 同一前台只複用同一帳號的兩類摘要，不自動開啟隊伍', async (n) => {
+  const { open, store } = setup()
+  const actions: string[] = []
+  let key = 'own-1'
+  wx.cloud.callFunction = vi.fn(async ({ data }: { data: { action: string; scope?: string } }) => {
+    actions.push(data.action)
+    if (data.action === 'ownership') return { result: { ok: true, data: { ...record, key } } }
+    const summary = {
+      name: key,
+      configId: key,
+      scope: data.scope ?? 'unclassified',
+      version: 1,
+      updatedAt: '2026-12-20T03:00:00.000Z',
+      lastUsedAt: '2026-12-20T03:00:00.000Z',
+    }
+    return { result: { ok: true, data: [summary] } }
+  }) as unknown as typeof wx.cloud.callFunction
+  async function checkLists() {
+    const p = open(n)
+    await vi.waitFor(() => expect(p.data.authStatus).toBe('authenticated'))
+    p.onConfigToggle()
+    await vi.waitFor(() => expect(p.data.configListState).toBe('ready'))
+    expect(p.data.configList).toMatchObject([{ name: key }])
+    expect(p.data.unclassifiedConfigs).toMatchObject([{ name: key }])
+    p.onUnload?.()
+  }
+  await checkLists()
+  await checkLists()
+  const first = ['ownership', 'listMyConfigs', 'listUnclassifiedConfigs']
+  expect(actions).toEqual(first)
+  store.clear()
+  key = 'own-2'
+  await checkLists()
+  expect(actions).toEqual([...first, ...first])
+})
+
+it.each(['讀取', '回讀', '持續讀取失敗'])('本機可用次數%s異常，不重播、不重扣', async (failure) => {
+  const { open, store, read } = setup()
+  watch.mockClear()
+  const key = 'fleet_calculations_v1'
+  store.set(key, 2)
+  const p = open(0)
+  await vi.waitFor(() => expect(p.data.authStatus).toBe('authenticated'))
+  selectTarget(p, 0)
+  let failed = false
+  const get = store.get.bind(store)
+  const set = vi.spyOn(store, 'set')
+  vi.spyOn(store, 'get').mockImplementation((k) => {
+    if (
+      k === key &&
+      (failure === '持續讀取失敗' || (!failed && (failure === '讀取' || get(key) === 1)))
+    ) {
+      failed = true
+      throw Error('暫時讀取失敗')
+    }
+    return get(k)
+  })
+  await p.onRecalculate()
+  expect(failed).toBe(true)
+  expect(watch).not.toHaveBeenCalled()
+  const unavailable = failure === '持續讀取失敗'
+  expect(get(key)).toBe(unavailable ? 2 : 1)
+  expect(set.mock.calls.filter(([k]) => k === key)).toHaveLength(unavailable ? 0 : 1)
+  if (unavailable) expect(p.data.proposalPreview).toBeFalsy()
+  else expect(p.data.proposalPreview).toBeTruthy()
+  expect(read).toHaveBeenCalledTimes(1)
+  p.onUnload?.()
+})
+
+it.each([0, 1])('頁面 %i 重讀次數只更新按鈕，不播放廣告也不扣次', async (n) => {
+  for (const balance of [0, 2]) {
+    const { open, read, store } = setup()
+    const key = 'fleet_calculations_v1'
+    store.set(key, balance)
+    const get = store.get.bind(store)
+    const offline = vi.spyOn(store, 'get').mockImplementation((k) => {
+      if (k === key) throw Error('讀取失敗')
+      return get(k)
+    })
+    const p = open(n)
+    await vi.waitFor(() => expect(p.data.authStatus).toBe('authenticated'))
+    expect(p.data.remainingCalculations).toBeNull()
+    offline.mockRestore()
+    selectTarget(p, n)
+    watch.mockClear()
+    await p.onRecalculate()
+    expect(watch).not.toHaveBeenCalled()
+    expect(p.data.remainingCalculations).toBe(balance)
+    expect(p.data.proposalPreview).toBeFalsy()
+    expect(read).toHaveBeenCalledTimes(1)
+    p.onUnload?.()
+    vi.restoreAllMocks()
+  }
+})
+
+function selectTarget(p: Screen, n: number) {
+  p.onAddTarget()
+  p.onSkillSelect({
+    currentTarget: { dataset: { id: n === 0 ? 'skill_skill400591' : p.data.targets[0].skillId } },
+  })
+}
+
 it('實際戰鬥、持有、返回、冒險顯示流程僅一次，命中不閃同步中', async () => {
   const { open, read } = setup()
   const battle = open(0)
   await vi.waitFor(() => expect(battle.data.ownershipLabel).toContain('651'))
+  expect(battle.data.authStatus).toBe('authenticated')
   battle.onHide?.()
   const roster = open(2)
   expect(roster.data.ready).toBe(true)
@@ -79,6 +328,7 @@ it('實際戰鬥、持有、返回、冒險顯示流程僅一次，命中不閃�
   expect(battle.data.ownershipLabel).toContain('651')
   battle.onHide?.()
   const adv = open(1)
+  expect(adv.data.authStatus).toBe('authenticated')
   expect(adv.data.ownershipLabel).toContain('651')
   expect(read).toHaveBeenCalledTimes(1)
   battle.onUnload?.()
@@ -88,10 +338,7 @@ it.each([0, 1])('頁面 %i 久置後先確認名單，版本不同不可套用�
   const { open, expire, read } = setup()
   const p = open(n)
   await vi.waitFor(() => expect(p.data.ownershipLabel).toContain('651'))
-  p.onAddTarget()
-  p.onSkillSelect({
-    currentTarget: { dataset: { id: n === 0 ? 'skill_skill400591' : p.data.targets[0].skillId } },
-  })
+  selectTarget(p, n)
   await p.onRecalculate()
   expect(p.data.proposalPreview).toBeTruthy()
   expire()
@@ -174,7 +421,7 @@ it.each([0, 1])('頁面 %i 重新展開須按時效核對清單，前台換代�
   }
   await vi.waitFor(() => expect(p.data.ownershipLabel).toContain('651'))
   p.onConfigToggle()
-  await p.onConfigLogin()
+  await vi.waitFor(() => expect(p.data.configListState).not.toBe('loading'))
   expect(actions.filter((x) => x === 'listMyConfigs')).toHaveLength(1)
   if (p.data.expanded) p.onConfigToggle()
   p.onConfigToggle()
@@ -227,6 +474,7 @@ it.each(['unauthenticated', 'forbidden'])(
       data: {
         configList: unknown[]
         unclassifiedConfigs: unknown[]
+        remainingCalculations: number
         authStatus: string
         configName: string
       }
@@ -268,10 +516,7 @@ it.each([0, 1])(
     const { open, read } = setup()
     const p = open(n)
     await vi.waitFor(() => expect(p.data.ownershipLabel).toContain('651'))
-    p.onAddTarget()
-    p.onSkillSelect({
-      currentTarget: { dataset: { id: n === 0 ? 'skill_skill400591' : p.data.targets[0].skillId } },
-    })
+    selectTarget(p, n)
     await p.onRecalculate()
     expect(p.data.proposalPreview).toBeTruthy()
     const { ownership } = await import('../../miniprogram/runtime/ownership-service')
@@ -285,3 +530,34 @@ it.each([0, 1])(
     p.onUnload?.()
   },
 )
+
+it('兩頁共用本機次數，關閉廣告、取消計算不扣次', async () => {
+  const { open, read } = setup()
+  watch.mockClear()
+  const start = async (n: number) => {
+    const p = open(n)
+    await vi.waitFor(() => expect(p.data.ownershipLabel).toContain('651'))
+    selectTarget(p, n)
+    return p
+  }
+  const p = await start(0)
+  watch.mockResolvedValueOnce(false)
+  await p.onRecalculate()
+  expect(p.data.proposalPreview).toBeFalsy()
+  expect(p.data.remainingCalculations).toBe(0)
+  await p.onRecalculate()
+  expect(p.data.remainingCalculations).toBe(9)
+  p.onHide?.()
+  const q = await start(1)
+  expect(q.data.remainingCalculations).toBe(9)
+  const pending = q.onRecalculate()
+  q.onCancelCalculation()
+  await pending
+  expect(q.data.remainingCalculations).toBe(9)
+  await q.onRecalculate()
+  expect(q.data.remainingCalculations).toBe(8)
+  expect(watch).toHaveBeenCalledTimes(2)
+  expect(read).toHaveBeenCalledTimes(1)
+  p.onUnload?.()
+  q.onUnload?.()
+})

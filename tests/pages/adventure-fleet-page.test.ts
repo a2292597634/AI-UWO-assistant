@@ -78,6 +78,10 @@ interface AdventurePageInstance extends AdventurePageConfig {
 
 let adventurePage: AdventurePageConfig
 const adventureMockCallFunction = vi.fn()
+vi.mock('../../miniprogram/runtime/fleet-credits', () => ({
+  credits: () => 10,
+  beginCreditUse: () => ({ spend: () => 9, release: vi.fn() }),
+}))
 const wxStub = {
   showToast: vi.fn(),
   showModal: vi.fn(),
@@ -1030,7 +1034,7 @@ describe('adventure fleet page layout hooks', () => {
   it('renders the target picker and protects recalculation when no optimization target exists', () => {
     expect(adventureWxml).toContain('showTargetPicker')
     expect(adventureWxml).toContain('onTargetPickerClose')
-    expect(adventureWxml).toContain('disabled="{{!canRecalculate || isCalculating}}"')
+    expect(adventureWxml).toContain('disabled="{{!canRecalculate || isCalculating || watchingAd}}"')
     expect(adventureWxml).toContain('onProposalCancel')
     expect(adventureWxml).toContain('onProposalApply')
     expect(adventureWxml).toContain('onUndoProposal')

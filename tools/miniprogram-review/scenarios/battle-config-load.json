@@ -21,11 +21,11 @@
     },
     {
       "action": "waitFor",
-      "selector": ".config-bar__action-row .ui-button--primary"
+      "selector": ".config-bar__load[data-id='invalid']"
     },
     {
       "action": "tap",
-      "selector": ".config-bar__action-row .ui-button--primary"
+      "selector": ".config-bar__load[data-id='invalid']"
     },
     {
       "action": "waitFor",

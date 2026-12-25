@@ -57,6 +57,7 @@ export interface UpdateConfigInput {
 }
 
 export interface FleetConfigService {
+  useVerifiedOwner(owner: string): boolean
   authenticate(): Promise<void>
   listMyConfigs(
     scope: ClassifiedConfigScope,
@@ -282,6 +283,7 @@ export function onFleetAccessDenied(listener: () => void) {
 type SummaryRows = readonly FleetConfigSummary[]
 type ListRead = { force: boolean; promise: Promise<SummaryRows>; at?: number }
 interface Lists {
+  owner?: string
   authenticated: boolean
   denied: boolean
   generation: number
@@ -305,14 +307,18 @@ function createSummaries() {
     }
     return state
   }
+  function isActive(visit: Visit, state: Lists) {
+    return inVisit(visit) && sessions.get(visit.id) === state
+  }
   function reset(state: Lists) {
+    state.owner = undefined
     state.authenticated = false
     state.generation++
     state.reads.clear()
   }
   function denied(state: Lists, visit: Visit, error: unknown) {
     if (
-      !inVisit(visit) ||
+      !isActive(visit, state) ||
       !(error instanceof FleetConfigError) ||
       !['unauthenticated', 'forbidden'].includes(error.code)
     )
@@ -327,7 +333,7 @@ function createSummaries() {
     reset(state)
     return callFunction<{ authenticated: boolean }>('authenticate')
       .then((result) => {
-        if (!inVisit(visit) || !result.authenticated)
+        if (!isActive(visit, state) || !result.authenticated)
           throw new FleetConfigError(
             'unauthenticated',
             'CloudBase 微信認證未啟用，請在雲端控制台開啟',
@@ -348,7 +354,7 @@ function createSummaries() {
     const canReuse =
       localReadOptions.fleetSummaries &&
       state.authenticated &&
-      inVisit(visit) &&
+      isActive(visit, state) &&
       !state.pendingWrites
     if (
       canReuse &&
@@ -356,7 +362,7 @@ function createSummaries() {
       (current.at === undefined ? !force || current.force : !force && isRecent(current.at, 30_000))
     ) {
       const rows = await current.promise
-      if (!inVisit(visit) || state.reads.get(scope) !== current)
+      if (!isActive(visit, state) || state.reads.get(scope) !== current)
         throw new FleetConfigError('network', '配置已變更，請重新載入')
       return rows.map((row) => ({ ...row }))
     }
@@ -368,7 +374,7 @@ function createSummaries() {
     state.reads.set(scope, entry)
     try {
       const rows = await promise
-      if (!inVisit(visit) || state.reads.get(scope) !== entry)
+      if (!isActive(visit, state) || state.reads.get(scope) !== entry)
         throw new FleetConfigError('network', '配置已變更，請重新載入')
       if (!rows.every((row) => row.scope === scope)) throw createInvalidResponseError()
       if (canReuse && state.authenticated) entry.at = Date.now()
@@ -383,7 +389,8 @@ function createSummaries() {
   async function change<T>(action: FleetConfigAction, payload: Record<string, unknown>) {
     const visit = foreground(),
       state = get(visit)
-    if (state.denied || !inVisit(visit)) throw new FleetConfigError('unauthenticated', '請重新登入')
+    if (state.denied || !isActive(visit, state))
+      throw new FleetConfigError('unauthenticated', '請重新登入')
     const scope = (payload.scope ?? payload.targetScope) as ConfigScope
     const current = state.reads.get(scope)
     const serial = ++state.generation
@@ -401,7 +408,7 @@ function createSummaries() {
         if (record?.configId !== payload.configId || record?.scope !== scope)
           throw new FleetConfigError('invalid-state', '載入的配置與所選項目不符')
       }
-      if (!inVisit(visit) || state.denied)
+      if (!isActive(visit, state) || state.denied)
         throw new FleetConfigError('network', '配置操作結果需重新確認')
       if (
         action === 'loadConfig' &&
@@ -438,16 +445,34 @@ function createSummaries() {
     } finally {
       state.pendingWrites--
       invalidate()
-      if (replacement && !state.pendingWrites && state.generation === serial && inVisit(visit))
+      if (
+        replacement &&
+        !state.pendingWrites &&
+        state.generation === serial &&
+        isActive(visit, state)
+      )
         state.reads.set(scope, replacement)
     }
   }
-  return { authorize, list, change }
+  function useVerifiedOwner(owner: string) {
+    const visit = foreground()
+    let state = get(visit)
+    if (!owner || !visit.visible || state.denied) return false
+    if (state.owner !== owner) {
+      sessions.delete(visit.id)
+      state = get(visit)
+      state.owner = owner
+    }
+    state.authenticated = true
+    return true
+  }
+  return { authorize, list, change, useVerifiedOwner }
 }
 
 export function createFleetConfigService(): FleetConfigService {
-  const { authorize, list, change } = createSummaries()
+  const { authorize, list, change, useVerifiedOwner } = createSummaries()
   return {
+    useVerifiedOwner,
     authenticate: authorize,
     listMyConfigs: (scope, force) => list(scope, force),
     listUnclassifiedConfigs: (force) => list('unclassified', force),

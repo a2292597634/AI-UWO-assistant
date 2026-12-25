@@ -42,6 +42,11 @@
       "timeoutMs": 15000
     },
     {
+      "action": "assertExists",
+      "selector": ".notice-reminder",
+      "exists": false
+    },
+    {
       "action": "assertText",
       "selector": ".notice-row__title",
       "equals": "維護公告"

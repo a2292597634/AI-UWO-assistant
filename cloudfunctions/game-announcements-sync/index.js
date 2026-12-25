@@ -73,6 +73,12 @@ function definitelyOld(label, start) {
   )
 }
 
+// 官網兩則跨年置頂缺少列表日期。僅補上 2026-12-24 由正文核對的首發日（UTC+9）。
+// 新編號與官網明示的日期優先；晨間核對始終重新讀正文，包含這兩則的改稿。
+const pinnedDates = new Map([
+  ['1757986656829029738', '2025.09.19'],
+  ['1761810727906002495', '2025.10.30'],
+])
 const interval = 15 * 60000
 
 // 只新增，用官方 ID 作為唯一鍵。日間正常路徑不用先讀資料庫。
@@ -109,7 +115,10 @@ async function getArticle(id, deadline) {
 async function probe(ids, labels, now, slot, last, deadline) {
   const start = slot - interval
   const end = last ? slot + 60000 : slot
-  const todo = ids.filter((id) => !definitelyOld(labels.get(id), start))
+  const todo = ids.filter((id) => {
+    const label = labels.get(id)
+    return !definitelyOld(label === '' ? pinnedDates.get(id) : label, start)
+  })
   const excluded = ids.length - todo.length
   let probeOnly = true
   const result = await processArticles({
@@ -159,15 +168,18 @@ async function run(scheduledAt, deadline) {
         list = result
         labels = dates
       }
-      if (!result.missingPages?.length) break
+      if (result.deniedPages?.length || !result.missingPages?.length) break
     } catch (error) {
       if (attempt === 1 && !list) throw error
     }
   }
   const ids = Array.isArray(list) ? list : list.ids
   if (ids.length > 100) throw Error('官網公告索引超出預期')
-  if (list.missingPages?.includes(1))
-    return { saved: 0, failed: [], skipped: 0, missingPages: list.missingPages }
+  const pageStatus = {
+    missingPages: list.missingPages ?? [],
+    ...(list.deniedPages?.length ? { deniedPages: list.deniedPages } : {}),
+  }
+  if (list.missingPages?.includes(1)) return { saved: 0, failed: [], skipped: 0, ...pageStatus }
   if (inDay !== offset) {
     const result = await probe(
       [...new Set(ids)],
@@ -177,9 +189,9 @@ async function run(scheduledAt, deadline) {
       inDay === day - interval,
       deadline,
     )
-    return { ...result, missingPages: list.missingPages ?? [] }
+    return { ...result, ...pageStatus }
   }
-  return syncAnnouncements({
+  const result = await syncAnnouncements({
     now,
     before: slot,
     deadline,
@@ -188,14 +200,18 @@ async function run(scheduledAt, deadline) {
     readArticle: (id) => getArticle(id, deadline),
     upsert: (item, stamp) => retryOnce(deadline, 0, () => upsert(item, stamp, deadline)),
   })
+  return { ...result, ...pageStatus }
 }
 
 exports.main = async (event, context) => {
   // 舊版 handler 不傳入截止時間，仍須服從平台給本輪的較短時限。
   const handler = createHandler(
     cloud,
-    (deadline = Date.now() + Number(context?.time_limit_in_ms ?? 60000)) =>
-      run(Date.parse(event.Time), deadline),
+    async (deadline = Date.now() + Number(context?.time_limit_in_ms ?? 60000)) => {
+      const scheduledAt = Date.parse(event.Time)
+      const result = await run(scheduledAt, deadline)
+      return { ...result, scheduledAt }
+    },
   )
   const result = await handler(event, context)
   // 線上原有入口只檢查單篇失敗，缺頁也不能回報為完整。

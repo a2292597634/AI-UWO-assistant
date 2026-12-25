@@ -1,0 +1,93 @@
+{
+  "name": "兌換混批保留需復核結果，僅限流玩家免費重試",
+  "entry": "/subpkg-coupon/pages/redemption/index",
+  "fixture": "coupon-retry",
+  "watchPaths": [
+    "miniprogram/subpkg-coupon/pages/redemption/",
+    "miniprogram/subpkg-coupon/pages/settings/",
+    "miniprogram/subpkg-coupon/runtime/coupon-redemption-service.ts",
+    "miniprogram/presenters/coupon-redemption-presenter.ts",
+    "tools/miniprogram-review/fixtures.ts",
+    "miniprogram/runtime/action-ad.ts",
+    "miniprogram/runtime/foreground.ts"
+  ],
+  "state": "normal",
+  "devices": ["iphone-small", "iphone-standard", "android-large"],
+  "steps": [
+    {
+      "action": "waitFor",
+      "selector": ".coupon-redemption__select-all"
+    },
+    {
+      "action": "tap",
+      "selector": ".coupon-redemption__select-all"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".coupon-redemption__submit",
+        "contains": "為 2 位玩家兌換"
+      },
+      "timeoutMs": 10000
+    },
+    {
+      "action": "screenshot",
+      "name": "coupon-ad-ready"
+    },
+    {
+      "action": "tap",
+      "selector": ".coupon-redemption__submit"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".coupon-redemption__submit",
+        "contains": "免費重試 1 位"
+      },
+      "timeoutMs": 10000
+    },
+    {
+      "action": "assertText",
+      "selector": ".ui-status--review .ui-status__label",
+      "equals": "需復核"
+    },
+    {
+      "action": "assertText",
+      "selector": ".ui-status--error .coupon-redemption__result-profile",
+      "contains": "fixture-user-b"
+    },
+    {
+      "action": "screenshot",
+      "name": "coupon-mixed"
+    },
+    {
+      "action": "tap",
+      "selector": ".coupon-redemption__submit"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".ui-status__label",
+        "contains": "兌換成功"
+      },
+      "timeoutMs": 10000
+    },
+    {
+      "action": "assertText",
+      "selector": ".coupon-redemption__result-profile",
+      "contains": "fixture-user-b"
+    },
+    {
+      "action": "assertText",
+      "selector": ".coupon-redemption__submit",
+      "contains": "看廣告"
+    },
+    {
+      "action": "screenshot",
+      "name": "coupon-free-retry"
+    }
+  ]
+}

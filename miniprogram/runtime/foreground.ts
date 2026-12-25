@@ -64,6 +64,8 @@ export function markLocalOperation(
     | 'news-ad'
     | 'news-write'
     | 'event-ad'
+    | 'fleet-ad'
+    | 'fleet-calculation'
     | 'report-edit'
     | 'report-new'
     | 'report-supplement'

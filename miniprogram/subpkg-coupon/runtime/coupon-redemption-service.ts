@@ -9,6 +9,8 @@ import {
   type CouponRedemptionServiceCode,
 } from '../../contracts/coupon-redemption'
 
+// 舊雲把送出後斷線也回為 retry-later。只有新版明示未送出的固定回執可以重試。
+const NOT_SUBMITTED_MESSAGE = '兌換請求尚未送出，請稍後再試。'
 const UNKNOWN_RESULT_MESSAGE = '結果未確認，請先到官方頁面確認再嘗試。'
 
 export class CouponRedemptionError extends Error {
@@ -63,16 +65,16 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const hasOnlyKeys = (value: Record<string, unknown>, keys: readonly string[]): boolean =>
   Object.keys(value).every((key) => keys.includes(key))
 
-const isValidResultData = (value: unknown): value is CouponRedemptionResult => {
-  if (!isRecord(value) || !hasOnlyKeys(value, ['code', 'message'])) return false
-  return (
-    RESULT_CODES.has(value.code as CouponRedemptionServiceCode) &&
-    value.code !== 'unknown' &&
-    typeof value.message === 'string' &&
-    value.message.trim().length > 0 &&
-    value.message.length <= 200
-  )
-}
+const isConfirmed = (value: Record<string, unknown>) =>
+  RESULT_CODES.has(value.code as CouponRedemptionServiceCode) &&
+  value.code !== 'unknown' &&
+  (value.code !== 'retry-later' || value.message === NOT_SUBMITTED_MESSAGE) &&
+  typeof value.message === 'string' &&
+  value.message.trim().length > 0 &&
+  value.message.length <= 200
+
+const isValidResultData = (value: unknown): value is CouponRedemptionResult =>
+  isRecord(value) && hasOnlyKeys(value, ['code', 'message']) && isConfirmed(value)
 
 const isValidFailure = (
   value: Record<string, unknown>,
@@ -80,10 +82,7 @@ const isValidFailure = (
   hasOnlyKeys(value, ['ok', 'code', 'message']) &&
   value.ok === false &&
   value.code !== 'success' &&
-  RESULT_CODES.has(value.code as CouponRedemptionServiceCode) &&
-  typeof value.message === 'string' &&
-  value.message.trim().length > 0 &&
-  value.message.length <= 200
+  isConfirmed(value)
 
 const isValidSuccess = (
   value: Record<string, unknown>,
@@ -124,7 +123,6 @@ const readEnvelope = async (input: object): Promise<Record<string, unknown>> => 
       throw new CouponRedemptionError('retry-later', message)
     }
     if ('action' in input || !isValidFailure(result)) throw createUnknownError()
-    if (result.code === 'unknown') throw createUnknownError()
     throw new CouponRedemptionError(result.code, result.message)
   }
   return result

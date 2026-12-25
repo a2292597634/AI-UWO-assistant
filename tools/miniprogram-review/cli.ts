@@ -452,22 +452,26 @@ const executeScenario = async (
   return result
 }
 
-const needsComponentScope = (scenarios: ReviewScenario[]): boolean =>
-  scenarios.some((scenario) =>
-    scenario.steps.some((step) => {
-      const selector =
-        'selector' in step
-          ? step.selector
-          : step.action === 'waitUntil' && 'selector' in step.condition
-            ? step.condition.selector
-            : undefined
-      return (
-        selector !== undefined &&
-        /skill-picker-sheet|skill-sheet|config-bar|fleet-share-preview|result-preview-sheet/.test(
-          selector,
+// Windows 的 wechatide.cmd 無法傳遞完整的離線 fixture 腳本，連線及恢復沿用同一條 SDK 通道。
+const needsSdk = (scenarios: ReviewScenario[], fixture?: ReviewFixtureName): boolean =>
+  !!fixture ||
+  scenarios.some(
+    (scenario) =>
+      !!scenario.fixture ||
+      scenario.steps.some((step) => {
+        const selector =
+          'selector' in step
+            ? step.selector
+            : step.action === 'waitUntil' && 'selector' in step.condition
+              ? step.condition.selector
+              : undefined
+        return (
+          selector !== undefined &&
+          /skill-picker-sheet|skill-sheet|config-bar|fleet-share-preview|result-preview-sheet/.test(
+            selector,
+          )
         )
-      )
-    }),
+      }),
   )
 
 const runScenarios = async (
@@ -481,7 +485,7 @@ const runScenarios = async (
   const runId = `${startedAt.toISOString().replace(/[:.]/g, '')}-${dependencies.randomId()}`
   const outputDir = dependencies.createRunDirectory(runId)
   const results: ScenarioRunResult[] = []
-  const requiresComponentScope = needsComponentScope(scenarios)
+  const requiresComponentScope = needsSdk(scenarios, options.fixture)
   let componentSessionStarted = false
   for (const [index, scenario] of scenarios.entries()) {
     const scenarioConfig: ReviewConfig = requiresComponentScope
@@ -702,7 +706,8 @@ const runChanged = async (
   }
 
   // 預檢恢復也必須使用整批所需通道，不能先啟動 nativeCLI 再切換 SDK。
-  if (needsComponentScope(plan.scenarios)) config = { ...config, requiresComponentScope: true }
+  if (needsSdk(plan.scenarios, options.fixture))
+    config = { ...config, requiresComponentScope: true }
   const capability = await dependencies.checkCliCapability(config)
   let initialConfig = config
   if (!capability.ok) {

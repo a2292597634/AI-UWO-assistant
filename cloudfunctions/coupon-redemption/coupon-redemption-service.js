@@ -22,7 +22,7 @@ const MESSAGES = {
   'rate-limited': '請稍候再試。',
   'server-unavailable': '這個兌換碼不能使用於所選伺服器。',
   maintenance: '官方服務維護中，請稍後再試。',
-  'retry-later': '官方服務暫時不可用，請稍後再試。',
+  'retry-later': '兌換請求尚未送出，請稍後再試。',
   unknown: '結果未確認，請先到官方頁面確認再嘗試。',
 }
 

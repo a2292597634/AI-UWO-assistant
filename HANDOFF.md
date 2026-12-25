@@ -8,6 +8,7 @@
 
 | 任務 ID                                              | 更新時間                | 狀態    | 交接記錄                                                                                       | 下一步                                                     |
 | ---------------------------------------------------- | ----------------------- | ------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| phase-20261225-10554101-integrate-1141               | 2026-12-25 11:48 +08:00 | ready   | [1.1.41 與主線整合](docs/superpowers/handoffs/2026-12-25-integrate-1141.md)                    | 核對整合驗收及雲端版本，保留未提交候選                     |
 | phase-20261223-20485901-integrate-announcement-sync  | 2026-12-23 20:58 +08:00 | ready   | [公告採集整合](docs/superpowers/handoffs/2026-12-22-announcement-morning-sync.md#兩組整合)     | 合併後保留現網，另獲授權再部署時限保護                     |
 | phase-20261222-17582101-announcement-morning-sync    | 2026-12-22 18:33 +08:00 | ready   | [公告每日核對](docs/superpowers/handoffs/2026-12-22-announcement-morning-sync.md)              | 採集已增量更新，待觀察隔日八點及帳單                       |
 | phase-20261222-15561401-announcement-compat          | 2026-12-22 16:04 +08:00 | blocked | [公告相容與備份核對](docs/superpowers/handoffs/2026-12-22-announcement-compat.md)              | 程式併入採集整合，PG 備份與回檔權限待核對                  |
