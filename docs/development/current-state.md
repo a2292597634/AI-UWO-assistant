@@ -2,6 +2,24 @@
 
 任務接續入口為 [HANDOFF](../../HANDOFF.md)，長期決策入口為 [DECISIONS](../../DECISIONS.md)，防錯經驗按需查 [LESSONS](../../LESSONS.md)，流程見[交接與決策機制](handoff-and-decisions.md)。下文保留各輪歷史基線與驗收；不以本文標題或歷史 SHA 判定當前工作區、遠端 main 或發布狀態。
 
+## 新端版本台帳
+
+2026-12-25 北京時間核對 `wxd0bc7afdc9cd334a`。以下記錄保留當時狀態，下一次上傳時依[上傳核對](dual-app-maintenance.md#上傳核對)重新查詢。提交、樹與收據欄為識別前綴，完整值見各版本的 `verified.json`、`source-uploaded.json`、官方收據與 Git。
+
+| 版本   | 上傳提交       | Git 樹         | 官方收據 SHA-256   | 平台紀錄與來源                            |
+| ------ | -------------- | -------------- | ------------------ | ----------------------------------------- |
+| 1.1.40 | `c53879443bdb` | `9131f111f962` | `6d7fa6cbdf62c09c` | 正式版，12 月 22 日 16:49:33 發布         |
+| 1.1.41 | `fe2d0dc32072` | `9b674d852c32` | `27ceeb6ee058b2a6` | 歷史開發版，穩定線止於此                  |
+| 1.1.42 | `959a52d5c384` | `9712e0af4140` | `d696cdc0a94cd150` | 歷史開發版，整合配隊、兌換及公告          |
+| 1.1.43 | `419915afaedd` | `d33b254362f1` | `da4282994dcbd634` | 歷史開發版，名單本機即存                  |
+| 1.1.44 | `624759d7c18b` | `7cc34a41beb6` | `43c6ecbb74713327` | 開發版兼體驗版，12 月 25 日 21:24:41 上傳 |
+
+正式版有微信官方唯讀查詢與平台截圖。開發版、體驗版標記和無待審版本依使用者提供的版本管理截圖。上傳時間不能視為設定體驗版的時間。原件與完整雜湊索引保存在 Dell 本機 `phase-20261225-23003701-main-audit` 的 `versions.json` 及其指向的原上傳目錄。
+
+[PR #65](https://github.com/a2292597634/AI-UWO-assistant/pull/65) 已整合 1.1.42 至 1.1.44。[PR 驗證](https://github.com/a2292597634/AI-UWO-assistant/actions/runs/51799962137) 與 [main 驗證](https://github.com/a2292597634/AI-UWO-assistant/actions/runs/51800789552) 均成功。合併提交 `60da0a594cb61205c51181d7de6b370c2bc36459` 與 1.1.44 上傳提交共用樹 `7cc34a41beb643a3f63984a1cb0ad1f62ff83e9f`。此次合併未部署雲函數或變更資料庫，現網需另核對。
+
+後續逐版追加，不覆寫舊回執。記錄 AppID、時區、平台狀態和時間、上傳提交及樹、PR 與整合 SHA、工程指紋、CI、驗收、命令退出碼、包體、官方回執雜湊和證據位置，缺項標明待查。另列雲函數版本、索引及回退條件。程式基線沿用 `baseline/new-end-版本-短提交` 指向實際上傳提交，建立和推送標籤分別確認。現有 `baseline/new-end-1.1.40-c538794` 僅在本機，不移動標籤，也不靠標籤判斷已發布。
+
 ## 新端主線（2026-11-12）
 
 使用者確認新端已上線，舊端停止更新。保留原 GitHub 倉庫，新端成為唯一開發目標；固定入口見[維護手冊](dual-app-maintenance.md#當前規則2026-11-12)，AppID `wxd0bc7afdc9cd334a`。共享舊雲資源繼續保留。實際整合版本見 [main 提交](https://github.com/a2292597634/AI-UWO-assistant/commits/main)，精確 SHA 的驗證見 [main Verify](https://github.com/a2292597634/AI-UWO-assistant/actions/workflows/verify.yml?query=branch%3Amain)。下表保留本輪整合前基線與來源，不把舊 SHA 當作之後的最新 main。

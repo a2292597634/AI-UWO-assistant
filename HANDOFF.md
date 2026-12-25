@@ -8,9 +8,7 @@
 
 | 任務 ID                                              | 更新時間                | 狀態    | 交接記錄                                                                                       | 下一步                                                     |
 | ---------------------------------------------------- | ----------------------- | ------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| phase-20261225-20065201-roster-bar                   | 2026-12-25 20:14 +08:00 | ready   | [我的航海士操作列](docs/superpowers/handoffs/2026-12-25-roster-bar.md)                         | 保留待審候選，核對頁面及真機缺口                           |
-| phase-20261225-14211101-local-roster                 | 2026-12-25 14:37 +08:00 | ready   | [持有名單本機即存](docs/superpowers/handoffs/2026-12-25-local-roster.md)                       | 核對手動儲存、版本相容與真機缺口，保留候選                 |
-| phase-20261225-10554101-integrate-1141               | 2026-12-25 11:48 +08:00 | ready   | [1.1.41 與主線整合](docs/superpowers/handoffs/2026-12-25-integrate-1141.md)                    | 核對整合驗收及雲端版本，保留未提交候選                     |
+| phase-20261225-23182501-main-workflow                | 2026-12-25 23:25 +08:00 | ready   | [主線回歸與上傳核對](docs/superpowers/handoffs/2026-12-25-main-workflow.md)                    | 入口已遷移，核對候選與驗證記錄，等待提交確認               |
 | phase-20261223-20485901-integrate-announcement-sync  | 2026-12-23 20:58 +08:00 | ready   | [公告採集整合](docs/superpowers/handoffs/2026-12-22-announcement-morning-sync.md#兩組整合)     | 合併後保留現網，另獲授權再部署時限保護                     |
 | phase-20261222-17582101-announcement-morning-sync    | 2026-12-22 18:33 +08:00 | ready   | [公告每日核對](docs/superpowers/handoffs/2026-12-22-announcement-morning-sync.md)              | 採集已增量更新，待觀察隔日八點及帳單                       |
 | phase-20261222-15561401-announcement-compat          | 2026-12-22 16:04 +08:00 | blocked | [公告相容與備份核對](docs/superpowers/handoffs/2026-12-22-announcement-compat.md)              | 程式併入採集整合，PG 備份與回檔權限待核對                  |
@@ -48,6 +46,10 @@
 | phase-20261211-10571901-game-announcements | 2026-12-11 21:09 +08:00 | ready | [遊戲公告雲端同步與訂閱](docs/superpowers/handoffs/2026-12-11-game-announcements.md) | 二期微信定時已核驗，待真機授權與實收 |
 
 ## 已完成
+
+- `phase-20261225-10554101-integrate-1141` · 2026-12-25 23:25 +08:00 · done · [整合配隊與兌換](docs/superpowers/handoffs/2026-12-25-integrate-1141.md) · 已整合，保留上傳及驗收原件，真機與真雲另驗。
+- `phase-20261225-14211101-local-roster` · 2026-12-25 23:25 +08:00 · done · [名單本機即存](docs/superpowers/handoffs/2026-12-25-local-roster.md) · 已整合，保留上傳及驗收原件，真機與真雲另驗。
+- `phase-20261225-20065201-roster-bar` · 2026-12-25 23:25 +08:00 · done · [我的航海士操作列](docs/superpowers/handoffs/2026-12-25-roster-bar.md) · 已整合，保留上傳及驗收原件，真機與真雲另驗。
 
 - [第一、二批 UI 修正](docs/superpowers/handoffs/2026-12-12-ui-first-batch.md) · 本地實施及驗收完成，來源提交 `24b01e0`。
 - [第三批 UI 條件性優化](docs/superpowers/handoffs/2026-12-12-ui-third-batch.md) · 本地實施及驗收完成，來源提交 `c92a94f`。

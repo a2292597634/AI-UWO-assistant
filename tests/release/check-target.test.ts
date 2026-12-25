@@ -24,7 +24,7 @@ function git(root: string, args: string[]): string {
   return result.stdout.trim()
 }
 
-function fixture(target: 'old' | 'new' = 'new'): string {
+function fixture(target: 'old' | 'new' = 'new', includeSource = false): string {
   const root = mkdtempSync(join(tmpdir(), 'uwo-release-target-'))
   temporaryRoots.push(root)
   git(root, ['init', '-b', target === 'old' ? oldBranch : 'main'])
@@ -33,6 +33,12 @@ function fixture(target: 'old' | 'new' = 'new'): string {
     JSON.stringify({ appid: target === 'old' ? 'wx8f961bcd8b26996a' : 'wxd0bc7afdc9cd334a' }),
   )
   git(root, ['add', 'project.config.json'])
+  if (includeSource) {
+    mkdirSync(join(root, 'miniprogram'))
+    writeFileSync(join(root, 'miniprogram/app.json'), '{}')
+    writeFileSync(join(root, '.gitignore'), 'project.private.config.json\nminiprogram/extra.js\n')
+    git(root, ['add', '.gitignore', 'miniprogram/app.json'])
+  }
   git(root, [
     '-c',
     'user.name=發布檢查測試',
@@ -179,6 +185,58 @@ describe('新端主線與舊端凍結的只讀發布檢查', () => {
     const root = fixture()
     expect(() => runReleaseTargetCli(['--target', 'other', '--project-root', root])).toThrow('用法')
     expect(() => runReleaseTargetCli(['--target', 'new', '--upload'])).toThrow('用法')
+  })
+
+  it('上傳前核對已驗收的工程指紋，拒絕換包或混入 Git 忽略的執行輸入', () => {
+    const root = fixture('new', true)
+    const args = ['--target', 'new', '--project-root', root, '--verify-main']
+    const read = () => git(root, ['ls-remote', '--symref', root, 'HEAD', 'refs/heads/main'])
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const report = () => JSON.parse(log.mock.calls[log.mock.calls.length - 1][0])
+    try {
+      expect(runReleaseTargetCli(args, read)).toBe(0)
+      const { candidateSha256 } = report()
+      expect(candidateSha256).toMatch(/^[a-f0-9]{64}$/)
+      expect(report().sourceVerified).toBe(false)
+      expect(runReleaseTargetCli([...args, candidateSha256], read)).toBe(0)
+      expect(report().sourceVerified).toBe(true)
+      expect(runReleaseTargetCli([...args, '0'.repeat(64)], read)).toBe(1)
+      expect(report().errors).toContain('SOURCE_MISMATCH')
+      expect(() => runReleaseTargetCli([...args, ''], read)).toThrow('用法')
+      git(root, ['update-index', '--assume-unchanged', 'miniprogram/app.json'])
+      expect(runReleaseTargetCli(args, read)).toBe(1)
+      expect(report().errors).toContain('UNCHECKED_RELEASE_INPUT')
+      git(root, ['update-index', '--no-assume-unchanged', 'miniprogram/app.json'])
+      writeFileSync(join(root, 'miniprogram/extra.js'), 'extra')
+      expect(runReleaseTargetCli(args, read)).toBe(1)
+      expect(report().errors).toContain('IGNORED_RELEASE_INPUT')
+      rmSync(join(root, 'miniprogram/extra.js'))
+      writeFileSync(join(root, 'project.private.config.json'), '{}')
+      expect(runReleaseTargetCli([...args, candidateSha256], read)).toBe(1)
+      expect(report().errors).toContain('IGNORED_RELEASE_INPUT')
+      expect(report().sourceVerified).toBe(false)
+      expect(git(root, ['status', '--porcelain'])).toBe('')
+    } finally {
+      log.mockRestore()
+    }
+  }, 15000)
+
+  it('即使本機 main 乾淨，遠端已前進或無法確認預設分支也不能通過主線核對', () => {
+    const root = fixture()
+    const args = ['--target', 'new', '--project-root', root, '--verify-main']
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const other = 'a'.repeat(40)
+      const listing = `ref: refs/heads/main\tHEAD\n${other}\tHEAD\n${other}\trefs/heads/main`
+      expect(runReleaseTargetCli(args, () => listing)).toBe(1)
+      expect(JSON.parse(log.mock.calls[0][0]).errors).toContain('REMOTE_MAIN_MISMATCH')
+      expect(runReleaseTargetCli(args, () => '')).toBe(1)
+      expect(JSON.parse(log.mock.calls[1][0]).errors).toContain('REMOTE_MAIN_UNAVAILABLE')
+      expect(runReleaseTargetCli(args, () => listing.replace('main', 'stable/1.1.40'))).toBe(1)
+      expect(JSON.parse(log.mock.calls[2][0]).errors).toContain('REMOTE_MAIN_UNAVAILABLE')
+    } finally {
+      log.mockRestore()
+    }
   })
 
   it('實際 CLI 輸出新端 JSON 並回傳成功退出碼', () => {

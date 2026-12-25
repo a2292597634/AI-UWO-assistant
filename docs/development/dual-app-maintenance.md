@@ -7,7 +7,7 @@
 - 本機日常入口為 `E:\AI UWO assistant`，AppID `wxd0bc7afdc9cd334a`。整合後從最新 main 建立短期任務分支，PR 目標為 main；開發不能直接在 main 進行。
 - 本輪候選基線 `006024d0ce472a79abb250a99e02a8e2e9baa881`；整合前 main 仍是 `e5765d09cf7bfde2aad1064dacc4770b26e48471`。這是整合前基線記錄；實際提交、合併及推送結果以 [開發現況](current-state.md) 的遠端 main 與 Verify 入口為準。
 - 新任務分支、工作樹、提交與 PR 命名按 [AGENTS 命名規則](../../AGENTS.md#21-分支工作樹與提交命名)執行；名稱記錄任務建立時間，實際合併順序以 Git 與 PR 歷史為準。
-- 新端上傳前在已核對的新端工程根目錄使用 Node 22 執行 `node node_modules/tsx/dist/cli.mjs tools/release/check-target.ts --target new --project-root (Get-Location).Path`。候選工具要求 main、正確 AppID 與乾淨提交；任務分支拒絕是預期結果，不能關閉檢查。
+- 新端上傳前在已核對的新端工程根目錄使用 Node 22 執行 `node node_modules/tsx/dist/cli.mjs tools/release/check-target.ts --target new --project-root (Get-Location).Path`。這是本機診斷。上傳前另按[上傳核對](#上傳核對)檢查遠端與工程指紋，任務分支不能上傳。
 - 新端上傳版本號以同一 AppID 的微信公眾平台記錄為準。上傳前核對開發版、體驗版及正式版的最新可取得記錄，再依專案的版本策略選號。平台狀態無法讀回時，記錄證據來源及未能查到的版本狀態，避免從單一目錄的上傳收據推定平台最新版本。
 - 舊端停止日常開發、上傳與發布。`--target old` 仍可輸出診斷，但固定回傳 `OLD_TARGET_FROZEN`、ready=false。舊工作區內尚未更新的歷史工具沒有此保護，不能據此繼續發布。
 - `E:\AI-UWO-old` 與舊工作區因含既有未提交修復及文檔修改而保留，僅作回溯；其實體路徑說明及歷史兼容聯結見下方記錄。
@@ -17,6 +17,37 @@
 - 完整門禁、頁面／真機／真雲驗收、提交確認及上傳／送審／正式發布的區分維持原規則。
 
 - Codex 對話歸檔會連帶排程工作區歸檔，不能視為只隱藏對話。歸檔前核對對話 cwd、全部附加 worktree、realpath／junction、dirty 及 ignored 備份；任何關聯工作區受保護或 ignored 尚未備份時，保持對話可見。執行後重讀 App 歸檔 queue 與完整 Git worktree 清單，出現意外排程先取消對話歸檔，不直接改寫 App 內部配置。
+
+## 單主線流程
+
+自 2026-12-25 起依 [D-0017](../../DECISIONS.md#d-0017) 執行。`stable/1.1.40` 凍結在 1.1.41 的 `fe2d0dc`，1.1.40 的代碼見[版本台帳](current-state.md#新端版本台帳)。不從穩定線開工、續補或回合。恢復維護須另行決定。
+
+1. **辨認入口**　Dell 開啟 `E:\AI UWO assistant` 實體目錄。下方舊聯結和各次上傳副本只供歷史核對。其他機器先核實自己的工作區。讀 AGENTS、HANDOFF、相關決策與工作樹內的任務記錄。現有任務沿原分支接續，新任務才建立新分支。
+2. **核對上游**　下列命令只讀。確認 origin 指向 `a2292597634/AI-UWO-assistant`，遠端 HEAD 指向 main。Dell 固定入口應在 main。比較 HEAD、本地 main、origin/main 及即時遠端 SHA。若不同先分辨落後、分叉或錯倉。保護現有工作並核對授權後才更新引用及快進，不能用強切、重設或清理消除差異。離線只做本機盤點或接續已知工作，不聲稱基線最新。
+
+```powershell
+git rev-parse --show-toplevel
+git remote get-url origin
+git branch --show-current
+git worktree list --porcelain
+git status --short --branch --untracked-files=all
+git ls-files --others --ignored --exclude-standard --directory
+git rev-parse HEAD refs/heads/main refs/remotes/origin/main
+git ls-remote --symref origin HEAD refs/heads/main
+```
+
+3. **建立任務**　在確認一致的入口用 Node 22、npm 10 以上執行 `npm run -s task:branch -- 任務簡述`。工具只產生命名。用 `git worktree add -b <分支> <新目錄> <已核實的完整main提交>`，在新目錄複查分支、HEAD 和乾淨狀態。按[工作區規範](workspace-and-evidence-management.md)記錄副本及證據，依 [CI](../../.github/workflows/verify.yml) 準備鎖定依賴、獨立公告依賴與素材。
+4. **驗收與整合**　在任務工作樹完成 `npm run verify` 及適用專項。列檔案、驗證、缺口與擬用訊息，分別取得提交、推送、建立 PR 及合併授權。PR 目標 main。核對 PR 與合併後 main 各自的 SHA 和 CI。再同步入口，記錄合併結果及未驗項。分支、工作樹、對話與證據分開收尾。
+
+## 上傳核對
+
+使用新端獨立乾淨 main 副本，按同一 AppID 查開發版、體驗版、審核中與正式版。版本或上傳結果不明時先核對平台及原回執，避免重傳。以下均為只讀檢查，無上傳動作。
+
+- 在副本根目錄用 Node 22 執行 `node node_modules/tsx/dist/cli.mjs tools/release/check-target.ts --target new --project-root (Get-Location).Path --verify-main`。核對 `ready`、`appid`、`commit`、`remoteMain`，記錄 `git rev-parse 'HEAD^{tree}'` 與 `candidateSha256`。首次只產生指紋，`sourceVerified` 仍為 false。
+- 嚴格檢查直接讀 GitHub 的 HEAD 與 main，拒絕遠端不可確認、舊提交、已忽略的私有設定或小程序輸入及跳過檢查的索引項。使用 [captureReviewSource](../../tools/miniprogram-review/evidence.ts) 核對小程序和工程設定。指紋只代表來源，不代表微信編譯包或雲端。
+- 完成該提交的完整門禁及適用驗收。上傳前從已保存的驗收記錄取出 64 位小寫 SHA-256，作為 `--verify-main` 的下一個參數重查，不能用臨時重算值替代。要求退出碼 0、`sourceVerified=true`，並人工比對已驗收的提交、樹、CI 和工程絕對路徑。任何變動都先停止並重新核對。手動按鈕不受腳本攔截。
+- 取得當次上傳授權後，只對相同工程操作。完成後重查來源並保存官方回執、退出碼、包體及時間。若期間遠端或來源變動，保留結果、先查實際版本。更新[台帳](current-state.md#新端版本台帳)。開發版上傳、設體驗版、雲函數部署、資料庫變更、送審與發布各自記錄授權及結果，不從前一步推定後一步。
+- 發布前另查後端相容性。復用 `check:release-drift`、`check:cloud-contracts` 及可追溯快照，註明採集時間。先核對新舊身分、配隊索引、名單首讀、兌換重試與公告暫停策略。按需讀取，能用快取、摘要或離線快照就避免重複讀寫及輪詢。任何部署、索引切換及回退須另核對備份與授權。
 
 ## 網路授權記錄
 
