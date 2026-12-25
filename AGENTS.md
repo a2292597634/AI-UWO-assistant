@@ -27,6 +27,8 @@
 
 ## 2.1 分支、工作樹與提交命名
 
+Dell 只從 `E:\AI UWO assistant` 接手，固定入口保留 `main`，開發使用短期工作樹。`stable/1.1.40` 凍結供回溯。先按[單主線流程](docs/development/dual-app-maintenance.md#單主線流程)核對上游與起點，遇到舊分支或未保護的改動先保留現場。
+
 從最新 `main` 建短期分支，禁止直接在 `main`／`master` 開發。用 `npm run -s task:branch -- 任務簡述` 取得名稱，工作樹目錄優先去掉 `codex/`。離線加 `--offline`，推送前補查遠端。查詢不預留序號，並行建立須協調並核對推送結果，不強推、不改寫歷史。
 
 提交與 PR 標題用 `類型(模組): 中文簡述`，模組用小寫英文及連字號。平台合併提交可沿用原格式。PR 寫明變更、驗證與未驗項，經審查整合至 `main`。
@@ -34,5 +36,5 @@
 ## 7. 當前流程入口
 
 - 提交前必須通過 `npm run verify`（含 `check:runtime-network`）及任務適用的專項驗收。中斷或跳過的檢查不得視為通過。僅在乾淨隔離副本用 `assets:ci` 準備缺圖。展示變更檔案、驗證結果和擬用訊息，等使用者確認。提交、推送、合併、上傳、送審、發布與生產操作分別按授權執行。
-- 新端上傳前依維護手冊核對平台版本，執行 `tools/release/check-target.ts --target new --project-root 絕對工程路徑`。本機、乾淨副本、CI、模擬器、真機與真雲各自記錄，診斷不代替驗收，保留失敗與阻塞證據。
+- 新端上傳前依維護手冊核對平台版本，依[上傳核對](docs/development/dual-app-maintenance.md#上傳核對)執行 `tools/release/check-target.ts --target new --project-root 絕對工程路徑 --verify-main 已驗收指紋`，確認 `sourceVerified`。本機、乾淨副本、CI、模擬器、真機與真雲各自記錄，診斷不代替驗收，保留失敗與阻塞證據。
 - 舊端僅供回溯，禁止開發、上傳、發布或從舊分支整包部署。保留舊工作區、共享雲資源、資料、帳號與身分相容性。共享函數先比對線上差異並備份，以新端相容實作最小增量部署，驗證受影響的新舊身分。
