@@ -39,7 +39,7 @@
     },
     {
       "action": "waitFor",
-      "selector": ".roster__foot .ui-button--secondary"
+      "selector": ".roster__undo"
     },
     {
       "action": "screenshot",
@@ -47,7 +47,7 @@
     },
     {
       "action": "tap",
-      "selector": ".roster__foot .ui-button--secondary"
+      "selector": ".roster__undo"
     },
     {
       "action": "input",
@@ -92,7 +92,7 @@
     },
     {
       "action": "tap",
-      "selector": ".roster__foot .ui-button--secondary"
+      "selector": ".roster__undo"
     },
     {
       "action": "input",
@@ -136,7 +136,7 @@
     },
     {
       "action": "tap",
-      "selector": ".roster__foot .ui-button--secondary"
+      "selector": ".roster__undo"
     },
     {
       "action": "clearInput",
@@ -195,7 +195,7 @@
     },
     {
       "action": "tap",
-      "selector": ".roster__foot .ui-button--secondary"
+      "selector": ".roster__undo"
     },
     {
       "action": "waitUntil",
@@ -203,9 +203,10 @@
     },
     {
       "action": "waitUntil",
-      "condition": { "kind": "text", "selector": ".roster__sync", "contains": "已自動儲存" }
+      "condition": { "kind": "text", "selector": ".roster__sync", "contains": "已同步至雲端" }
     },
-    { "action": "assertText", "selector": ".roster__sync", "contains": "已自動儲存" },
+    { "action": "assertText", "selector": ".roster__sync", "contains": "已同步至雲端" },
+    { "action": "assertText", "selector": ".roster__upload", "equals": "已同步" },
     { "action": "screenshot", "name": "admiral-undo-synced" }
   ]
 }

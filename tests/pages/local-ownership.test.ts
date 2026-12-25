@@ -27,6 +27,8 @@ interface Screen {
   onShow(): void
   onHide?(): void
   onUnload?(): void
+  change(event: object): void
+  saveToCloud(): void
   onConfigToggle(): void
   onAddTarget(): void
   onSkillSelect(event: object): void
@@ -204,7 +206,7 @@ it.each([0, 1])('頁面 %i 計算期間只換本機儲存區，尚未刷新雲�
   selectTarget(p, n)
   const pending = p.onRecalculate()
   store.clear()
-  store.set('fleet-ownership-v1', { base: { ...record, key: 'own-2' }, pending: [] })
+  store.set('fleet-ownership-manual-v2:own-2', { base: { ...record, key: 'own-2' }, pending: [] })
   store.set('fleet_calculations_v1', 5)
   await pending
   expect(store.get('fleet_calculations_v1')).toBe(5)
@@ -308,12 +310,83 @@ it.each([0, 1])('頁面 %i 重讀次數只更新按鈕，不播放廣告也不�
   }
 })
 
+it('同帳號帶著本機修改回前台只核身，主動更新才讀雲端摘要', async () => {
+  const { open, read } = setup()
+  let hide = () => {},
+    show = () => {}
+  Object.assign(wx, {
+    onAppHide: (cb: () => void) => {
+      hide = cb
+    },
+    onAppShow: (cb: () => void) => {
+      show = cb
+    },
+  })
+  const roster = open(2)
+  await vi.waitFor(() => expect(roster.data.ready).toBe(true))
+  roster.change({ currentTarget: { dataset: { id: 'officer_wo_offline_cyriacus_ancona' } } })
+  roster.onUnload?.()
+  hide()
+  show()
+  read.mockResolvedValueOnce({ result: { ok: true, data: { confirmedKey: record.key } } } as never)
+  const p = open(0)
+  await vi.waitFor(() => expect(p.data.ownershipLabel).toContain('650 / 651'))
+  expect(read).toHaveBeenLastCalledWith(
+    expect.objectContaining({ data: { action: 'ownership', manual: true, resumeKey: record.key } }),
+  )
+  const { ownership } = await import('../../miniprogram/runtime/ownership-service')
+  await ownership.refresh(true)
+  expect(read).toHaveBeenLastCalledWith(
+    expect.objectContaining({ data: { action: 'ownership', manual: true } }),
+  )
+  expect(read).toHaveBeenCalledTimes(3)
+  p.onUnload?.()
+})
+
 function selectTarget(p: Screen, n: number) {
   p.onAddTarget()
   p.onSkillSelect({
     currentTarget: { dataset: { id: n === 0 ? 'skill_skill400591' : p.data.targets[0].skillId } },
   })
 }
+
+it.each([0, 1])('頁面 %i 本機名單立即影響配隊；返回和計算都不代替手動儲存', async (n) => {
+  const { open, read } = setup()
+  const p = open(n)
+  await vi.waitFor(() => expect(p.data.authStatus).toBe('authenticated'))
+  p.onHide?.()
+  const roster = open(2)
+  roster.change({ currentTarget: { dataset: { id: 'officer_wo_offline_cyriacus_ancona' } } })
+  roster.onUnload?.()
+  p.onShow()
+  expect(p.data.ownershipLabel).toContain('650 / 651')
+  selectTarget(p, n)
+  await p.onRecalculate()
+  expect(p.data.proposalPreview).toBeTruthy()
+  expect(read).toHaveBeenCalledTimes(1)
+  p.onHide?.()
+  const again = open(2)
+  read.mockResolvedValueOnce({
+    result: {
+      ok: true,
+      data: { ...record, version: 2, regularExcluded: ['officer_wo_offline_cyriacus_ancona'] },
+    },
+  } as never)
+  again.saveToCloud()
+  again.saveToCloud()
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+  expect(read).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      data: expect.objectContaining({
+        action: 'ownership',
+        version: 1,
+        regularExcluded: ['officer_wo_offline_cyriacus_ancona'],
+      }),
+    }),
+  )
+  again.onUnload?.()
+  p.onUnload?.()
+})
 
 it('實際戰鬥、持有、返回、冒險顯示流程僅一次，命中不閃同步中', async () => {
   const { open, read } = setup()
@@ -334,7 +407,7 @@ it('實際戰鬥、持有、返回、冒險顯示流程僅一次，命中不閃�
   battle.onUnload?.()
   adv.onUnload?.()
 })
-it.each([0, 1])('頁面 %i 久置後先確認名單，版本不同不可套用舊方案', async (n) => {
+it.each([0, 1])('頁面 %i 久置後手動更新名單，版本不同不可套用舊方案', async (n) => {
   const { open, expire, read } = setup()
   const p = open(n)
   await vi.waitFor(() => expect(p.data.ownershipLabel).toContain('651'))
@@ -342,6 +415,9 @@ it.each([0, 1])('頁面 %i 久置後先確認名單，版本不同不可套用�
   await p.onRecalculate()
   expect(p.data.proposalPreview).toBeTruthy()
   expire()
+  expect(read).toHaveBeenCalledTimes(1)
+  const { ownership } = await import('../../miniprogram/runtime/ownership-service')
+  await ownership.refresh(true)
   p.onProposalApply()
   await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2))
   await vi.waitFor(() => expect(p.data.proposalPreview).toBeNull())

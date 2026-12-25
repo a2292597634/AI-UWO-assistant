@@ -53,16 +53,17 @@
       <button wx:if="{{role !== 'admiral' && limit < ids.length}}" class="ui-button ui-button--secondary" bindtap="more">顯示更多</button>
       <view class="roster__note">{{role === 'admiral' ? '勾選或取消提督會同步選取或取消整組編年史航海士。' : role === 'regular' ? '包含非付費提督與航海士。預設全選，未勾選者不參與自動配隊。' : '首次全部勾選。批量操作只影響目前結果與其關聯人物。手動配隊不受限制。'}}</view>
     </scroll-view>
-    <view class="roster__row roster__foot">
-      <view class="roster__save" bindtap="onStatusTap" aria-role="button" aria-label="{{status}}，點按更新或核對">
+    <view class="roster__foot">
+      <view class="roster__row roster__save">
         <text class="roster__count">已取得 {{count}} / {{total}} 位</text>
-        <view class="roster__sync roster__sync--{{syncState}}" aria-role="status" aria-live="polite">
-          <text wx:if="{{syncState === 'saved' || syncState === 'synced'}}" class="roster__check" aria-hidden="true">✓</text>
-          <text>{{status}}</text>
-        </view>
+        <text class="roster__sync roster__sync--{{localFailure ? 'retry' : dirty && syncState !== 'conflict' && syncState !== 'retry' ? 'local' : syncState}}" aria-role="status" aria-live="polite">{{status}}</text>
+        <button class="ui-button ui-button--compact ui-button--secondary roster__refresh" bindtap="onStatusTap" disabled="{{saving}}">{{syncState === 'conflict' ? '核對' : localFailure ? '重試本機' : '重讀雲端'}}</button>
       </view>
-      <button wx:if="{{canUndo}}" class="ui-button ui-button--secondary roster__action" hover-class="ui-button--pressed" bindtap="restore">撤銷</button>
-      <button class="ui-button ui-button--primary roster__action" hover-class="ui-button--pressed" bindtap="back">{{fromFleet?'返回配隊':'戰鬥配隊'}}</button>
+      <view class="roster__row">
+        <button wx:if="{{canUndo}}" class="ui-button ui-button--secondary roster__action roster__undo" hover-class="ui-button--pressed" bindtap="restore">撤銷</button>
+        <button class="ui-button ui-button--primary roster__action roster__upload" disabled="{{saving || !dirty || localFailure}}" loading="{{saving}}" hover-class="ui-button--pressed" bindtap="saveToCloud">{{saving ? '處理中…' : localFailure ? '請先核對' : syncState === 'conflict' || needsCheck ? '核對雲端' : dirty ? '儲存至雲端' : localOnly ? '無變更' : '已同步'}}</button>
+        <button class="ui-button ui-button--secondary roster__action" hover-class="ui-button--pressed" bindtap="back">{{fromFleet?'返回配隊':'戰鬥配隊'}}</button>
+      </view>
     </view>
     <block wx:if="{{filterOpen}}">
       <view class="roster__mask" bindtap="cancelFilters"></view>

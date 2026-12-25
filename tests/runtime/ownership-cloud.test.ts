@@ -251,3 +251,52 @@ it('交易更新數量不明或版本已達上限時不能回報成功', async (
   expect((await ownership(db, 'owner', row)).code).toBe('invalid-state')
   expect(patches).toBe(3)
 })
+
+it('手動模式只讀不建檔，第一份名單也按身分和版本競爭', async () => {
+  let record: unknown = null
+  const doc = {
+    get: async () => ({ data: record }),
+    set: async ({ data }: { data: unknown }) => {
+      record = data
+    },
+  }
+  const db = {
+    runTransaction: (fn: CallableFunction) => fn({ collection: () => ({ doc: () => doc }) }),
+  }
+  const read = await ownership(db, 'owner', { manual: true })
+  expect(record).toBeNull()
+  expect(read.data.version).toBe(0)
+  const write = { ...read.data, manual: true, owned: [] }
+  expect((await ownership(db, 'other', write)).ok).toBe(false)
+  expect((await ownership(db, 'owner', write)).data.version).toBe(1)
+  expect((await ownership(db, 'owner', write)).code).toBe('conflict')
+  expect((await ownership(db, 'owner', {})).data.owned).toEqual([])
+})
+
+it('未上傳的本機草稿回前台只確認同一身分，不查名單；不同身分仍讀自己的記錄', async () => {
+  let reads = 0
+  const db = {
+    runTransaction: (fn: CallableFunction) =>
+      fn({
+        collection: () => ({
+          doc: () => ({
+            get: async () => {
+              reads++
+              return { data: null }
+            },
+          }),
+        }),
+      }),
+  }
+  const first = await ownership(db, 'a', { manual: true })
+  const resume = { manual: true, resumeKey: first.data.key }
+  expect(await ownership(db, 'a', resume)).toEqual({
+    ok: true,
+    data: { confirmedKey: first.data.key },
+  })
+  expect(reads).toBe(1)
+  const other = await ownership(db, 'b', resume)
+  expect(other.data.key).not.toBe(first.data.key)
+  expect(reads).toBe(2)
+  expect((await ownership(db, null, resume)).ok).toBe(false)
+})

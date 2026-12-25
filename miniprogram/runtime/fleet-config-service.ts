@@ -257,6 +257,14 @@ async function callFunction<T>(
   if (result.ok !== true || !hasOnlyKeys(result, ['ok', 'data'])) {
     throw createInvalidResponseError()
   }
+  if (
+    action === 'ownership' &&
+    typeof payload.resumeKey === 'string' &&
+    isRecord(result.data) &&
+    hasOnlyKeys(result.data, ['confirmedKey']) &&
+    result.data.confirmedKey === payload.resumeKey
+  )
+    return result.data as T
   if (!isValidActionData(action, result.data)) {
     if (action === 'ownership')
       throw new FleetConfigError('invalid-state', '無法核對名單資料，請更新後重試')
@@ -560,6 +568,14 @@ export function getFleetConfigService(): FleetConfigService {
   return serviceInstance
 }
 
-export function requestOwnership(record?: OwnershipRecord) {
-  return callFunction<OwnershipRecord>('ownership', record ? { ...record } : {})
+export async function requestOwnership(record?: OwnershipRecord, resume?: OwnershipRecord) {
+  if (resume && !record) {
+    const result = await callFunction<OwnershipRecord | { confirmedKey: string }>('ownership', {
+      manual: true,
+      resumeKey: resume.key,
+    })
+    if ('confirmedKey' in result) return resume
+    return result
+  }
+  return callFunction<OwnershipRecord>('ownership', { ...record, manual: true })
 }

@@ -176,9 +176,10 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
       var probe='__ownership_review_probe__',credits=10;
       var operations=Object.create(null);
       function isCreditMarker(k){return String(k).indexOf('uwo-operation-marker-v1-fleet-')===0;}
+      function isRosterDraft(k){return String(k).indexOf('fleet-ownership-manual-v2:')===0;}
       if(typeof wx.removeStorageSync==='function')isolate('removeStorageSync',function(k){if(isCreditMarker(k))delete operations[k];});
-      Object.defineProperty(wx,'getStorageSync',{configurable:true,value:function(k){if(isCreditMarker(k))return operations[k];if(k==='fleet_calculations_v1')return credits;return String(k).indexOf('fleet-exit-draft-v1-')===0?undefined:k===probe?probe:k==='fleet-ownership-v1'?clone(memo):String(k).indexOf('fleet-ownership-v1:')===0?undefined:get.call(wx,k);}});
-      Object.defineProperty(wx,'setStorageSync',{configurable:true,value:function(k,v){if(isCreditMarker(k)){operations[k]=v;return;}if(k==='fleet_calculations_v1'){credits=v;return;}if(String(k).indexOf('fleet-exit-draft-v1-')===0)return;if(k==='fleet-ownership-v1')memo=clone(v);else if(String(k).indexOf('fleet-ownership-v1:')===0)throw new Error('禁止觸碰其他名單');else set.call(wx,k,v);}});
+      Object.defineProperty(wx,'getStorageSync',{configurable:true,value:function(k){if(isCreditMarker(k)||isRosterDraft(k))return operations[k];if(k==='fleet_calculations_v1')return credits;return String(k).indexOf('fleet-exit-draft-v1-')===0?undefined:k===probe?probe:k==='fleet-ownership-v1'?clone(memo):String(k).indexOf('fleet-ownership-v1:')===0?undefined:get.call(wx,k);}});
+      Object.defineProperty(wx,'setStorageSync',{configurable:true,value:function(k,v){if(isCreditMarker(k)||isRosterDraft(k)){operations[k]=clone(v);return;}if(k==='fleet_calculations_v1'){credits=v;return;}if(String(k).indexOf('fleet-exit-draft-v1-')===0)return;if(k==='fleet-ownership-v1')memo=clone(v);else if(String(k).indexOf('fleet-ownership-v1:')===0)throw new Error('禁止觸碰其他名單');else set.call(wx,k,v);}});
       if(wx.getStorageSync(probe)!==probe)throw new Error('未隔離快取');
       marker.cloud=Object.getOwnPropertyDescriptor(wx,'cloud');
       var fake={init:function(){},callFunction:function(input){

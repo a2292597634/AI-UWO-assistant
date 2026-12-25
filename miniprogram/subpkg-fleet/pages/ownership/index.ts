@@ -68,6 +68,11 @@ Page({
     status: '讀取中',
     syncState: 'loading' as ReturnType<typeof ownership.snapshot>['syncState'],
     canUndo: false,
+    dirty: false,
+    saving: false,
+    needsCheck: false,
+    localOnly: false,
+    localFailure: false,
     fromFleet: false,
     newCount: 0,
   },
@@ -81,8 +86,19 @@ Page({
     this.disposed = true
     undo.delete(this)
   },
+  saveToCloud() {
+    const { dirty, saving, needsCheck, syncState } = ownership.snapshot()
+    if (saving) return
+    if (syncState === 'conflict' || needsCheck) return this.onStatusTap()
+    if (dirty) this.show(ownership.save())
+  },
   onStatusTap() {
     const review = ownership.conflict()
+    if (!review && ownership.snapshot().localFailure) {
+      ownership.retryLocal()
+      this.draw()
+      return
+    }
     if (!review) {
       if (!['loading', 'saving'].includes(this.data.syncState)) this.retry()
       return
@@ -92,12 +108,12 @@ Page({
       .map((id) => getCatalog().find((r) => r.id === id)?.name ?? id)
       .join('、')
     const count = review.ids.length > 3 ? '等 ' + review.ids.length + ' 位' : ''
-    const items = review.canApply ? ['套用本機差異', '使用雲端名單'] : ['使用雲端名單']
+    const items = review.canApply ? ['套用本機差異並儲存', '使用雲端名單'] : ['使用雲端名單']
     wx.showActionSheet({
       itemList: items,
       success: ({ tapIndex }) => {
         if (this.disposed || ownership.conflict() !== review) return
-        const local = items[tapIndex] === '套用本機差異'
+        const local = items[tapIndex] === '套用本機差異並儲存'
         wx.showModal({
           title: items[tapIndex],
           content:
@@ -127,7 +143,19 @@ Page({
   },
   draw() {
     if (this.disposed) return
-    const { owned, fresh, ready, status, syncState, key } = ownership.snapshot()
+    const {
+      owned,
+      fresh,
+      ready,
+      status,
+      syncState,
+      key,
+      dirty,
+      saving,
+      needsCheck,
+      localOnly,
+      localFailure,
+    } = ownership.snapshot()
     if (undo.get(this)?.key !== key) undo.delete(this)
     const model = roster(this.data, owned, fresh)
     // 批量範圍仍取全部搜尋結果；分批掛載頭像，編年史不拆組。
@@ -146,6 +174,11 @@ Page({
       ready,
       status,
       syncState,
+      dirty,
+      saving,
+      needsCheck,
+      localOnly,
+      localFailure,
       newCount: fresh.length,
       canUndo: undo.has(this),
     })

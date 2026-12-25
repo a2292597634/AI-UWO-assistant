@@ -70,7 +70,10 @@ it('隨版關閉個別複用，公用內容不落盤且私人先前的結果不�
     }
     expect(get).toHaveBeenCalledTimes(2)
     expect(ownership.snapshot().ready).toBe(true)
-    expect(setStorageSync).toHaveBeenCalledWith('fleet-ownership-v1', expect.any(Object))
+    expect(setStorageSync).toHaveBeenCalledWith(
+      'fleet-ownership-manual-v2:owner',
+      expect.any(Object),
+    )
     for (const k of [
       'game-announcement-subscriptions/status',
       'major-event-reminder/getBatchConfig',

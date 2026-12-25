@@ -114,15 +114,20 @@
     {
       "action": "assertText",
       "selector": ".roster__sync",
-      "contains": "已自動儲存"
+      "contains": "尚未同步"
     },
     {
       "action": "screenshot",
       "name": "regular-unselected"
     },
+    { "action": "assertText", "selector": ".roster__upload", "equals": "儲存至雲端" },
+    { "action": "tap", "selector": ".roster__upload" },
+    { "action": "waitFor", "durationMs": 500 },
+    { "action": "assertText", "selector": ".roster__upload", "equals": "已同步" },
+    { "action": "screenshot", "name": "regular-cloud-saved" },
     {
       "action": "tap",
-      "selector": ".roster__foot .ui-button--secondary"
+      "selector": ".roster__undo"
     },
     {
       "action": "waitFor",
@@ -241,7 +246,7 @@
     },
     {
       "action": "tap",
-      "selector": ".roster__foot .ui-button--secondary"
+      "selector": ".roster__undo"
     },
     {
       "action": "waitFor",

@@ -9,7 +9,7 @@ import {
 import { paidIds } from './paid-store'
 import { requestOwnership } from './fleet-config-service'
 
-import { localReadOptions, foreground, inVisit, isRecent, type Visit } from './foreground'
+import { localReadOptions, foreground, inVisit, type Visit } from './foreground'
 
 const cacheKey = 'fleet-ownership-v1'
 interface Patch {
@@ -66,18 +66,16 @@ function readCache(path: string): Cache | undefined {
   throw new UnreadableOwnership()
 }
 
-// 既有使用者仍讀寫原鍵。遇到別人的資料只用自己的獨立鍵，不挪動、刪除或重播原記錄。
+// 1.1.42 仍會自動送出舊鍵的 pending。只讀取舊名單，不把手動版的草稿放回舊鍵。
 function journal(owner: string) {
-  const privateKey = cacheKey + ':' + owner
-  const saved = readCache(privateKey)
+  const path = 'fleet-ownership-manual-v2:' + owner
+  const saved = readCache(path) ?? readCache(cacheKey + ':' + owner)
   if (saved) {
     if (saved.base.key !== owner) throw new UnreadableOwnership()
-    return { path: privateKey, saved }
+    return { path, saved }
   }
   const legacy = readCache(cacheKey)
-  return legacy && legacy.base.key !== owner
-    ? { path: privateKey, saved: undefined }
-    : { path: cacheKey, saved: legacy }
+  return { path, saved: legacy?.base.key === owner ? legacy : undefined }
 }
 function project({ base, pending }: Cache) {
   const omitted = new Set(base.regularExcluded)
@@ -147,22 +145,13 @@ export function createOwnership(request = requestOwnership) {
   let review: { ids: string[]; cloud: OwnershipRecord; canApply: boolean } | undefined
   let path = cacheKey
   let visit: Visit | undefined
-  let checkedAt: number | undefined
+  let editSerial = 0
   let syncing: { visit: Visit; job: Promise<void> } | undefined
   let unsupported = false
   const active = () => !!visit && inVisit(visit)
   const reusable = () => localReadOptions.ownership && verified()
   const verified = () => {
-    if (
-      !active() ||
-      checkedAt === undefined ||
-      !isRecent(checkedAt, 60_000) ||
-      syncing ||
-      !cache ||
-      cache.pending.length ||
-      syncState === 'retry'
-    )
-      return false
+    if (!active() || review || !cache) return false
     // 微信可在頁面間更換或清理儲存。記憶體與已保存的歸屬、版本及待辦必須一致。
     if (typeof wx === 'undefined' || typeof wx.getStorageSync !== 'function' || storageFailed)
       return true
@@ -172,14 +161,14 @@ export function createOwnership(request = requestOwnership) {
         saved &&
         saved.base.key === cache.base.key &&
         saved.base.version === cache.base.version &&
-        !saved.pending.length
+        JSON.stringify(saved.pending) === JSON.stringify(cache.pending) &&
+        saved.sending === cache.sending
       )
         return true
     } catch {
       // 不能讀取舊記錄時不可用空資料覆寫它，下一次核對會提示重試。
     }
     visit = undefined
-    checkedAt = undefined
     syncState = 'loading'
     return false
   }
@@ -187,17 +176,27 @@ export function createOwnership(request = requestOwnership) {
     'loading'
   let savedTime = ''
   function statusText() {
+    if (storageFailed && active() && !review) return '本機儲存失敗'
+    if (
+      active() &&
+      cache?.pending.length &&
+      syncState !== 'saving' &&
+      syncState !== 'conflict' &&
+      syncState !== 'loading'
+    ) {
+      return cache.sending ? '雲端結果待核對' : '已存本機 · 尚未同步'
+    }
     switch (syncState) {
       case 'loading':
-        return active() && cache?.pending.length ? '儲存中…' : '同步中…'
+        return '核對中…'
       case 'saving':
         return '儲存中…'
       case 'saved':
-        return '已自動儲存 ' + savedTime
+        return '已同步至雲端 ' + savedTime
       case 'merged':
         return '已合併並儲存 ' + savedTime + '，請核對'
       case 'synced':
-        return '自動儲存 · 已同步'
+        return cache?.base.version === 0 ? '本機預設名單' : '已同步至雲端'
       case 'conflict':
         return storageFailed ? '本機未能儲存，點此再核對' : '其他裝置已更新，點此核對'
       case 'retry':
@@ -213,8 +212,13 @@ export function createOwnership(request = requestOwnership) {
       if (!cache) return
       kept.set(cache.base.key, cache)
       wx.setStorageSync(path, cache)
-      // 只有尚未送出或裝置保存失敗的修改才需另外保留，完整雲端結果不能遮蔽新的本機待辦。
-      if (!cache.pending.length) kept.delete(cache.base.key)
+      if (
+        typeof wx.getStorageSync === 'function' &&
+        JSON.stringify(readCache(path)) !== JSON.stringify(cache)
+      )
+        throw new Error('本機儲存未確認')
+      // 寫入成功後以磁碟為準，避免同帳號在別頁的修改被舊記憶體蓋掉。
+      kept.delete(cache.base.key)
       storageFailed = false
     } catch {
       storageFailed = true
@@ -227,6 +231,11 @@ export function createOwnership(request = requestOwnership) {
     const excluded = [...rosterIds].filter((id) => !selected.has(id))
     return {
       ready: !!data,
+      dirty: !!data && !!cache?.pending.length,
+      localFailure: !!data && storageFailed,
+      localOnly: data?.version === 0,
+      needsCheck: !!data && !!cache?.sending,
+      saving: syncState === 'saving' || syncState === 'loading',
       unsaved: storageFailed && !!data && !!cache?.pending.length,
       owned,
       excluded,
@@ -239,6 +248,7 @@ export function createOwnership(request = requestOwnership) {
     }
   }
   function receive(base: OwnershipRecord, previous?: Cache, fromDisk = false) {
+    if (previous?.base.version === 0 && base.version === 0) base = previous.base
     const result = previous
       ? reconcilePending(previous, base, fromDisk)
       : { cache: { base, pending: [] } }
@@ -246,19 +256,35 @@ export function createOwnership(request = requestOwnership) {
     review = result.review
     if (review) {
       syncState = 'conflict'
-      checkedAt = undefined
       return false
     }
+    compact()
     persist()
     return true
   }
-  // 只重播尚未確認的差異。請求在途時新增的操作留給下一次寫入。
-  async function sync(read: boolean, session: Visit) {
+  // 已送出但未確認的前綴必須原樣保留，其後的修改只保留相對差異。
+  function compact() {
+    if (!cache) return
+    const prefix = cache.pending.slice(0, cache.sending ?? 0)
+    const before = project({ base: cache.base, pending: prefix })
+    const after = project(cache)
+    const prior = new Set(before.owned)
+    const next = new Set(after.owned)
+    const known = new Set(before.known)
+    const add = after.owned.filter((id) => !prior.has(id))
+    const remove = before.owned.filter((id) => !next.has(id))
+    const seen = after.known.filter((id) => !known.has(id))
+    cache.pending =
+      add.length || remove.length || seen.length ? [...prefix, { add, remove, seen }] : prefix
+  }
+
+  async function sync(read: boolean, session: Visit, resume?: OwnershipRecord) {
+    const startEdit = editSerial
     let merged = false
     let wrote = false
     try {
       if (read) {
-        const base = await request()
+        const base = resume ? await request(undefined, resume) : await request()
         if (!inVisit(session)) return
         if (!compatible(base)) throw new UnreadableOwnership()
         const local = journal(base.key)
@@ -269,11 +295,15 @@ export function createOwnership(request = requestOwnership) {
         if (!receive(base, previous, previous === local.saved)) return
       }
       let retries = 0
-      while (cache?.pending.length) {
+      while (!read && cache?.pending.length) {
         const batch = cache.pending.length
         try {
           cache.sending = batch
           persist()
+          if (storageFailed) {
+            delete cache.sending
+            throw new Error('無法保存送出狀態')
+          }
           const view = project(cache)
           const selected = new Set(view.owned)
           const sent = {
@@ -282,7 +312,7 @@ export function createOwnership(request = requestOwnership) {
             regularExcluded: [...regularIds].filter((id) => !selected.has(id)),
           }
           const base = await request(sent)
-          if (!inVisit(session)) return
+          if (!inVisit(session) || !verified()) return
           // 版本推進不代表本批勾選完整寫入。用送出當下的集合比對，不能把途中新增的修改一起清掉。
           if (
             !compatible(base) ||
@@ -296,23 +326,25 @@ export function createOwnership(request = requestOwnership) {
             throw new UnreadableOwnership()
           wrote = true
           cache = { base, pending: cache.pending.slice(batch) }
+          compact()
           persist()
+          break
         } catch (error) {
-          if (!inVisit(session)) return
+          if (!inVisit(session) || !verified()) return
           if ((error as { code?: string })?.code !== 'conflict') throw error
           delete cache.sending
           persist()
-          if (retries++ >= 2) throw error
+          if (retries++ >= 1) throw error
           const base = await request()
-          if (!inVisit(session)) return
+          if (!inVisit(session) || !verified()) return
           if (!compatible(base) || base.key !== cache.base.key) throw new UnreadableOwnership()
           if (!receive(base, cache)) return
+          if (startEdit !== editSerial) break
           merged = true
         }
       }
-      checkedAt = Date.now()
       if (wrote) {
-        // 僅記錄本次寫入獲得雲端確認的本機時間。重新讀取不冒充一次儲存。
+        // 只在完整回執通過核對後顯示儲存時間。
         const now = new Date()
         savedTime = [now.getHours(), now.getMinutes()]
           .map((n) => String(n).padStart(2, '0'))
@@ -321,10 +353,11 @@ export function createOwnership(request = requestOwnership) {
       } else syncState = 'synced'
     } catch (error) {
       if (!inVisit(session)) return
-      checkedAt = undefined
       const code = (error as { code?: string })?.code
       unsupported = error instanceof UnreadableOwnership || code === 'invalid-state'
-      if (unsupported || code === 'unauthenticated' || code === 'forbidden') visit = undefined
+      if (unsupported || code === 'unauthenticated' || code === 'forbidden') {
+        visit = undefined
+      }
       if (review && active()) {
         syncState = 'conflict'
         return
@@ -332,40 +365,36 @@ export function createOwnership(request = requestOwnership) {
       syncState = 'retry'
     }
   }
-  function run(read: boolean): Promise<void> {
+  function run(read: boolean, resume?: OwnershipRecord): Promise<void> {
     const session = foreground()
     if (!session.visible) return Promise.resolve()
     if (syncing?.visit === session) return syncing.job
     syncState = read ? 'loading' : 'saving'
-    const job: Promise<void> = sync(read, session).finally(() => {
+    const job: Promise<void> = sync(read, session, resume).finally(() => {
       if (syncing?.job !== job) return
       syncing = undefined
-      if (
-        inVisit(session) &&
-        cache?.pending.length &&
-        syncState !== 'retry' &&
-        syncState !== 'conflict'
-      )
-        return run(false)
     })
     syncing = { visit: session, job }
     return job
   }
   function replace(owned: string[], seen: string[] = []) {
-    if (!active() || !cache || review) return Promise.resolve()
+    if (!verified() || !cache) return Promise.resolve()
     const current = project(cache)
     const prior = new Set(current.owned),
       next = new Set(owned)
     const add = owned.filter((id) => !prior.has(id))
     const remove = current.owned.filter((id) => !next.has(id))
     if (!add.length && !remove.length && !seen.length) return Promise.resolve()
+    editSerial++
     cache.pending.push({
       add,
       remove,
       seen: [...new Set([...seen, ...add].filter((id) => paidIds.has(id)))],
     })
+    compact()
     persist()
-    return run(!!cache.sending)
+    if (!syncing && !cache.pending.length) syncState = 'synced'
+    return Promise.resolve()
   }
   function resolve(choice: 'cloud' | 'local') {
     if (!review || !cache || !active() || syncing || (choice === 'local' && !review.canApply))
@@ -380,19 +409,44 @@ export function createOwnership(request = requestOwnership) {
       return Promise.resolve()
     }
     review = undefined
-    if (choice === 'cloud') {
-      syncState = 'synced'
-      checkedAt = undefined
-      return Promise.resolve()
-    }
-    return run(false)
+    syncState = 'synced'
+    if (choice === 'cloud') return Promise.resolve()
+    return save()
+  }
+  function save() {
+    if (syncing?.visit === foreground()) return syncing.job
+    if (!verified() || !cache?.pending.length) return Promise.resolve()
+    return run(!!cache.sending)
   }
   return {
+    save,
+    retryLocal() {
+      if (storageFailed && active() && !syncing && !review) persist()
+    },
     conflict: () => (active() ? review : undefined),
     resolve,
     reusable,
     verified,
-    refresh: (force = false) => (!force && reusable() ? Promise.resolve() : run(true)),
+    refresh: (force = false) => {
+      if (syncing?.visit === foreground()) return syncing.job
+      if (!force && reusable() && !cache?.sending && !storageFailed) return Promise.resolve()
+      if (
+        !force &&
+        !active() &&
+        cache?.pending.length &&
+        !cache.sending &&
+        !review &&
+        !storageFailed
+      ) {
+        try {
+          if (JSON.stringify(readCache(path)) === JSON.stringify(cache))
+            return run(true, cache.base)
+        } catch {
+          // 無法核對本機原件時，正常核身並讀取雲端版本。
+        }
+      }
+      return run(true)
+    },
     snapshot,
     replace,
     edit: (ids: string[], on: boolean) => replace(changeOwned(snapshot().owned, ids, on)),

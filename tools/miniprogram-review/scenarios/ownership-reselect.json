@@ -90,7 +90,7 @@
     },
     {
       "action": "tap",
-      "selector": ".roster__foot .ui-button--secondary"
+      "selector": ".roster__undo"
     },
     {
       "action": "waitFor",
