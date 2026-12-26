@@ -13,11 +13,28 @@
   "steps": [
     {
       "action": "waitFor",
-      "selector": ".config-bar__config-toggle"
+      "selector": ".config-bar__login"
+    },
+    {
+      "action": "screenshot",
+      "name": "adventure-guest"
     },
     {
       "action": "tap",
-      "selector": ".config-bar__config-toggle"
+      "selector": ".config-bar__login"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".config-bar__load[data-id='available']"
+    },
+    {
+      "action": "assertText",
+      "selector": ".config-bar__name",
+      "equals": "未選擇配置"
+    },
+    {
+      "action": "screenshot",
+      "name": "adventure-options"
     },
     {
       "action": "waitFor",
@@ -64,7 +81,7 @@
     },
     {
       "action": "tap",
-      "selector": ".config-bar__load"
+      "selector": ".config-bar__load[data-id='available']"
     },
     {
       "action": "waitUntil",

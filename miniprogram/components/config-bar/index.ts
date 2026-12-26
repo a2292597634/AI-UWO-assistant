@@ -4,6 +4,7 @@ Component({
   },
 
   properties: {
+    configOpened: { type: Boolean, value: false },
     configName: {
       type: String,
       value: '',
@@ -62,7 +63,14 @@ Component({
     },
   },
 
+  observers: {
+    'expanded, busy, activeConfigId'() {
+      if (this.data.moreOpen) this.setData({ moreOpen: false })
+    },
+  },
+
   data: {
+    moreOpen: false,
     busyLabels: {
       loading: '載入中',
       saving: '保存中',
@@ -104,8 +112,12 @@ Component({
       if (!this.data.busy) this.triggerEvent('new')
     },
 
-    onExit() {
-      if (!this.data.busy) this.triggerEvent('exit')
+    onMore() {
+      if (!this.data.busy) this.setData({ moreOpen: !this.data.moreOpen })
+    },
+
+    onReload() {
+      if (!this.data.busy) this.triggerEvent('reload')
     },
 
     onLoad(event: WechatMiniprogram.BaseEvent) {

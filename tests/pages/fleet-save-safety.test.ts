@@ -10,6 +10,9 @@ interface Editor {
   onLoad(): void | Promise<void>
   onHide(): void
   onUnload(): void
+  onConfigNew(): void
+  onConfigToggle(): void
+  onConfigReload(): void
   onConfigLogin(): Promise<void>
   onModeTap(event: { currentTarget: { dataset: object }; detail: { mode: string } }): void
   onConfigLoad(event: { currentTarget: { dataset: object }; detail: { id: string } }): void
@@ -65,7 +68,7 @@ async function open(scope: Scope, hold?: 'deleteConfig' | 'renameConfig') {
     name: '隊伍' + id,
     scope,
     updatedAt: now,
-    lastUsedAt: now,
+    lastUsedAt: id === 'A' ? '2026-12-22T07:00:00Z' : now,
   })
   const fleet = createFleetState()
   const auto =
@@ -98,11 +101,14 @@ async function open(scope: Scope, hold?: 'deleteConfig' | 'renameConfig') {
         if (data.action === 'authenticate') return success({ authenticated: true })
         if (data.action === 'listMyConfigs') return success([summary('B', 3), summary('A', 1)])
         if (data.action === 'listUnclassifiedConfigs') return success([])
+        if (data.action === 'loadConfig' && data.configId === 'C') return success(record('C', 1))
         if (data.action === 'loadConfig')
           return data.configId === 'A' ? success(record('A', 1)) : pendingLoad.promise
         writes.push(structuredClone(data))
         if (data.action === hold) return pendingManagement.promise
         if (data.action === 'updateConfig' && writes.length === 1) return pendingSave.promise
+        if (data.action === 'saveAsConfig')
+          return success({ ...record('C', 1, data.fleetState), name: data.name })
         if (data.action === 'deleteConfig') return success({ deleted: true })
         return success({
           ...record(data.configId, data.expectedVersion + 1, data.fleetState),
@@ -120,6 +126,15 @@ async function open(scope: Scope, hold?: 'deleteConfig' | 'renameConfig') {
   })
   await page.onLoad()
   await page.onConfigLogin()
+  expect(page.data.expanded).toBe(true)
+  expect(page.data.activeConfigId).toBeFalsy()
+  expect(page.data.configList).toMatchObject([{ configId: 'A' }, { configId: 'B' }])
+  expect(
+    native.cloud.callFunction.mock.calls.some(([call]) => call.data.action === 'loadConfig'),
+  ).toBe(false)
+  page.onConfigLoad({ currentTarget: { dataset: {} }, detail: { id: 'A' } })
+  await flush()
+  expect(page.data.expanded).toBe(false)
   expect(page.data.activeConfigId).toBe('A')
   const chooseB = () => page.onConfigLoad({ currentTarget: { dataset: {} }, detail: { id: 'B' } })
   const finishLoad = async () => {
@@ -174,6 +189,12 @@ describe.each(['battle', 'adventure'] as const)('%s 存檔操作的對象與版�
       await flush()
       expect(page.data.configStatus).toBe('unconfirmed')
       expect(page.data.configLoadError).toMatch(/核對/)
+      page.onConfigToggle()
+      await flush()
+      page.onConfigLoad({ currentTarget: { dataset: {} }, detail: { id: 'A' } })
+      await flush()
+      expect(page.data.expanded).toBe(false)
+      expect(page.data.configLoadError).toMatch(/核對/)
       page.onConfigDelete()
       confirmDelete()
       page.onConfigRename()
@@ -185,26 +206,164 @@ describe.each(['battle', 'adventure'] as const)('%s 存檔操作的對象與版�
     },
   )
 
-  it('保存回覆遺失後，另存為放棄修改又取消，不把舊內容標成已保存', async () => {
+  it('保存回覆遺失後，另存為取消，不把舊內容標成已保存', async () => {
     const { page, mode, pendingSave, writes } = await open(scope)
     mode('manual')
     const pending = page.onConfigSave()
     pendingSave.finish({ result: { ok: false, code: 'network', message: '未知' } })
     await pending
     page.onConfigSaveAs()
-    expect(page.data.showUnsavedGuard).toBe(true)
-    page.onUnsavedGuardDiscard()
+    expect(page.data.showUnsavedGuard).toBe(false)
     expect(page.data.showNameModal).toBe(true)
     page.onConfigModalCancel()
     expect(page.data.configStatus).not.toBe('saved')
     expect(writes).toHaveLength(1)
+  })
+  it('登入前先編輯，登入和收起都不能改隊或跳出命名', async () => {
+    const { page, native } = await open(scope)
+    page.onUnload()
+    const next: Editor = Object.create(pages.get(scope)!)
+    next.data = structuredClone(next.data)
+    next.setData = (patch, done) => {
+      Object.assign(next.data, patch)
+      done?.()
+    }
+    await next.onLoad()
+    next.onModeTap({ currentTarget: { dataset: {} }, detail: { mode: 'manual' } })
+    expect(next.data.configStatus).toBe('unsaved')
+    native.cloud.callFunction.mockClear()
+    await next.onConfigLogin()
+    expect(next.data.expanded).toBe(true)
+    expect(next.data.showNameModal).toBe(false)
+    next.onConfigToggle()
+    expect(next.data.expanded).toBe(false)
+    expect(next.data.configOpened).toBe(true)
+    expect(next.data.configStatus).toBe('unsaved')
+    expect(
+      native.cloud.callFunction.mock.calls.every(([call]) =>
+        ['authenticate', 'listMyConfigs', 'listUnclassifiedConfigs'].includes(call.data.action),
+      ),
+    ).toBe(true)
+  })
+  it('保存與新建收起，改名與刪除保持展開', async () => {
+    const { page, mode, finishSave, rename, confirmDelete } = await open(scope)
+    mode('manual')
+    page.onConfigToggle()
+    await flush()
+    const saving = page.onConfigSave()
+    finishSave()
+    await saving
+    expect(page.data.expanded).toBe(false)
+    page.onConfigToggle()
+    await flush()
+    page.onConfigRename()
+    await rename()
+    expect(page.data.configName).toBe('A 的新名稱')
+    expect(page.data.expanded).toBe(true)
+    page.onConfigDelete()
+    confirmDelete()
+    await flush()
+    expect(page.data.activeConfigId).toBeNull()
+    expect(page.data.expanded).toBe(true)
+    page.onConfigNew()
+    expect(page.data.expanded).toBe(false)
+  })
+  it.each(['save', 'discard', 'cancel'])(
+    '帶草稿從 B 改選 C，%s 不被 B 的晚回覆打斷',
+    async (choice) => {
+      const { page, chooseB, mode, finishLoad, finishSave, writes, draft } = await open(scope)
+      mode('manual')
+      page.onConfigToggle()
+      await flush()
+      chooseB()
+      page.onUnsavedGuardDiscard()
+      expect(page.data.configBusy).toBe('loading')
+      page.onConfigLoad({ currentTarget: { dataset: {} }, detail: { id: 'C' } })
+      expect(page.data.showUnsavedGuard).toBe(true)
+      if (choice === 'save') {
+        const saving = page.onUnsavedGuardSave()
+        expect(writes).toMatchObject([{ action: 'updateConfig', configId: 'A' }])
+        await finishLoad()
+        expect(page.data.configBusy).toBe('saving')
+        finishSave()
+        await saving
+      } else {
+        await finishLoad()
+        expect(page.data.activeConfigId).toBe('A')
+        expect(page.data.configStatus).toBe('unsaved')
+        expect(draft()).toBeDefined()
+        if (choice === 'cancel') page.onUnsavedGuardCancel()
+        else page.onUnsavedGuardDiscard()
+        await flush()
+        expect(writes).toHaveLength(0)
+      }
+      expect(page.data.showUnsavedGuard).toBe(false)
+      expect(page.data.activeConfigId).toBe(choice === 'cancel' ? 'A' : 'C')
+      expect(page.data.configStatus).toBe(choice === 'cancel' ? 'unsaved' : 'saved')
+      expect(page.data.expanded).toBe(choice === 'cancel')
+    },
+  )
+  it('等待時改回目前配置，慢回覆不切隊也不重新讀取', async () => {
+    const { page, chooseB, finishLoad, native } = await open(scope)
+    page.onConfigToggle()
+    await flush()
+    chooseB()
+    page.onConfigLoad({ currentTarget: { dataset: {} }, detail: { id: 'A' } })
+    await finishLoad()
+    expect(page.data.expanded).toBe(false)
+    expect(page.data.activeConfigId).toBe('A')
+    expect(
+      native.cloud.callFunction.mock.calls.filter(([call]) => call.data.action === 'loadConfig'),
+    ).toHaveLength(2)
+  })
+  it('點目前項目只收起，主動重讀才詢問未保存修改', async () => {
+    const { page, mode, native } = await open(scope)
+    mode('manual')
+    page.onConfigToggle()
+    await flush()
+    page.onConfigLoad({ currentTarget: { dataset: {} }, detail: { id: 'A' } })
+    expect(page.data.expanded).toBe(false)
+    expect(page.data.showUnsavedGuard).toBe(false)
+    expect(
+      native.cloud.callFunction.mock.calls.filter(([call]) => call.data.action === 'loadConfig'),
+    ).toHaveLength(1)
+    page.onConfigReload()
+    expect(page.data.showUnsavedGuard).toBe(true)
+  })
+  it('另存保留目前編輯且不覆蓋來源', async () => {
+    const { page, mode, writes, rename } = await open(scope)
+    mode('manual')
+    page.onConfigToggle()
+    await flush()
+    page.onConfigSaveAs()
+    expect(page.data.showNameModal).toBe(true)
+    await rename()
+    expect(writes.map((w) => w.action)).toEqual(['saveAsConfig'])
+    expect(writes[0]!.fleetState.ships[0]!.mode).toBe('manual')
+    expect(page.data.activeConfigId).toBe('C')
+    expect(page.data.expanded).toBe(false)
+  })
+  it('切換失敗仍保留編輯與未保存狀態', async () => {
+    const { page, mode, chooseB, pendingLoad, draft } = await open(scope)
+    mode('manual')
+    const before = draft()
+    page.onConfigToggle()
+    await flush()
+    chooseB()
+    page.onUnsavedGuardDiscard()
+    pendingLoad.finish({ result: { ok: false, code: 'network', message: '讀取失敗' } })
+    await flush()
+    expect(page.data.activeConfigId).toBe('A')
+    expect(page.data.configStatus).toBe('unsaved')
+    expect(page.data.expanded).toBe(true)
+    expect(draft()).toEqual(before)
   })
   it('編輯讓載入失效後，可立即改選並放棄修改，遲到回覆不能切隊', async () => {
     const { page, chooseB, mode, finishLoad, native } = await open(scope)
     chooseB()
     expect(page.data.configBusy).toBe('loading')
     mode('manual')
-    page.onConfigLoad({ currentTarget: { dataset: {} }, detail: { id: 'A' } })
+    page.onConfigReload()
     expect(page.data.showUnsavedGuard).toBe(true)
     page.onUnsavedGuardDiscard()
     await flush()
@@ -222,7 +381,7 @@ describe.each(['battle', 'adventure'] as const)('%s 存檔操作的對象與版�
     const { page, chooseB, mode, finishLoad, writes, finishSave } = await open(scope)
     chooseB()
     mode('manual')
-    page.onConfigLoad({ currentTarget: { dataset: {} }, detail: { id: 'A' } })
+    page.onConfigReload()
     const saving = page.onUnsavedGuardSave()
     await finishLoad()
     expect(page.data.configBusy).toBe('saving')
@@ -500,7 +659,7 @@ describe.each(['battle', 'adventure'] as const)('%s 存檔操作的對象與版�
     expect(page.data.configLoadError).toBeTruthy()
     expect(page.data.configList).toHaveLength(2)
     expect(page.data.showConflictDialog).toBe(false)
-    page.onConfigLoad({ currentTarget: { dataset: {} }, detail: { id: 'A' } })
+    page.onConfigReload()
     await flush()
     expect(page.data.configLoadError).toBeNull()
     expect(page.data.activeConfigId).toBe('A')

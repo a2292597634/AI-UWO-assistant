@@ -14,24 +14,7 @@
   "steps": [
     {
       "action": "waitFor",
-      "selector": ".config-bar__config-toggle"
-    },
-    {
-      "action": "tap",
-      "selector": ".config-bar__config-toggle"
-    },
-    {
-      "action": "waitUntil",
-      "condition": {
-        "kind": "text",
-        "selector": ".config-bar__action-row .ui-button--primary",
-        "contains": "登入後保存"
-      },
-      "timeoutMs": 10000
-    },
-    {
-      "action": "assertVisible",
-      "selector": ".config-bar__action-row .ui-button--primary"
+      "selector": ".config-bar__login"
     },
     {
       "action": "screenshot",
@@ -39,7 +22,24 @@
     },
     {
       "action": "tap",
-      "selector": ".config-bar__action-row .ui-button--primary"
+      "selector": ".config-bar__login"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".config-bar__load[data-id='available']"
+    },
+    {
+      "action": "assertText",
+      "selector": ".config-bar__name",
+      "equals": "未選擇配置"
+    },
+    {
+      "action": "screenshot",
+      "name": "battle-options"
+    },
+    {
+      "action": "tap",
+      "selector": ".config-bar__load[data-id='available']"
     },
     {
       "action": "waitUntil",
@@ -58,6 +58,38 @@
     {
       "action": "screenshot",
       "name": "battle-signed-in"
+    },
+    {
+      "action": "tap",
+      "selector": ".config-bar__config-toggle"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".config-bar__active-label"
+    },
+    {
+      "action": "tap",
+      "selector": ".config-bar__more"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".config-bar__options"
+    },
+    {
+      "action": "screenshot",
+      "name": "battle-more"
+    },
+    {
+      "action": "tap",
+      "selector": ".config-bar__load[data-id='available']"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": ".config-bar__content",
+        "exists": false
+      }
     }
   ]
 }

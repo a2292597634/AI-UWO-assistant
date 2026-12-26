@@ -33,6 +33,7 @@
     config-name="{{configName}}"
     config-status="{{configStatus}}"
     auth-status="{{authStatus}}"
+    config-opened="{{configOpened}}"
     active-config-id="{{activeConfigId}}"
     config-list="{{configList}}"
     unclassified-configs="{{unclassifiedConfigs}}"
@@ -51,7 +52,7 @@
     bind:rename="onConfigRename"
     bind:delete="onConfigDelete"
     bind:new="onConfigNew"
-    bind:exit="onConfigExit"
+    bind:reload="onConfigReload"
     bind:load="onConfigLoad"
     bind:classify="onConfigClassify"
     bind:retry="onConfigRetry"
@@ -134,7 +135,7 @@
     </scroll-view>
     <button class="ui-button ui-button--secondary" data-action="keep" bindtap="resolveOwnership">保留現狀</button>
   </view>
-  <scroll-view class="fleet-scroll" scroll-y bindtap="collapseConfig">
+  <scroll-view class="fleet-scroll" scroll-y capture-bind:tap="collapseConfig">
     <navigator class="ownership-link" url="/subpkg-fleet/pages/ownership/index?from=fleet">我的航海士　{{ownershipLabel}} {{ownershipIssues.length?(ownershipUnknown?' · 鎖定待確認':' · 鎖定衝突 '+ownershipIssues.length):''}}　›</navigator>
     <scroll-view class="ship-tabs" scroll-x="true" enable-flex>
       <view class="ship-tabs__content">

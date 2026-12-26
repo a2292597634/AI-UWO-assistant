@@ -2,6 +2,7 @@ import type { FleetState } from '../contracts/battle-fleet'
 import {
   type ClassifiedConfigScope,
   type FleetConfigRecord,
+  type FleetConfigSummary,
   serializeFleetState,
 } from '../contracts/fleet-config'
 import { cloneFleetState } from '../domain/fleet-proposal'
@@ -12,6 +13,10 @@ import {
 } from '../presenters/config-management-presenter'
 import { FleetConfigError, type FleetConfigService } from './fleet-config-service'
 import { foreground, inVisit } from './foreground'
+
+export function mostRecentFirst(list: readonly FleetConfigSummary[]) {
+  return [...list].sort((a, b) => Date.parse(b.lastUsedAt) - Date.parse(a.lastUsedAt))
+}
 
 export type ConfigBusy = '' | 'loading' | 'saving' | 'deleting' | 'renaming'
 
@@ -71,6 +76,19 @@ export function canStartConfig(page: Page, state: ConfigEditor, load = false) {
     !page.data.accountCheck &&
     (!state.request || (load && page.data.configBusy === 'loading'))
   )
+}
+
+// 改選後再詢問未保存修改，避免舊讀取鎖住新提示，或回覆晚到時清掉草稿。
+export function shouldLoadSelection(page: Page, state: ConfigEditor, id: string) {
+  if (!canStartConfig(page, state, true)) return false
+  if (state.request) invalidateAfterEdit(page, state)
+  if (id !== state.activeConfigId) return true
+  if (!state.saveUnconfirmed) {
+    state.retryLoadConfigId = null
+    page.setData({ configLoadError: null })
+  }
+  page.setData({ expanded: false })
+  return false
 }
 
 export function canAcceptDraft(
