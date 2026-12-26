@@ -6,12 +6,13 @@
     <slot wx:if="{{integratedHeader}}" />
     <button
       wx:if="{{!configOpened || authStatus !== 'authenticated'}}"
-      class="ui-button ui-button--primary config-bar__login"
+      class="config-bar__login"
       catchtap="onLogin"
       disabled="{{authStatus === 'loading' || !!busy}}"
-      loading="{{authStatus === 'loading'}}"
-      aria-label="登入我的配置"
-    >{{authStatus === 'loading' ? '登入中' : '登入'}}</button>
+      aria-label="{{authStatus === 'loading' ? '登入中' : '配置登入'}}"
+    >
+      <text class="config-bar__login-label">{{authStatus === 'loading' ? '登入中' : '配置登入'}}</text>
+    </button>
     <button
       wx:else
       class="config-bar__config-toggle"
@@ -19,15 +20,6 @@
       aria-expanded="{{expanded}}"
       aria-label="{{expanded ? '收起我的配置' : '展開我的配置'}}"
     >
-      <view class="config-bar__config-row config-bar__config-row--meta">
-        <view class="config-bar__config-meta">
-          <text class="config-bar__config-label">我的配置</text>
-          <text wx:if="{{listState === 'ready' || listState === 'empty'}}" class="config-bar__count">{{configList.length}} 套</text>
-        </view>
-        <view wx:if="{{busy || configStatus !== 'new'}}" class="config-bar__status config-bar__status--{{configStatus}}">
-          <text class="config-bar__status-label">{{busyLabels[busy] || (configStatus === 'unconfirmed' ? '需核對' : configStatus === 'saved' ? '已保存' : '尚未保存')}}</text>
-        </view>
-      </view>
       <view class="config-bar__config-row config-bar__config-row--identity">
         <view class="config-bar__identity-copy">
           <text class="config-bar__name">{{activeConfigId ? configName : (configStatus === 'unsaved' ? '未命名配置' : '未選擇配置')}}</text>
@@ -36,6 +28,15 @@
           class="config-bar__toggle-chevron {{expanded ? 'config-bar__toggle-chevron--expanded' : ''}}"
           aria-hidden="true"
         ></view>
+      </view>
+      <view class="config-bar__config-row config-bar__config-row--meta">
+        <view class="config-bar__config-meta">
+          <text class="config-bar__config-label">我的配置</text>
+          <text wx:if="{{listState === 'ready' || listState === 'empty'}}" class="config-bar__count">{{configList.length}} 套</text>
+        </view>
+        <view wx:if="{{busy || configStatus !== 'new'}}" class="config-bar__status config-bar__status--{{configStatus}}">
+          <text class="config-bar__status-label">{{busyLabels[busy] || (configStatus === 'unconfirmed' ? '需核對' : configStatus === 'saved' ? '已保存' : '尚未保存')}}</text>
+        </view>
       </view>
     </button>
     <button

@@ -216,14 +216,6 @@
   min-width: 0;
 }
 
-.config-bar__login {
-  min-width: 0;
-  flex: 1 1 0;
-  align-self: center;
-  margin: 0;
-  font-weight: 600;
-}
-
 .config-bar__load {
   display: flex;
   width: 100% !important;
@@ -467,7 +459,8 @@
   display: flex;
   width: 100%;
   align-items: stretch;
-  gap: var(--uwo-space-2);
+  justify-content: flex-start;
+  gap: var(--uwo-space-3);
   min-height: 96rpx;
   overflow: visible;
 }
@@ -482,10 +475,10 @@
   justify-content: center;
   gap: var(--uwo-space-1);
   margin: 0;
-  padding: var(--uwo-space-2);
+  padding: var(--uwo-space-2) var(--uwo-space-3);
   border: 0;
   border-radius: var(--uwo-radius-control);
-  background: transparent;
+  background: var(--uwo-color-surface-muted);
   color: var(--uwo-color-text-primary);
   text-align: left;
 }
@@ -511,14 +504,14 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: var(--uwo-space-1);
+  gap: var(--uwo-space-2);
 }
 
 .config-bar--prominent-share .config-bar__config-label {
   flex: 0 0 auto;
   color: var(--uwo-color-text-secondary);
-  font-size: var(--uwo-font-size-body);
-  font-weight: 600;
+  font-size: var(--uwo-font-size-minimum-action);
+  font-weight: 400;
   line-height: 1.2;
   white-space: nowrap;
 }
@@ -530,11 +523,7 @@
   min-height: 32rpx;
   align-items: center;
   justify-content: center;
-  margin-left: var(--uwo-space-2);
-  padding: 0 var(--uwo-space-2);
-  border: 1rpx solid var(--uwo-color-border-subtle);
-  border-radius: var(--uwo-radius-pill);
-  background: var(--uwo-color-surface);
+  margin-left: auto;
   color: var(--uwo-color-text-secondary);
   font-size: var(--uwo-font-size-minimum-action);
   line-height: 1;
@@ -547,15 +536,13 @@
 }
 
 .config-bar--prominent-share .config-bar__status--saved {
-  border-color: var(--uwo-color-success);
   color: var(--uwo-color-success);
 }
 
 .config-bar--prominent-share .config-bar__status--unconfirmed,
 .config-bar--prominent-share .config-bar__status--unsaved,
 .config-bar--prominent-share .config-bar__status--new {
-  border-color: var(--uwo-color-border-subtle);
-  color: var(--uwo-color-text-secondary);
+  color: var(--uwo-color-warning);
 }
 
 .config-bar--prominent-share .config-bar__name {
@@ -579,7 +566,7 @@
 .config-bar--prominent-share .config-bar__count {
   flex: 0 0 auto;
   color: var(--uwo-color-text-secondary);
-  font-size: var(--uwo-font-size-body);
+  font-size: var(--uwo-font-size-minimum-action);
   line-height: 1.2;
   white-space: nowrap;
 }
@@ -608,6 +595,15 @@
   transform: rotate(135deg);
 }
 
+/* 空間留在隊伍與操作之間，兩個按鈕靠右成組。 */
+.config-bar__login {
+  margin: 0 0 0 auto !important;
+  font-family: var(--uwo-font-family-body);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.config-bar--prominent-share .config-bar__login,
 .config-bar--prominent-share .config-bar__share--prominent {
   display: flex;
   width: 112rpx !important;
@@ -629,6 +625,7 @@
   font-weight: 600;
 }
 
+.config-bar--prominent-share .config-bar__login-label,
 .config-bar--prominent-share .config-bar__share-label {
   display: flex;
   align-items: center;
@@ -638,6 +635,19 @@
   border: 2rpx solid var(--uwo-color-border-strong);
   border-radius: var(--uwo-radius-control);
   font-size: var(--uwo-font-size-minimum-action);
+}
+
+.config-bar--prominent-share .config-bar__login-label {
+  border-color: var(--uwo-color-ink);
+  background: var(--uwo-color-ink);
+  color: var(--uwo-color-surface);
+}
+
+.config-bar--prominent-share .config-bar__login[disabled] .config-bar__login-label,
+.config-bar--prominent-share .config-bar__share--prominent[disabled] .config-bar__share-label {
+  border-color: var(--uwo-color-border-subtle);
+  background: var(--uwo-color-surface-muted);
+  color: var(--uwo-color-text-secondary);
 }
 
 .config-bar--prominent-share .config-bar__share-image {
@@ -651,9 +661,9 @@
   color: var(--uwo-color-accent-brass);
 }
 
+.config-bar--prominent-share .config-bar__login[disabled],
 .config-bar--prominent-share .config-bar__share--prominent[disabled] {
-  border-color: var(--uwo-color-border-subtle);
-  background: var(--uwo-color-surface-muted);
+  background: transparent;
   color: var(--uwo-color-text-secondary);
   opacity: 1;
 }
@@ -662,12 +672,14 @@
   color: var(--uwo-color-text-secondary);
 }
 
+.config-bar--prominent-share .config-bar__login:not([disabled]):active,
 .config-bar--prominent-share .config-bar__config-toggle:active,
-.config-bar--prominent-share .config-bar__share--prominent:active {
+.config-bar--prominent-share .config-bar__share--prominent:not([disabled]):active {
   transform: translateY(2rpx);
   opacity: 0.88;
 }
 
+.config-bar--prominent-share .config-bar__login:focus,
 .config-bar--prominent-share .config-bar__config-toggle:focus,
 .config-bar--prominent-share .config-bar__config-toggle.config-bar__config-toggle--focused,
 .config-bar--prominent-share .config-bar__share--prominent:focus,
@@ -689,7 +701,7 @@
 
 .config-bar.config-bar--integrated {
   margin: 0;
-  padding: var(--uwo-space-2) var(--uwo-space-4);
+  padding: var(--uwo-space-3) var(--uwo-space-6);
   border: 0;
   border-bottom: 1rpx solid var(--uwo-color-border-subtle);
   border-radius: 0;

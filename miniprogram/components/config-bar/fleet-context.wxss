@@ -1,0 +1,53 @@
+/* 兩頁的隊伍摘要都在頁面插槽內，樣式由頁面引入。 */
+.fleet-context {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+  gap: var(--uwo-space-3);
+  color: var(--uwo-color-ink);
+}
+
+.fleet-context__mark {
+  width: 80rpx;
+  height: 80rpx;
+  flex: 0 0 80rpx;
+}
+
+.fleet-context__details {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--uwo-space-1);
+  line-height: 1.35;
+}
+
+.fleet-context__copy {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: var(--uwo-space-3);
+}
+
+.fleet-context__title {
+  font-size: var(--uwo-font-size-section-title);
+  font-weight: 700;
+}
+
+.fleet-context__ship {
+  color: var(--uwo-color-accent-text);
+  font-size: var(--uwo-font-size-body);
+  font-weight: 600;
+}
+
+.fleet-context__count,
+.fleet-context__review {
+  color: var(--uwo-color-text-secondary);
+  font-size: var(--uwo-font-size-supporting);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.fleet-context__review {
+  color: var(--uwo-color-danger);
+}

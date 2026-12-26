@@ -1128,7 +1128,7 @@ describe('battle fleet context density', () => {
 describe('battle fleet P5 layout rules', () => {
   it('uses six columns and tokenized P5 page rules', () => {
     expect(fleetWxss).toMatch(/\.slot-grid\s*\{[\s\S]*repeat\(6,\s*minmax\(0,\s*1fr\)\)/)
-    expect(fleetWxss).toMatch(/\.fleet-context\s*\{[\s\S]*var\(--uwo-/)
+    expect(fleetWxss).toContain('../../../components/config-bar/fleet-context.wxss')
     expect(fleetWxss).toMatch(/\.candidate-row\s*\{[\s\S]*min-height:\s*88rpx/)
     expect(fleetWxss).toContain('overflow-wrap: anywhere')
     expect(fleetWxss).not.toMatch(/\.candidate-row--disabled\s*\{[\s\S]*opacity\s*:/)
