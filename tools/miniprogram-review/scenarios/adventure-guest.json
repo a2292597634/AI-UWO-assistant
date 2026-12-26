@@ -17,6 +17,11 @@
       "selector": ".config-bar__login"
     },
     {
+      "action": "assertText",
+      "selector": ".config-bar__login-label",
+      "equals": "配置登入"
+    },
+    {
       "action": "screenshot",
       "name": "adventure-guest"
     },

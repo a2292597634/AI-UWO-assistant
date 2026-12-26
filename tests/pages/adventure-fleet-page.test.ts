@@ -1170,7 +1170,7 @@ describe('adventure fleet shared component wiring', () => {
   })
 
   it('使用 Token 上下文與可讀操作文字', () => {
-    expect(adventureWxss).toMatch(/\.fleet-context\s*\{[\s\S]*var\(--uwo-/)
+    expect(adventureWxss).toContain('../../components/config-bar/fleet-context.wxss')
     expect(adventureWxss).toMatch(/\.target-row\s*\{[\s\S]*min-height:\s*64rpx/)
     expect(adventureWxss).toMatch(/\.level-input\s*\{[^}]*min-height:\s*56rpx/)
     expect(adventureWxss).toMatch(/\.target-row__remove\s*\{[^}]*min-height:\s*64rpx/)

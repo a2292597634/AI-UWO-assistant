@@ -1,3 +1,5 @@
+@import '../../components/config-bar/fleet-context.wxss';
+
 .fleet-account-check {
   display: flex;
   flex-direction: column;
@@ -85,68 +87,6 @@
   display: block;
   flex: 0 0 auto;
   min-height: 0;
-}
-
-.fleet-context {
-  display: flex;
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 34%;
-  flex-direction: column;
-  justify-content: center;
-  gap: var(--uwo-space-1);
-  padding-right: var(--uwo-space-2);
-  border-right: 1rpx solid var(--uwo-color-border-subtle);
-  color: var(--uwo-color-text-primary);
-}
-
-.fleet-context__copy {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: row;
-  align-items: baseline;
-  gap: var(--uwo-space-3);
-}
-
-.fleet-context__eyebrow,
-.fleet-context__title,
-.fleet-context__count {
-  display: block;
-  overflow-wrap: anywhere;
-}
-
-.fleet-context__eyebrow {
-  color: var(--uwo-color-accent-text);
-  font-size: var(--uwo-font-size-supporting);
-}
-
-.fleet-context__title {
-  color: var(--uwo-color-text-primary);
-  font-size: var(--uwo-font-size-emphasis);
-  font-weight: 600;
-}
-
-.fleet-context__count {
-  flex: 0 0 auto;
-  color: var(--uwo-color-text-secondary);
-  font-size: var(--uwo-font-size-supporting);
-  text-align: left;
-}
-
-.fleet-context__count-wrap {
-  display: flex;
-  flex: 0 0 auto;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--uwo-space-1);
-}
-
-.fleet-context__review {
-  color: var(--uwo-color-danger);
-  font-size: var(--uwo-font-size-supporting);
-  text-align: right;
 }
 
 .fleet-scroll {

@@ -429,7 +429,7 @@ describe('Task 5 單一配置管理共享元件契約', () => {
     )
     expect(wxml.match(/class="config-bar__content"/g)).toHaveLength(1)
     expect(wxss).toMatch(
-      /\.config-bar--prominent-share\s+\.config-bar__summary--prominent\s*\{[\s\S]*display:\s*flex[\s\S]*align-items:\s*stretch[\s\S]*gap:\s*var\(--uwo-space-2\)/,
+      /\.config-bar--prominent-share\s+\.config-bar__summary--prominent\s*\{[\s\S]*display:\s*flex[\s\S]*align-items:\s*stretch[^}]*gap:\s*var\(--uwo-space-3\)/,
     )
     expect(wxss).toMatch(/\.config-bar\s*\{[\s\S]*flex:\s*0\s+0\s+auto/)
     // 尺寸與裝飾交由真實畫面驗收；這裡保護獨立操作、熱區與焦點契約。
@@ -440,20 +440,21 @@ describe('Task 5 單一配置管理共享元件契約', () => {
       /\.config-bar--prominent-share\s+\.config-bar__share--prominent\s*\{[\s\S]*min-height:\s*88rpx/,
     )
     expect(wxss).toMatch(
-      /\.config-bar--prominent-share\s+\.config-bar__config-label\s*\{[\s\S]*font-size:\s*var\(--uwo-font-size-body\)[\s\S]*font-weight:\s*600/,
+      /\.config-bar--prominent-share\s+\.config-bar__config-label\s*\{[^}]*font-size:\s*var\(--uwo-font-size-minimum-action\)[^}]*font-weight:\s*400/,
     )
     expect(prominentWxml).toMatch(
       /config-bar__config-row config-bar__config-row--meta[\s\S]*config-bar__config-meta[\s\S]*config-bar__config-label[\s\S]*config-bar__count[\s\S]*config-bar__status/,
     )
-    expect(prominentWxml).not.toMatch(
-      /config-bar__config-row config-bar__config-row--identity[\s\S]*config-bar__count/,
-    )
+    const [identity, meta] = prominentWxml.split('config-bar__config-row--meta')
+    expect(identity).toContain('config-bar__config-row--identity')
+    expect(identity).not.toContain('config-bar__count')
+    expect(meta).toContain('config-bar__count')
     expect(prominentWxml).not.toContain('config-bar__share-hint')
     expect(prominentWxml).toMatch(
       /config-bar__status config-bar__status--\{\{configStatus\}\}[\s\S]*config-bar__status-label/,
     )
     expect(wxss).toMatch(
-      /\.config-bar--prominent-share\s+\.config-bar__status\s*\{[\s\S]*display:\s*flex[\s\S]*min-height:\s*32rpx[\s\S]*align-items:\s*center[\s\S]*justify-content:\s*center[\s\S]*background:\s*var\(--uwo-color-surface\)/,
+      /\.config-bar--prominent-share\s+\.config-bar__status\s*\{[\s\S]*display:\s*flex[\s\S]*min-height:\s*32rpx[\s\S]*align-items:\s*center[\s\S]*justify-content:\s*center[^}]*margin-left:\s*auto/,
     )
     expect(wxss).toMatch(
       /\.config-bar--prominent-share\s+\.config-bar__name\s*\{[\s\S]*font-size:\s*var\(--uwo-font-size-emphasis\)[\s\S]*font-weight:\s*700/,
@@ -463,6 +464,36 @@ describe('Task 5 單一配置管理共享元件契約', () => {
     )
     expect(wxss).toMatch(
       /\.config-bar--prominent-share\s+\.config-bar__config-toggle:focus,[\s\S]*\.config-bar__share--prominent:focus[\s\S]*outline:\s*4rpx\s+solid\s+var\(--uwo-color-accent-brass\)[\s\S]*outline-offset:\s*4rpx/,
+    )
+  })
+
+  it('配隊工具列左側整合艦隊摘要，右側登入與分享相鄰', () => {
+    for (const [i, page] of PAGE_PATHS.entries()) {
+      const mark = '/assets/ui/feature-' + (i === 0 ? 'battle' : 'adventure') + '-fleet.png'
+      expect(readProjectFile(page + '/index.wxml')).toContain('src="' + mark + '"')
+      expect(projectFileExists('miniprogram' + mark)).toBe(true)
+      expect(readProjectFile(page + '/index.wxss')).toContain('/config-bar/fleet-context.wxss')
+    }
+    const styles = readProjectFile('miniprogram/components/config-bar/fleet-context.wxss')
+    expect(styles).toMatch(/\.fleet-context\s*\{[^}]*var\(--uwo-/)
+    const css = readComponentFile('config-bar', 'index.wxss')
+    expect(css).toMatch(/\.config-bar__login\s*\{[^}]*margin:\s*0 0 0 auto !important/)
+    expect(css).toMatch(/\.config-bar__login-label\s*\{[^}]*background:\s*var\(--uwo-color-ink\)/)
+  })
+
+  it('配隊登入與分享共用緊湊外觀及完整點擊範圍', () => {
+    const wxml = readComponentFile('config-bar', 'index.wxml')
+    const wxss = readComponentFile('config-bar', 'index.wxss')
+    expect(wxml).toMatch(
+      /<button\s+[^>]*class="config-bar__login"[^>]*catchtap="onLogin"[^>]*>\s*<text class="config-bar__login-label">/,
+    )
+    expect(wxml).toContain("aria-label=\"{{authStatus === 'loading' ? '登入中' : '配置登入'}}\"")
+    expect(wxml).toContain("{{authStatus === 'loading' ? '登入中' : '配置登入'}}</text>")
+    expect(wxss).toMatch(
+      /\.config-bar__login,\s*\.config-bar--prominent-share \.config-bar__share--prominent\s*\{[^}]*width:\s*112rpx[^}]*min-height:\s*88rpx[^}]*flex:\s*0 0 112rpx/,
+    )
+    expect(wxss).toMatch(
+      /\.config-bar__login-label,\s*\.config-bar--prominent-share \.config-bar__share-label\s*\{[^}]*min-height:\s*64rpx[^}]*border:\s*2rpx solid var\(--uwo-color-border-strong\)[^}]*font-size:\s*var\(--uwo-font-size-minimum-action\)/,
     )
   })
 
