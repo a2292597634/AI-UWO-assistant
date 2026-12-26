@@ -29,7 +29,7 @@ describe('配置欄的載入退路與操作互斥', () => {
     expect(wxml).toContain("listState === 'error' || loadError")
     expect(wxml).toContain("listState === 'error' ? '重試載入列表' : '重試載入配置'")
     expect(wxml).toMatch(
-      /<block wx:if="{{listState === 'ready'}}">\s*<view wx:for="{{configList}}"/,
+      /<block wx:if="{{listState === 'ready'}}">\s*<button wx:for="{{configList}}"/,
     )
   })
 
@@ -37,8 +37,7 @@ describe('配置欄的載入退路與操作互斥', () => {
     expect(wxml).toMatch(/config-bar__action-row">\s*<[^>]+wx:if="{{busy}}"[^>]*>[^<]*請稍候/)
     expect(wxml).toContain('可改選其他配置')
     for (const tag of wxml.match(/<button\b[^>]*>/g) ?? []) {
-      if (/bindtap="on(Retry|Classify|Exit)"/.test(tag))
-        expect(tag).toContain('disabled="{{!!busy}}"')
+      if (/bindtap="on(Retry|Classify)"/.test(tag)) expect(tag).toContain('disabled="{{!!busy}}"')
       if (tag.includes('bindtap="onLoad"'))
         expect(tag).toContain(`disabled="{{!!busy && busy !== 'loading'}}"`)
     }
@@ -57,7 +56,7 @@ describe('配置欄的載入退路與操作互斥', () => {
           'Rename',
           'Delete',
           'New',
-          'Exit',
+          'Reload',
           'Classify',
           'Retry',
           'Load',
@@ -80,7 +79,7 @@ describe('配置欄的載入退路與操作互斥', () => {
         ['rename'],
         ['delete'],
         ['new'],
-        ['exit'],
+        ['reload'],
         ['classify', { id: 'B', scope: 'adventure' }],
         ['retry'],
         ['load', { id: 'B' }],

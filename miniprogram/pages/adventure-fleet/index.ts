@@ -2,6 +2,8 @@ import { beginCreditUse, credits, watchForCredits } from '../../runtime/fleet-cr
 import {
   beginConfigOperation,
   canAcceptDraft,
+  mostRecentFirst,
+  shouldLoadSelection,
   canStartConfig,
   configTarget,
   dismissPrompt,
@@ -126,6 +128,7 @@ interface FleetPageData extends AdventureFleetPageData {
   configListError: string | null
   configLoadError: string | null
   configBusy: ConfigBusy
+  configOpened: boolean
   expanded: boolean
   showNameModal: boolean
   showUnsavedGuard: boolean
@@ -176,6 +179,7 @@ interface FleetPageState extends ConfigEditor {
   ownershipStamp?: string
   verifiedOwner?: string
   configVisit?: Visit
+  pendingOpen?: Visit
   stopAccessWatch?: () => void
   proposal: FleetProposal | null
   undoFleetState: FleetState | null
@@ -465,6 +469,7 @@ const emptyPageData: FleetPageData = {
   configListError: null,
   configLoadError: null,
   configBusy: '',
+  configOpened: false,
   expanded: false,
   showNameModal: false,
   showUnsavedGuard: false,
@@ -633,9 +638,9 @@ const syncConfigRecordToList = (
   const nextList = [...state.configList]
   if (existingIndex >= 0) nextList[existingIndex] = summary
   else nextList.unshift(summary)
-  state.configList = nextList
+  state.configList = mostRecentFirst(nextList)
   page.setData({
-    configList: [...nextList],
+    configList: [...state.configList],
     configListState: nextList.length === 0 ? 'empty' : 'ready',
     configListError: null,
   })
@@ -723,8 +728,10 @@ const resolvePendingAction = async (page: FleetPageLike): Promise<void> => {
   const pending = state.pendingAction
   if (!pending) return
   state.pendingAction = null
-  state.proposal = null
-  state.undoFleetState = null
+  if (pending.type !== 'load') {
+    state.proposal = null
+    state.undoFleetState = null
+  }
   page.setData({ pendingAction: null, showUnsavedGuard: false })
 
   switch (pending.type) {
@@ -733,18 +740,13 @@ const resolvePendingAction = async (page: FleetPageLike): Promise<void> => {
       break
     case 'new':
       doNewConfig(page)
-      break
-    case 'saveAs':
-      openNameModal(page, 'saveAs')
+      page.setData({ expanded: false })
       break
     case 'rename':
       openNameModal(page, 'rename')
       break
     case 'delete':
       doDeleteConfig(page)
-      break
-    case 'exit':
-      wx.navigateBack({})
       break
     case 'share':
       void generateShareImage(page)
@@ -949,10 +951,10 @@ const refreshConfigList = async (
       state.configService.listUnclassifiedConfigs(force),
     ])
     if (state.configListRequestVersion !== requestVersion) return false
-    state.configList = [...list]
+    state.configList = mostRecentFirst(list)
     state.unclassifiedConfigs = [...unclassifiedConfigs]
     page.setData({
-      configList: [...list],
+      configList: [...state.configList],
       unclassifiedConfigs: [...unclassifiedConfigs],
       configListState: list.length === 0 ? 'empty' : 'ready',
       configListError: null,
@@ -1016,37 +1018,18 @@ const refreshExpandedConfigs = async (page: FleetPageLike, state: FleetPageState
   await refreshConfigList(state, page)
 }
 
+// 持有名單可以先驗證身分，但只有玩家點登入才展開摘要，不自動選隊。
 const onAfterLogin = async (page: FleetPageLike): Promise<void> => {
   const state = getState(page)
-
-  if (state.isDirty) {
-    openNameModal(page, 'saveAs')
+  if (!state.configVisit || !inVisit(state.configVisit) || state.denied) return
+  if (state.hidden) {
+    state.pendingOpen = state.configVisit
     return
   }
-
-  const fleetSnapshot = serializeFleetState(state.fleet)
-  const operationVersion = state.configOperationVersion
-  const refreshed = await refreshConfigList(state, page)
-  if (!refreshed) return
-  // 等待列表期間的新編輯或配置操作不能被登入延續覆蓋。
-  if (
-    !isCurrentConfigOperation(state, operationVersion) ||
-    fleetSnapshot !== serializeFleetState(state.fleet)
-  ) {
-    if (state.isDirty) openNameModal(page, 'saveAs')
-    return
-  }
-  const list = state.configList
-  if (list.length === 0) {
-    doNewConfig(page)
-    return
-  }
-
-  const latest = list.reduce((a, b) => (a.lastUsedAt > b.lastUsedAt ? a : b))
-  await doLoadConfig(page, latest.configId)
+  if (!canStartConfig(page, state)) return
+  page.setData({ configOpened: true, expanded: true })
+  await refreshConfigList(state, page)
 }
-
-// ── 冲突处理 ──
 
 const handleConflictReload = async (page: FleetPageLike): Promise<void> => {
   const state = getState(page)
@@ -1227,6 +1210,7 @@ Page({
       this.setData({
         accountCheck: '雲端無法確認配置存取權，請重新登入',
         authStatus: 'guest',
+        configOpened: false,
         expanded: false,
         activeConfigId: null,
         configName: '',
@@ -1801,8 +1785,10 @@ Page({
     const state = getState(this)
     if (state.authStatus === 'loading') return
 
-    const ok = await performLogin(this)
-    if (ok && isCurrentPageState(this, state)) {
+    if (!canStartConfig(this, state)) return
+    const verified =
+      state.authStatus === 'authenticated' && state.configVisit && inVisit(state.configVisit)
+    if ((verified || (await performLogin(this))) && isCurrentPageState(this, state)) {
       await onAfterLogin(this)
     }
   },
@@ -1819,14 +1805,17 @@ Page({
       void refreshExpandedConfigs(this, getState(this))
   },
 
-  onConfigExit() {
-    checkUnsavedAndProceed(this, { type: 'exit' })
+  onConfigReload() {
+    const id = getState(this).activeConfigId
+    if (id) return checkUnsavedAndProceed(this, { type: 'load', targetConfigId: id })
   },
 
   onConfigLoad(event: WechatMiniprogram.BaseEvent) {
     const configId = eventDataset(event).id
     if (typeof configId !== 'string') return
-    checkUnsavedAndProceed(this, { type: 'load', targetConfigId: configId })
+    const state = getState(this)
+    if (!shouldLoadSelection(this, state, configId)) return
+    return checkUnsavedAndProceed(this, { type: 'load', targetConfigId: configId })
   },
 
   async onConfigClassify(event: WechatMiniprogram.BaseEvent) {
@@ -1902,6 +1891,7 @@ Page({
     try {
       if (await saveChanges(this, state, { type: 'update' })) {
         clearConflict(this, state)
+        this.collapseConfig()
         showError('已保存')
       }
     } catch (e) {
@@ -1909,17 +1899,17 @@ Page({
     }
   },
 
-  onConfigSaveAs() {
+  async onConfigSaveAs() {
     const state = getState(this)
-    if (state.authStatus === 'guest') {
-      void (async () => {
-        const ok = await performLogin(this)
-        if (!ok || !isCurrentPageState(this, state)) return
-        await checkUnsavedAndProceed(this, { type: 'saveAs' })
-      })()
+    if (!canStartConfig(this, state) || state.authStatus === 'loading') return
+    if (
+      state.authStatus === 'guest' &&
+      (!(await performLogin(this)) || !isCurrentPageState(this, state))
+    )
       return
-    }
-    checkUnsavedAndProceed(this, { type: 'saveAs' })
+    // 另存直接複製目前編輯，不先覆寫或還原原件。
+    dismissPrompt(this, state)
+    openNameModal(this, 'saveAs')
   },
 
   onConfigRename() {
@@ -1989,6 +1979,7 @@ Page({
       try {
         const operationVersion = await saveChanges(this, state, { type: 'saveAs', name })
         if (!operationVersion) return
+        if (!state.pendingAction) this.collapseConfig()
         clearConflict(this, state)
         const refreshed = await refreshConfigList(state, this)
         if (!refreshed || !isCurrentConfigOperation(state, operationVersion)) return
@@ -2029,7 +2020,6 @@ Page({
     const state = getState(this)
     if (!state.pendingAction || !this.data.showUnsavedGuard || !matchesTarget(this, state)) return
     if (!state.activeConfigId) {
-      if (state.pendingAction.type === 'saveAs') state.pendingAction = null
       this.setData({ pendingAction: state.pendingAction, showUnsavedGuard: false })
       openNameModal(this, 'saveAs')
       return
@@ -2054,12 +2044,12 @@ Page({
     const state = getState(this)
     const pending = state.pendingAction
     if (!pending || !this.data.showUnsavedGuard || !matchesTarget(this, state)) return
-    // 雲端已改版或結果不明時，不以舊基線清除草稿。新配置載入成功才清除。
+    // 切換隊伍時保留草稿，直到目標配置載入成功。
     if (state.saveUnconfirmed && (pending.type === 'delete' || pending.type === 'rename')) {
       showError('請先重新載入原配置，核對版本後再操作')
       return
     }
-    const waitForLoad = state.saveUnconfirmed && pending.type === 'load'
+    const waitForLoad = pending.type === 'load'
     if (pending.type !== 'share' && !waitForLoad && !restoreSavedFleetState(this, state)) return
     state.prompt = undefined
     void resolvePendingAction(this)
@@ -2188,6 +2178,8 @@ Page({
     const state = pageStateByInstance.get(this)
     if (state) {
       state.hidden = false
+      const pendingOpen = state.pendingOpen
+      state.pendingOpen = undefined
       state.exitGuard.setVisible(true)
       const canReuse = ownership.reusable()
       if (state.configVisit && !inVisit(state.configVisit)) {
@@ -2207,6 +2199,14 @@ Page({
         state.configListRequestVersion++
         state.configOperationVersion++
         this.setData({ accountCheck: '正在確認身分…' })
+      }
+      if (
+        pendingOpen &&
+        inVisit(pendingOpen) &&
+        state.authStatus === 'authenticated' &&
+        !this.data.accountCheck
+      ) {
+        void onAfterLogin(this)
       }
       if (canReuse) {
         this.updateOwnership()

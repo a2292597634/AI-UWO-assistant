@@ -83,7 +83,7 @@ const COMPONENT_CONTRACTS = [
       'rename',
       'delete',
       'new',
-      'exit',
+      'reload',
       'load',
       'classify',
       'retry',
@@ -352,20 +352,16 @@ describe('Task 5 單一配置管理共享元件契約', () => {
     expect(wxml).toContain('待分類舊配置')
     expect(wxml).toContain('已保存')
     expect(wxml).toContain('尚未保存')
-    expect(wxml).toContain('未命名配置')
-    expect(wxml).toMatch(
-      /configStatus === 'saved' \? '已保存' : configStatus === 'new' \? '未命名配置' : '尚未保存'/,
-    )
-    expect(wxml).toMatch(/bindtap="onExit"/)
-    expect(script).toMatch(/triggerEvent\(\s*['"]exit['"]\s*\)/)
+    expect(wxml).toContain('未選擇配置')
+    expect(wxml).toContain('config-bar__login')
+    expect(wxml).toContain('bindtap="onReload"')
+    expect(wxml).not.toContain('離開配置')
     expect(script).toMatch(/triggerEvent\(\s*['"]share['"]\s*\)/)
     expect(wxml).toContain('class="config-bar__share"')
     expect(wxml).toContain('{{configList.length}} 套')
+    expect(wxml).toMatch(/bindtap="onLoad"[\s\S]*目前使用/)
     expect(wxml).toMatch(
-      /bindtap="onLoad"[\s\S]*wx:if="{{item.configId === activeConfigId}}"[\s\S]*bindtap="onExit"/,
-    )
-    expect(wxml).toMatch(
-      /class="config-bar__management-actions"[\s\S]*bindtap="onSaveAs"[\s\S]*bindtap="onRename"[\s\S]*bindtap="onDelete"[\s\S]*bindtap="onNew"/,
+      /bindtap="onNew"[\s\S]*bindtap="onMore"[\s\S]*wx:if="{{moreOpen}}"[\s\S]*bindtap="onSaveAs"[\s\S]*bindtap="onRename"[\s\S]*bindtap="onDelete"/,
     )
     expect(wxml).not.toContain('配置類型')
     expect(wxml).not.toContain('戰鬥配置</button>')
@@ -399,15 +395,10 @@ describe('Task 5 單一配置管理共享元件契約', () => {
     expect(wxml).toMatch(
       /<scroll-view scroll-y class="config-bar__scroll">[\s\S]*config-bar__load[\s\S]*<\/scroll-view>\s*<view class="config-bar__action-row">/,
     )
-    expect(wxss).toMatch(/\.config-bar__scroll\s*\{[^}]*max-height:\s*24vh/)
+    expect(wxss).toMatch(/\.config-bar__scroll\s*\{[^}]*max-height:\s*352rpx/)
     expect(wxml).toContain('config-bar__load')
-    expect(wxml).toContain('config-bar__exit')
-    expect(wxss).toMatch(
-      /\.config-bar__load\s*\{[\s\S]*width:\s*112rpx\s*!important[\s\S]*flex:\s*0\s+0\s+112rpx\s*!important/,
-    )
-    expect(wxss).toMatch(
-      /\.config-bar__exit\s*\{[\s\S]*width:\s*160rpx\s*!important[\s\S]*flex:\s*0\s+0\s+160rpx\s*!important/,
-    )
+    expect(wxss).toMatch(/\.config-bar__load\s*\{[^}]*width:\s*100%[^}]*height:\s*88rpx/)
+    expect(wxss).toContain('.config-bar__load--active')
     expect(wxss).toMatch(
       /\.config-bar__list-name\s*\{[\s\S]*overflow:\s*hidden[\s\S]*text-overflow:\s*ellipsis[\s\S]*white-space:\s*nowrap/,
     )
@@ -423,7 +414,7 @@ describe('Task 5 單一配置管理共享元件契約', () => {
     const script = readComponentFile('config-bar', 'index.ts')
     const wxml = readComponentFile('config-bar', 'index.wxml')
     const wxss = readComponentFile('config-bar', 'index.wxss')
-    const prominentWxml = wxml.split('wx:else')[0]
+    const prominentWxml = wxml.split('class="config-bar__summary"')[0]
 
     expect(script).toMatch(
       /prominentShare:\s*\{[\s\S]*type:\s*Boolean[\s\S]*value:\s*false[\s\S]*\}/,
@@ -478,7 +469,7 @@ describe('Task 5 單一配置管理共享元件契約', () => {
   it('ConfigBar 的突出配置卡提供统一的分享层级文字', () => {
     const wxml = readComponentFile('config-bar', 'index.wxml')
     const wxss = readComponentFile('config-bar', 'index.wxss')
-    const prominentWxml = wxml.split('wx:else')[0]
+    const prominentWxml = wxml.split('class="config-bar__summary"')[0]
 
     expect(wxml).toContain('config-bar__share-label')
     expect(wxml).toContain('config-bar__share-hint')

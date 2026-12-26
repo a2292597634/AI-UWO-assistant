@@ -225,10 +225,11 @@ describe('adventure fleet config lifecycle', () => {
 
     const page = createPageInstance()
     page.onLoad()
-    page.onConfigToggle()
-    expect(page.data.expanded).toBe(true)
-
+    expect(page.data.expanded).toBe(false)
     await page.onConfigLogin()
+    expect(page.data.expanded).toBe(true)
+    expect(page.data.activeConfigId).toBeNull()
+    await page.onConfigLoad({ currentTarget: { dataset: { id: 'adventure-1' } } } as never)
 
     expect(adventureMockCallFunction).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -310,6 +311,7 @@ describe('adventure fleet config lifecycle', () => {
     const page = createPageInstance()
     page.onLoad()
     await page.onConfigLogin()
+    await page.onConfigLoad({ currentTarget: { dataset: { id: 'adventure-1' } } } as never)
     page.onOfficerSelect({ currentTarget: { dataset: { id: 'officer_chast089' } } } as never)
     expect(page.data.configStatus).toBe('unsaved')
 
@@ -1088,7 +1090,7 @@ describe('adventure fleet shared component wiring', () => {
     expect(adventureWxml).toContain('bind:load="onConfigLoad"')
     expect(adventureWxml).toContain('bind:classify="onConfigClassify"')
     expect(adventureWxml).toContain('bind:retry="onConfigRetry"')
-    expect(adventureWxml).toContain('bind:exit="onConfigExit"')
+    expect(adventureWxml).toContain('bind:reload="onConfigReload"')
     expect(adventureWxml).not.toContain('<config-list-modal')
     expect(adventureWxml).toContain('<config-name-modal')
     expect(adventureWxml).toContain('<config-conflict-modal')
@@ -1312,6 +1314,7 @@ describe('配置衝突綁定操作與對象', () => {
     const page = createPageInstance()
     page.onLoad()
     await page.onConfigLogin()
+    await page.onConfigLoad({ currentTarget: { dataset: { id: 'A' } } } as never)
     return { page, records, writes }
   }
 
@@ -1940,6 +1943,7 @@ describe('放棄修改先還原保存基線', () => {
     const page = createPageInstance()
     await page.onLoad()
     await page.onConfigLogin()
+    await page.onConfigLoad({ currentTarget: { dataset: { id: 'baseline' } } } as never)
     return page
   }
   const request = (page: ReturnType<typeof createPageInstance>, action: string) => {
@@ -1947,60 +1951,61 @@ describe('放棄修改先還原保存基線', () => {
     else page.onConfigLoad({ currentTarget: { dataset: { id: 'failed-target' } } } as never)
   }
 
-  it.each(['load', 'delete'])(
-    '編輯後 %s 放棄，即使服務失敗也已回到基線且可新建',
-    async (action) => {
-      const page = await setupBaseline()
-      const baselineTargets = structuredClone(page.data.targets)
-      page.onModeTap({ currentTarget: { dataset: {} }, detail: { mode: 'manual' } } as never)
-      request(page, action)
+  it.each(['load', 'delete'])('編輯後 %s 失敗，切換保留草稿，刪除沿用放棄結果', async (action) => {
+    const page = await setupBaseline()
+    const baselineTargets = structuredClone(page.data.targets)
+    page.onModeTap({ currentTarget: { dataset: {} }, detail: { mode: 'manual' } } as never)
+    request(page, action)
+    expect(page.data.showUnsavedGuard).toBe(true)
+    page.onUnsavedGuardCancel()
+    expect(page.data.mode).toBe('manual')
+    expect(page.data.configStatus).toBe('unsaved')
+    request(page, action)
+    page.onUnsavedGuardDiscard()
+    await vi.waitFor(() =>
+      expect(
+        adventureMockCallFunction.mock.calls.filter(
+          ([arg]) =>
+            arg.data.action === (action === 'delete' ? 'deleteConfig' : 'loadConfig') &&
+            (action === 'delete' || arg.data.configId === 'failed-target'),
+        ),
+      ).toHaveLength(1),
+    )
+    expect(page.data.mode).toBe(action === 'load' ? 'manual' : 'auto')
+    if (action === 'delete') expect(page.data.targets).toEqual(baselineTargets)
+    expect(page.data.configStatus).toBe(action === 'load' ? 'unsaved' : 'saved')
+    expect(page.data.proposalPreview).toBeNull()
+    expect(page.data.canUndoProposal).toBe(false)
+    expect(page.data.showUnsavedGuard).toBe(false)
+    if (action === 'load') {
+      await vi.waitFor(() => expect(page.data.configLoadError).toBe('載入配置失敗'))
+      await page.onConfigRetry()
       expect(page.data.showUnsavedGuard).toBe(true)
-      page.onUnsavedGuardCancel()
-      expect(page.data.mode).toBe('manual')
-      expect(page.data.configStatus).toBe('unsaved')
-      request(page, action)
       page.onUnsavedGuardDiscard()
-      await vi.waitFor(() =>
-        expect(
-          adventureMockCallFunction.mock.calls.filter(
-            ([arg]) =>
-              arg.data.action === (action === 'delete' ? 'deleteConfig' : 'loadConfig') &&
-              (action === 'delete' || arg.data.configId === 'failed-target'),
-          ),
-        ).toHaveLength(1),
-      )
-      expect(page.data.mode).toBe('auto')
-      expect(page.data.targets).toEqual(baselineTargets)
-      expect(page.data.configStatus).toBe('saved')
-      expect(page.data.proposalPreview).toBeNull()
-      expect(page.data.canUndoProposal).toBe(false)
-      expect(page.data.showUnsavedGuard).toBe(false)
-      if (action === 'load') {
-        await vi.waitFor(() => expect(page.data.configLoadError).toBe('載入配置失敗'))
-        await page.onConfigRetry()
-        expect(page.data.showUnsavedGuard).toBe(false)
-        expect(
-          adventureMockCallFunction.mock.calls.filter(
-            ([arg]) => arg.data.action === 'loadConfig' && arg.data.configId === 'failed-target',
-          ),
-        ).toHaveLength(2)
-      }
-      // 請求送出不表示已收到失敗回覆，等待配置操作結束再新建。
-      await vi.waitFor(() => expect(page.data.configBusy).toBe(''))
-      page.onConfigNew()
-      expect(page.data.showUnsavedGuard).toBe(false)
-      expect(page.data.activeConfigId).toBeNull()
-    },
-  )
+      expect(
+        adventureMockCallFunction.mock.calls.filter(
+          ([arg]) => arg.data.action === 'loadConfig' && arg.data.configId === 'failed-target',
+        ),
+      ).toHaveLength(2)
+    }
+    // 請求送出不表示已收到失敗回覆，等待配置操作結束再新建。
+    await vi.waitFor(() => expect(page.data.configBusy).toBe(''))
+    page.onConfigNew()
+    if (action === 'load') {
+      expect(page.data.showUnsavedGuard).toBe(true)
+      page.onUnsavedGuardDiscard()
+    }
+    expect(page.data.showUnsavedGuard).toBe(false)
+    expect(page.data.activeConfigId).toBeNull()
+  })
 
-  it.each(['load', 'new', 'delete', 'rename', 'saveAs'])(
+  it.each(['new', 'delete', 'rename'])(
     '%s 還原失敗保留守衛、草稿與原 pending，不執行後續操作',
     async (action) => {
       const page = await setupBaseline()
       page.onModeTap({ currentTarget: { dataset: {} }, detail: { mode: 'manual' } } as never)
       if (action === 'new') page.onConfigNew()
       else if (action === 'rename') page.onConfigRename()
-      else if (action === 'saveAs') page.onConfigSaveAs()
       else request(page, action)
       const pending = structuredClone(page.data.pendingAction)
       const loadCount = adventureMockCallFunction.mock.calls.filter(
@@ -2032,7 +2037,7 @@ describe('放棄修改先還原保存基線', () => {
       }
       page.onUnsavedGuardDiscard()
       expect(page.data.showUnsavedGuard).toBe(false)
-      if (action === 'saveAs' || action === 'rename') {
+      if (action === 'rename') {
         expect(page.data.showNameModal).toBe(true)
         expect(page.data.mode).toBe('auto')
         expect(page.data.configStatus).toBe('saved')
@@ -2042,7 +2047,7 @@ describe('放棄修改先還原保存基線', () => {
 })
 
 describe('冒險預設 28 目標的保存基線', () => {
-  it.each(['saveAs', 'rename'])('%s 放棄時全部目標還原 Lv.0', async (action) => {
+  it.each(['saveAs', 'rename'])('%s 另存保留等級，改名放棄時全部目標還原 Lv.0', async (action) => {
     const page = createPageInstance()
     await page.onLoad()
     const fleetState = createFleetState()
@@ -2096,11 +2101,18 @@ describe('冒險預設 28 目標的保存基線', () => {
       throw new Error(`未預期操作：${data.action}`)
     })
     await page.onConfigLogin()
+    await page.onConfigLoad({ currentTarget: { dataset: { id: 'adventure-baseline' } } } as never)
     const id = page.data.targets[0]!.id
     page.onTargetLevelBlur({ currentTarget: { dataset: { id } }, detail: { value: '2' } } as never)
     expect(page.data.targets[0]!.targetLevel).toBe(2)
     if (action === 'rename') page.onConfigRename()
-    else page.onConfigSaveAs()
+    else {
+      page.onConfigSaveAs()
+      expect(page.data.showNameModal).toBe(true)
+      expect(page.data.targets[0]!.targetLevel).toBe(2)
+      expect(page.data.configStatus).toBe('unsaved')
+      return
+    }
     expect(page.data.showUnsavedGuard).toBe(true)
     page.onUnsavedGuardDiscard()
     expect(page.data.showNameModal).toBe(true)
@@ -2483,7 +2495,7 @@ describe('登入延續的頁面實例保護', () => {
     expect(adventureMockCallFunction).toHaveBeenCalledTimes(1)
   })
 
-  it('onHide 不使登入失效，返回頁面仍可延續原登入', async () => {
+  it.each([true, false])('登入成功時已返回=%s，同一前台返回展開清單', async (returned) => {
     let resolveAuthentication!: (value: unknown) => void
     adventureMockCallFunction.mockImplementation(({ data }: { data: { action: string } }) => {
       if (data.action === 'authenticate')
@@ -2496,9 +2508,14 @@ describe('登入延續的頁面實例保護', () => {
     await page.onLoad()
     const completion = page.onConfigLogin()
     page.onHide()
-    page.onShow()
+    if (returned) page.onShow()
     resolveAuthentication({ result: { ok: true, data: { authenticated: true } } })
     await expect(completion).resolves.toBeUndefined()
+    if (!returned) {
+      expect(page.data.expanded).toBe(false)
+      page.onShow()
+    }
+    await vi.waitFor(() => expect(page.data.expanded).toBe(true))
     expect(page.data.authStatus).toBe('authenticated')
     expect(adventureMockCallFunction.mock.calls.map(([arg]) => arg.data.action)).toContain(
       'listMyConfigs',

@@ -8,6 +8,7 @@
 
 | 任務 ID                                              | 更新時間                | 狀態    | 交接記錄                                                                                       | 下一步                                                     |
 | ---------------------------------------------------- | ----------------------- | ------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| phase-20261226-09300801-fleet-config-picker          | 2026-12-26 12:06 +08:00 | ready   | [配隊配置選擇](docs/superpowers/handoffs/2026-12-26-fleet-config-picker.md)                    | 已授權整合與開發版上傳，結果見 PR 及本機回執               |
 | phase-20261225-23182501-main-workflow                | 2026-12-25 23:25 +08:00 | ready   | [主線回歸與上傳核對](docs/superpowers/handoffs/2026-12-25-main-workflow.md)                    | 入口已遷移，核對候選與驗證記錄，等待提交確認               |
 | phase-20261223-20485901-integrate-announcement-sync  | 2026-12-23 20:58 +08:00 | ready   | [公告採集整合](docs/superpowers/handoffs/2026-12-22-announcement-morning-sync.md#兩組整合)     | 合併後保留現網，另獲授權再部署時限保護                     |
 | phase-20261222-17582101-announcement-morning-sync    | 2026-12-22 18:33 +08:00 | ready   | [公告每日核對](docs/superpowers/handoffs/2026-12-22-announcement-morning-sync.md)              | 採集已增量更新，待觀察隔日八點及帳單                       |

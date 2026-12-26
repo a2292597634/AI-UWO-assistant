@@ -547,11 +547,21 @@ it.each([0, 1])('頁面 %i 重新展開須按時效核對清單，前台換代�
   const p = open(n) as Screen & {
     onConfigLogin(): Promise<void>
     onConfigToggle(): void
-    data: { configList: unknown[]; expanded: boolean; configListState: string }
+    data: {
+      configList: unknown[]
+      configOpened: boolean
+      expanded: boolean
+      configListState: string
+    }
   }
   await vi.waitFor(() => expect(p.data.ownershipLabel).toContain('651'))
-  p.onConfigToggle()
-  await vi.waitFor(() => expect(p.data.configListState).not.toBe('loading'))
+  expect(p.data.configOpened).toBe(false)
+  expect(actions).not.toContain('listMyConfigs')
+  await p.onConfigLogin()
+  expect(p.data.configOpened).toBe(true)
+  expect(p.data.expanded).toBe(true)
+  expect(p.data.configListState).toBe('empty')
+  expect(actions).not.toContain('authenticate')
   expect(actions.filter((x) => x === 'listMyConfigs')).toHaveLength(1)
   if (p.data.expanded) p.onConfigToggle()
   p.onConfigToggle()

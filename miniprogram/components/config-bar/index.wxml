@@ -5,6 +5,15 @@
   >
     <slot wx:if="{{integratedHeader}}" />
     <button
+      wx:if="{{!configOpened || authStatus !== 'authenticated'}}"
+      class="ui-button ui-button--primary config-bar__login"
+      catchtap="onLogin"
+      disabled="{{authStatus === 'loading' || !!busy}}"
+      loading="{{authStatus === 'loading'}}"
+      aria-label="登入我的配置"
+    >{{authStatus === 'loading' ? '登入中' : '登入'}}</button>
+    <button
+      wx:else
       class="config-bar__config-toggle"
       catchtap="onToggle"
       aria-expanded="{{expanded}}"
@@ -13,15 +22,15 @@
       <view class="config-bar__config-row config-bar__config-row--meta">
         <view class="config-bar__config-meta">
           <text class="config-bar__config-label">我的配置</text>
-          <text class="config-bar__count">{{configList.length}} 套</text>
+          <text wx:if="{{listState === 'ready' || listState === 'empty'}}" class="config-bar__count">{{configList.length}} 套</text>
         </view>
-        <view class="config-bar__status config-bar__status--{{configStatus}}">
-          <text class="config-bar__status-label">{{busyLabels[busy] || (configStatus === 'unconfirmed' ? '需核對' : configStatus === 'saved' ? '已保存' : configStatus === 'new' ? '未命名配置' : '尚未保存')}}</text>
+        <view wx:if="{{busy || configStatus !== 'new'}}" class="config-bar__status config-bar__status--{{configStatus}}">
+          <text class="config-bar__status-label">{{busyLabels[busy] || (configStatus === 'unconfirmed' ? '需核對' : configStatus === 'saved' ? '已保存' : '尚未保存')}}</text>
         </view>
       </view>
       <view class="config-bar__config-row config-bar__config-row--identity">
         <view class="config-bar__identity-copy">
-          <text class="config-bar__name">{{configName || '未命名配置'}}</text>
+          <text class="config-bar__name">{{activeConfigId ? configName : (configStatus === 'unsaved' ? '未命名配置' : '未選擇配置')}}</text>
         </view>
         <view
           class="config-bar__toggle-chevron {{expanded ? 'config-bar__toggle-chevron--expanded' : ''}}"
@@ -129,26 +138,19 @@
           <text>尚未保存配置</text>
         </view>
         <block wx:if="{{listState === 'ready'}}">
-          <view wx:for="{{configList}}" wx:key="configId" class="config-bar__list-row">
-            <view class="config-bar__list-copy">
-              <text class="config-bar__list-name">{{item.name}}</text>
-              <text wx:if="{{item.configId === activeConfigId}}" class="config-bar__active-label">目前使用</text>
-            </view>
-            <button
-              class="ui-button ui-button--compact ui-button--secondary config-bar__button config-bar__button--compact config-bar__load"
-              data-id="{{item.configId}}"
-              disabled="{{!!busy && busy !== 'loading'}}"
-              bindtap="onLoad"
-              aria-label="載入配置 {{item.name}}"
-            >載入</button>
-            <button
-              wx:if="{{item.configId === activeConfigId}}"
-              class="ui-button ui-button--compact ui-button--secondary config-bar__button config-bar__button--compact config-bar__exit"
-              disabled="{{!!busy}}"
-              bindtap="onExit"
-              aria-label="離開目前配置 {{item.name}}"
-            >離開配置</button>
-          </view>
+          <button wx:for="{{configList}}" wx:key="configId"
+            class="config-bar__load {{item.configId === activeConfigId ? 'config-bar__load--active' : ''}}"
+            data-id="{{item.configId}}"
+            disabled="{{!!busy && busy !== 'loading'}}"
+            bindtap="onLoad"
+            aria-role="radio"
+            aria-checked="{{item.configId === activeConfigId}}"
+            aria-label="{{item.configId === activeConfigId ? '目前使用' : '載入配置'}} {{item.name}}"
+          >
+            <text class="config-bar__list-name">{{item.name}}</text>
+            <text wx:if="{{item.configId === activeConfigId}}" class="config-bar__active-label">目前使用</text>
+            <text wx:else class="config-bar__next" aria-hidden="true">›</text>
+          </button>
         </block>
       </view>
 
@@ -191,7 +193,12 @@
             class="ui-button ui-button--primary config-bar__button"
             bindtap="onSave"
           >{{activeConfigId ? '覆蓋保存' : '保存配置'}}</button>
-          <button class="ui-button ui-button--compact ui-button--secondary config-bar__button config-bar__button--compact" bindtap="onSaveAs">另存為</button>
+          <button class="ui-button ui-button--compact ui-button--secondary config-bar__button" bindtap="onNew">新建配置</button>
+          <button class="ui-button ui-button--compact ui-button--secondary config-bar__button config-bar__more" aria-expanded="{{moreOpen}}" bindtap="onMore">{{moreOpen ? '收起更多' : '更多 ⋯'}}</button>
+        </view>
+        <view wx:if="{{moreOpen}}" class="config-bar__management-actions config-bar__options">
+          <button class="ui-button ui-button--compact ui-button--secondary config-bar__button" bindtap="onSaveAs">另存為</button>
+          <button wx:if="{{activeConfigId}}" class="ui-button ui-button--compact ui-button--secondary config-bar__button" bindtap="onReload">重新載入</button>
           <button
             wx:if="{{activeConfigId && configStatus !== 'unconfirmed'}}"
             class="ui-button ui-button--compact ui-button--secondary config-bar__button config-bar__button--compact"
@@ -202,7 +209,6 @@
             class="ui-button ui-button--compact ui-button--danger config-bar__button config-bar__button--compact config-bar__button--danger"
             bindtap="onDelete"
           >刪除配置</button>
-          <button class="ui-button ui-button--compact ui-button--secondary config-bar__button config-bar__button--compact" bindtap="onNew">新建配置</button>
         </view>
       </block>
     </view>
