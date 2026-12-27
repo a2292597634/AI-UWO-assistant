@@ -80,6 +80,30 @@ const executeStep = async (
     case 'scrollElement':
       await requireElement(adapter, step.selector)
       await adapter.scrollElement(step.selector, step.distance)
+      if (step.expectEdge) {
+        const read = adapter.readScroll?.bind(adapter)
+        if (!read) throw new Error('此通道不能核對捲動位置')
+        let last: Awaited<ReturnType<typeof read>> | undefined
+        await waitForCondition({
+          description: step.selector + ' ' + step.expectEdge,
+          timeoutMs: 5000,
+          pollMs: 100,
+          stableSamples: 2,
+          lastObservation: () => last,
+          probe: async () => {
+            last = await read(step.selector)
+            const { top, content, viewport } = last
+            // 高度與偏移量的像素取整不同。短內容不能作為長清單的驗收證據。
+            const range = content - viewport
+            return (
+              [top, content, viewport].every(Number.isFinite) &&
+              viewport > 0 &&
+              range > 2 &&
+              Math.abs(top - (step.expectEdge === 'bottom' ? range : 0)) <= 1
+            )
+          },
+        })
+      }
       return undefined
     case 'waitFor':
       if ('selector' in step) await adapter.waitFor(step.selector, step.timeoutMs)

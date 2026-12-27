@@ -458,96 +458,98 @@
   </view>
 
   <view wx:if="{{detailEventSnapshot}}" class="major-event-detail-overlay" bindtap="onCloseDetail">
-    <view
+    <scroll-view scroll-y
       class="major-event-detail"
       aria-role="dialog"
       aria-modal="true"
       aria-label="{{detailEventSnapshot.eventTypeName}}事件詳情"
       catchtap="onDetailSheetTap"
     >
-      <image
-        class="major-event-detail__watermark"
-        src="/subpkg-trade/assets/major-events/compass-rose.png"
-        mode="aspectFit"
-        aria-hidden="true"
-      />
-      <view class="major-event-detail__handle" aria-hidden="true"></view>
-      <view class="major-event-detail__heading">
-        <view>
-          <text class="major-event-detail__eyebrow">大流行詳情</text>
-          <text
-            class="major-event-detail__title"
-            style="color: var({{detailEventSnapshot.eventColorToken}})"
-            >{{detailEventSnapshot.eventTypeName}}</text
+      <view class="major-event-detail__content">
+        <image
+          class="major-event-detail__watermark"
+          src="/subpkg-trade/assets/major-events/compass-rose.png"
+          mode="aspectFit"
+          aria-hidden="true"
+        />
+        <view class="major-event-detail__handle" aria-hidden="true"></view>
+        <view class="major-event-detail__heading">
+          <view>
+            <text class="major-event-detail__eyebrow">大流行詳情</text>
+            <text
+              class="major-event-detail__title"
+              style="color: var({{detailEventSnapshot.eventColorToken}})"
+              >{{detailEventSnapshot.eventTypeName}}</text
+            >
+          </view>
+          <button
+            class="ui-button ui-button--secondary major-event-detail__close"
+            bindtap="onCloseDetail"
+            aria-label="關閉事件詳情"
           >
+            關閉
+          </button>
         </view>
-        <button
-          class="ui-button ui-button--secondary major-event-detail__close"
-          bindtap="onCloseDetail"
-          aria-label="關閉事件詳情"
-        >
-          關閉
-        </button>
-      </view>
-      <view class="major-event-detail__time-block">
-        <text class="major-event-detail__section-label">發生時刻 · {{detailOffset}}</text>
-        <text class="major-event-detail__date-time"
-          >{{detailEventSnapshot.dateLabel}} {{detailEventSnapshot.timeLabel}}
-          {{detailEventSnapshot.minuteLabel}}</text
-        >
-        <text class="major-event-detail__zone">{{detailEventSnapshot.zoneName}}</text>
-      </view>
-      <view class="major-event-detail__category-block">
-        <text class="major-event-detail__section-label">受影響交易品類</text>
-        <view class="major-event-detail__categories">
-          <view
-            wx:for="{{detailEventSnapshot.categories}}"
-            wx:key="id"
-            wx:for-item="category"
-            class="major-event-detail__category"
+        <view class="major-event-detail__time-block">
+          <text class="major-event-detail__section-label">發生時刻 · {{detailOffset}}</text>
+          <text class="major-event-detail__date-time"
+            >{{detailEventSnapshot.dateLabel}} {{detailEventSnapshot.timeLabel}}
+            {{detailEventSnapshot.minuteLabel}}</text
           >
-            <image
-              wx:if="{{!category.iconFailed}}"
-              class="major-event-detail__category-icon"
-              src="{{category.iconPath}}"
-              mode="aspectFit"
-              binderror="onCategoryIconError"
-              data-category-id="{{category.id}}"
-              aria-hidden="true"
-            />
-            <image
-              wx:else
-              class="major-event-detail__category-icon major-event-detail__category-icon--fallback"
-              src="/subpkg-trade/assets/major-events/compass-rose.png"
-              mode="aspectFit"
-              aria-hidden="true"
-            />
-            <text>{{category.name}}</text>
+          <text class="major-event-detail__zone">{{detailEventSnapshot.zoneName}}</text>
+        </view>
+        <view class="major-event-detail__category-block">
+          <text class="major-event-detail__section-label">受影響交易品類</text>
+          <view class="major-event-detail__categories">
+            <view
+              wx:for="{{detailEventSnapshot.categories}}"
+              wx:key="id"
+              wx:for-item="category"
+              class="major-event-detail__category"
+            >
+              <image
+                wx:if="{{!category.iconFailed}}"
+                class="major-event-detail__category-icon"
+                src="{{category.iconPath}}"
+                mode="aspectFit"
+                binderror="onCategoryIconError"
+                data-category-id="{{category.id}}"
+                aria-hidden="true"
+              />
+              <image
+                wx:else
+                class="major-event-detail__category-icon major-event-detail__category-icon--fallback"
+                src="/subpkg-trade/assets/major-events/compass-rose.png"
+                mode="aspectFit"
+                aria-hidden="true"
+              />
+              <text>{{category.name}}</text>
+            </view>
           </view>
         </view>
+        <text wx:if="{{reminderTimes}}" class="major-event-detail__zone">預計提醒時間（{{timeZone === 'auto' ? '跟隨手機' : detailOffset}}）　{{reminderTimes}}</text>
+        <text class="major-event-detail__note"
+          >時刻依遊戲週期；城鎮活動或事件預算會影響實際狀態。</text
+        >
+        <button
+          hover-class="none"
+          class="reminder-toggle {{!reminderBusy ? 'reminder-toggle--ready' : ''}} reminder-toggle--detail {{reminderChecks[detailEventSnapshot.key] ? 'reminder-toggle--checked' : ''}}"
+          catchtap="onReminderTap"
+          data-event-key="{{detailEventSnapshot.key}}"
+          disabled="{{reminderBusy}}"
+          aria-role="switch"
+          aria-checked="{{reminderChecks[detailEventSnapshot.key] || false}}"
+          aria-label="{{detailEventSnapshot.accessibilityLabel}}，{{subscribingKey === detailEventSnapshot.key ? '訂閱中' : reminderChecks[detailEventSnapshot.key] ? '取消提醒' : reminderRewards[detailEventSnapshot.key] ? '重試訂閱' : '允許通知並看完廣告後自動訂閱提醒'}}{{reminderBusy ? '，正在確認' : ''}}"
+        >
+          <view>
+            <text>{{subscribingKey === detailEventSnapshot.key ? '訂閱中…' : reminderRewards[detailEventSnapshot.key] ? '重試訂閱' : '提醒訂閱'}}</text>
+            <text wx:if="{{!reminderChecks[detailEventSnapshot.key] && !reminderRewards[detailEventSnapshot.key]}}" class="reminder-toggle__hint">需看廣告</text>
+          </view>
+          <view class="reminder-toggle__track" aria-hidden="true">
+            <view class="reminder-toggle__thumb"></view>
+          </view>
+        </button>
       </view>
-      <text wx:if="{{reminderTimes}}" class="major-event-detail__zone">預計提醒時間（{{timeZone === 'auto' ? '跟隨手機' : detailOffset}}）　{{reminderTimes}}</text>
-      <text class="major-event-detail__note"
-        >時刻依遊戲週期；城鎮活動或事件預算會影響實際狀態。</text
-      >
-      <button
-        hover-class="none"
-        class="reminder-toggle {{!reminderBusy ? 'reminder-toggle--ready' : ''}} reminder-toggle--detail {{reminderChecks[detailEventSnapshot.key] ? 'reminder-toggle--checked' : ''}}"
-        catchtap="onReminderTap"
-        data-event-key="{{detailEventSnapshot.key}}"
-        disabled="{{reminderBusy}}"
-        aria-role="switch"
-        aria-checked="{{reminderChecks[detailEventSnapshot.key] || false}}"
-        aria-label="{{detailEventSnapshot.accessibilityLabel}}，{{subscribingKey === detailEventSnapshot.key ? '訂閱中' : reminderChecks[detailEventSnapshot.key] ? '取消提醒' : reminderRewards[detailEventSnapshot.key] ? '重試訂閱' : '允許通知並看完廣告後自動訂閱提醒'}}{{reminderBusy ? '，正在確認' : ''}}"
-      >
-        <view>
-          <text>{{subscribingKey === detailEventSnapshot.key ? '訂閱中…' : reminderRewards[detailEventSnapshot.key] ? '重試訂閱' : '提醒訂閱'}}</text>
-          <text wx:if="{{!reminderChecks[detailEventSnapshot.key] && !reminderRewards[detailEventSnapshot.key]}}" class="reminder-toggle__hint">需看廣告</text>
-        </view>
-        <view class="reminder-toggle__track" aria-hidden="true">
-          <view class="reminder-toggle__thumb"></view>
-        </view>
-      </button>
-    </view>
+    </scroll-view>
   </view>
 </view>

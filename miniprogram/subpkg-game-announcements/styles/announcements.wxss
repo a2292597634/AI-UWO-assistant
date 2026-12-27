@@ -70,13 +70,16 @@ button.notice-reminder {
 .notice-reminder__sheet {
   position: relative;
   width: 100%;
+  height: calc(410rpx + env(safe-area-inset-bottom));
   max-height: 90vh;
-  overflow-y: auto;
-  padding: var(--uwo-space-8) var(--uwo-space-8)
-    calc(var(--uwo-space-8) + env(safe-area-inset-bottom));
   border-radius: var(--uwo-radius-sheet) var(--uwo-radius-sheet) 0 0;
   background: var(--uwo-color-surface);
   box-shadow: var(--uwo-shadow-sheet);
+}
+
+.notice-reminder__sheet-content {
+  padding: var(--uwo-space-8) var(--uwo-space-8)
+    calc(var(--uwo-space-8) + env(safe-area-inset-bottom));
 }
 
 .notice-reminder__title {

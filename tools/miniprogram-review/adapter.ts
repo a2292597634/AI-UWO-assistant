@@ -141,6 +141,7 @@ export interface ReviewAdapter {
   input(selector: string, value: string): Promise<void>
   clearInput(selector: string): Promise<void>
   scrollPage(distance: number): Promise<void>
+  readScroll?(selector: string): Promise<{ top: number; viewport: number; content: number }>
   scrollElement(selector: string, distance: number): Promise<void>
   waitFor(selectorOrDuration: string | number, timeoutMs?: number): Promise<void>
   queryElement(selector: string): Promise<boolean>
@@ -160,6 +161,8 @@ interface AutomatorElement {
   touchstart?(): Promise<void>
   touchend?(): Promise<void>
   input?(value: string): Promise<void>
+  property?(name: string): Promise<number>
+  scrollHeight?(): Promise<number>
   scrollTo?(x: number, y: number): Promise<void>
   size(): Promise<{ width: number; height: number }>
   text(): Promise<string>
@@ -252,7 +255,9 @@ const findElement = async (
       selector,
     )?.[1]
   if (host) {
-    const components = (await page.$$(host)).filter((item) => item.nodeId != null)
+    // glass-easel 在配隊頁按標籤查不到分享元件。滿編時逐一探查所有子元件會超過量測期限。
+    const hostSelector = host === 'fleet-share-preview' ? '#fleet-share-preview' : host
+    const components = (await page.$$(hostSelector)).filter((item) => item.nodeId != null)
     for (const component of components) {
       const matches = await component.$$(selector)
       if (matches[0]) return matches[0]
@@ -863,6 +868,18 @@ export const createAutomatorAdapter = (
         5000,
         'automator response timeout（整頁滾動）',
       )
+    },
+    async readScroll(selector) {
+      return elementAction(selector, async (target) => {
+        if (!target.scrollHeight || !target.property)
+          throw new Error('無法讀取捲動位置：' + selector)
+        const [top, content, size] = await Promise.all([
+          target.property('scrollTop'),
+          target.scrollHeight(),
+          target.size(),
+        ])
+        return { top, content, viewport: size.height }
+      })
     },
     async scrollElement(selector, distance) {
       await elementAction(selector, async (target) => {

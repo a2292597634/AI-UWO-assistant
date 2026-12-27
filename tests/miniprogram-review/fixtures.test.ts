@@ -34,6 +34,7 @@ describe('固定 UI fixture 安全邊界', () => {
   it.each([
     'coupon-recovery',
     'coupon-retry',
+    'fleet-full',
     'fleet-guest',
     'fleet-ad',
     'error-report-conflict',
@@ -306,6 +307,29 @@ describe('固定 UI fixture 安全邊界', () => {
       expect(state.realWrite).not.toHaveBeenCalled()
     },
   )
+  it('戰鬥分享長圖使用七艘滿員船，七十七位航海士都不同', async () => {
+    const state = runtime()
+    Object.assign(state.wx, {
+      getAccountInfoSync: () => ({ miniProgram: { appId: 'wxd0bc7afdc9cd334a' } }),
+    })
+    Object.assign(state.wx.cloud, { init: vi.fn() })
+    await state.evaluate(fixtureInstallSource('fleet-full'))
+    const call = state.wx.cloud.callFunction as unknown as (
+      input: object,
+    ) => Promise<{ result: { data: { fleetState: { ships: { officerIds: string[] }[] } } } }>
+    const { result } = await call({
+      name: 'fleet-config',
+      data: { action: 'loadConfig', scope: 'battle', configId: 'available' },
+    })
+    const ships = result.data.fleetState.ships
+    expect(ships).toHaveLength(7)
+    for (const ship of ships) expect(ship.officerIds).toHaveLength(11)
+    expect(new Set(ships.flatMap((ship) => ship.officerIds)).size).toBe(77)
+    await state.evaluate(fixtureRestoreSource)
+    expect(state.realCloud).not.toHaveBeenCalled()
+    expect(state.realWrite).not.toHaveBeenCalled()
+  })
+
   it.each(['battle', 'adventure'])('%s 壞檔及備用配置均在內存執行，禁止寫雲端', async (scope) => {
     const state = runtime()
     Object.assign(state.wx, {

@@ -1,6 +1,6 @@
 <block wx:if="{{visible}}">
   <view class="fleet-share-preview__mask" bindtap="onClose"></view>
-  <view class="fleet-share-preview" catchtap="onNoop" role="dialog" aria-label="{{title}}">
+  <view class="fleet-share-preview fleet-share-preview--{{status}}" catchtap="onNoop" role="dialog" aria-label="{{title}}">
     <view class="fleet-share-preview__header">
       <text class="fleet-share-preview__title">{{title}}</text>
       <button class="fleet-share-preview__close" bindtap="onClose" aria-label="关闭预览">关闭</button>
@@ -10,14 +10,16 @@
     <view wx:elif="{{status === 'generating'}}" class="fleet-share-preview__loading">正在生成海报…</view>
     <block wx:else>
       <scroll-view class="fleet-share-preview__content" scroll-y scroll-into-view="{{automationScrollIntoView}}">
-        <image wx:if="{{imagePath}}" class="fleet-share-preview__image" src="{{imagePath}}" mode="widthFix" />
-        <view wx:if="{{degradedAssetCount > 0}}" class="ui-status ui-status--review fleet-share-preview__notice">
-          <text class="ui-status__label">部分素材未加载，已使用占位图</text>
+        <view class="fleet-share-preview__body">
+          <image wx:if="{{imagePath}}" class="fleet-share-preview__image" src="{{imagePath}}" mode="widthFix" />
+          <view wx:if="{{degradedAssetCount > 0}}" class="ui-status ui-status--review fleet-share-preview__notice">
+            <text class="ui-status__label">部分素材未加载，已使用占位图</text>
+          </view>
+          <view wx:if="{{status === 'error'}}" class="ui-status ui-status--error fleet-share-preview__notice">
+            <text class="ui-status__label">{{errorMessage || '分享图生成失败'}}</text>
+          </view>
+          <view id="fleet-share-preview__bottom-anchor" aria-hidden="true"></view>
         </view>
-        <view wx:if="{{status === 'error'}}" class="ui-status ui-status--error fleet-share-preview__notice">
-          <text class="ui-status__label">{{errorMessage || '分享图生成失败'}}</text>
-        </view>
-        <view id="fleet-share-preview__bottom-anchor" aria-hidden="true"></view>
       </scroll-view>
 
       <text wx:if="{{status === 'ready'}}" class="fleet-share-preview__hint">{{hasCode ? '' : '暂未取得小程序码。'}}分享图片可选朋友圈，发到其他平台请先保存。</text>

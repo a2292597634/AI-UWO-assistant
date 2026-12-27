@@ -1,0 +1,107 @@
+{
+  "name": "戰鬥七艘滿員分享圖往返",
+  "entry": "/subpkg-fleet/pages/index/index",
+  "watchPaths": [
+    "miniprogram/components/fleet-share-preview/",
+    "miniprogram/subpkg-fleet/pages/index/"
+  ],
+  "fixture": "fleet-full",
+  "state": "normal",
+  "devices": ["iphone-small", "iphone-standard", "android-large"],
+  "steps": [
+    {
+      "action": "waitFor",
+      "selector": ".config-bar__login",
+      "timeoutMs": 30000
+    },
+    {
+      "action": "tap",
+      "selector": ".config-bar__login"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".config-bar__load[data-id='available']",
+      "timeoutMs": 30000
+    },
+    {
+      "action": "tap",
+      "selector": ".config-bar__load[data-id='available']"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".config-bar__name",
+      "timeoutMs": 30000
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 1200
+    },
+    {
+      "action": "assertText",
+      "selector": ".fleet-context__count",
+      "contains": "77 / 77"
+    },
+    {
+      "action": "screenshot",
+      "name": "full-roster"
+    },
+    {
+      "action": "tap",
+      "selector": ".config-bar__share--prominent"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".fleet-share-preview__image",
+      "timeoutMs": 30000
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 1200
+    },
+    {
+      "action": "screenshot",
+      "name": "battle-full-top"
+    },
+    {
+      "action": "scrollElement",
+      "selector": ".fleet-share-preview__content",
+      "distance": 400
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 700
+    },
+    {
+      "action": "screenshot",
+      "name": "battle-full-middle"
+    },
+    {
+      "action": "scrollElement",
+      "selector": ".fleet-share-preview__content",
+      "distance": 30000,
+      "expectEdge": "bottom"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 700
+    },
+    {
+      "action": "screenshot",
+      "name": "battle-full-bottom"
+    },
+    {
+      "action": "scrollElement",
+      "selector": ".fleet-share-preview__content",
+      "distance": -30000,
+      "expectEdge": "top"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 700
+    },
+    {
+      "action": "screenshot",
+      "name": "battle-full-top-again"
+    }
+  ]
+}

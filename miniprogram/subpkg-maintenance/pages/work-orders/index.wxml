@@ -43,9 +43,11 @@
   </view>
 
   <button wx:if="{{nextCursor}}" class="ui-button ui-button--secondary retry-button report-more" disabled="{{loading || submittingSupplement}}" bindtap="onLoadMore">載入更多回報</button>
+</scroll-view>
 
-  <view wx:if="{{supplementReportId && !supplementHidden}}" class="supplement-mask" bindtap="onCloseSupplement">
-    <view class="supplement-sheet" catchtap="noop">
+<view wx:if="{{supplementReportId && !supplementHidden}}" class="supplement-mask" bindtap="onCloseSupplement">
+  <scroll-view scroll-y class="supplement-sheet" catchtap="noop">
+    <view class="supplement-sheet__content">
       <text class="supplement-sheet__title">補充資料</text>
       <view wx:if="{{supplementNeedsReview}}" class="review-reply" aria-live="polite">
         <text class="report-block__label">補充要求已更新，請核對後再提交。</text>
@@ -72,5 +74,5 @@
         <button class="ui-button ui-button--primary" loading="{{submittingSupplement}}" disabled="{{loading || submittingSupplement || choosing || supplementNeedsReview}}" bindtap="onSubmitSupplement">提交補充</button>
       </view>
     </view>
-  </view>
-</scroll-view>
+  </scroll-view>
+</view>

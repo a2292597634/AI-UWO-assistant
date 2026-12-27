@@ -171,7 +171,9 @@ describe('trade detail page markup', () => {
     expect(detailWxml).toContain('中國大陸時間')
     expect(detailWxml).toContain('09:00')
     expect(detailWxml).not.toContain('scroll-x')
-    expect(detailWxml).not.toContain('<scroll-view')
+    expect(detailWxml.match(/<scroll-view\b[^>]*>/g)).toEqual([
+      '<scroll-view class="trade-detail__scroll" scroll-y>',
+    ])
     expect(detailWxss).toMatch(/repeat\(12/)
     expect(detailWxss).not.toMatch(/overflow-x\s*:\s*auto/)
     expect(detailWxss).not.toMatch(/min-width\s*:\s*900px/)
