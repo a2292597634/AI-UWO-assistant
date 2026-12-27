@@ -97,20 +97,22 @@
 
   <block wx:if="{{copyOptions.length}}">
     <view class="config-unsaved-guard__mask" bindtap="onCopyTargetsCancel"></view>
-    <view class="config-unsaved-guard__dialog battle-copy" role="dialog" aria-label="複製目標">
-      <text class="config-unsaved-guard__title">複製{{currentShip.label}}目標</text>
-      <text class="target-panel__notice">請選擇目的船。確認後將替換所選船的全部目標技能與等級，保留人員及鎖定。</text>
-      <view class="battle-range__options">
-        <button wx:for="{{copyOptions}}" wx:key="id" class="ui-button ui-button--secondary battle-range__ship battle-copy__ship-{{index}} {{item.selected ? 'battle-range__ship--selected' : ''}}"
-          aria-role="checkbox" aria-checked="{{item.selected}}" data-id="{{item.id}}" bindtap="onCopyTargetToggle">
-          {{item.selected ? '✓ ' : ''}}{{item.label}}
-        </button>
+    <scroll-view scroll-y class="config-unsaved-guard__dialog battle-copy" role="dialog" aria-label="複製目標">
+      <view class="battle-copy__content">
+        <text class="config-unsaved-guard__title">複製{{currentShip.label}}目標</text>
+        <text class="target-panel__notice">請選擇目的船。確認後將替換所選船的全部目標技能與等級，保留人員及鎖定。</text>
+        <view class="battle-range__options">
+          <button wx:for="{{copyOptions}}" wx:key="id" class="ui-button ui-button--secondary battle-range__ship battle-copy__ship-{{index}} {{item.selected ? 'battle-range__ship--selected' : ''}}"
+            aria-role="checkbox" aria-checked="{{item.selected}}" data-id="{{item.id}}" bindtap="onCopyTargetToggle">
+            {{item.selected ? '✓ ' : ''}}{{item.label}}
+          </button>
+        </view>
+        <view class="battle-copy__actions">
+          <button class="ui-button ui-button--secondary" bindtap="onCopyTargetsCancel">取消</button>
+          <button class="ui-button ui-button--primary" disabled="{{!copyCount}}" bindtap="onCopyTargetsConfirm">確認替換{{copyCount ? ' ' + copyCount + ' 艘' : ''}}</button>
+        </view>
       </view>
-      <view class="battle-copy__actions">
-        <button class="ui-button ui-button--secondary" bindtap="onCopyTargetsCancel">取消</button>
-        <button class="ui-button ui-button--primary" disabled="{{!copyCount}}" bindtap="onCopyTargetsConfirm">確認替換{{copyCount ? ' ' + copyCount + ' 艘' : ''}}</button>
-      </view>
-    </view>
+    </scroll-view>
   </block>
 
   <config-conflict-modal

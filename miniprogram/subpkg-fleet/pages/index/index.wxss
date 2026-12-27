@@ -451,8 +451,11 @@
 
 .battle-copy {
   width: 650rpx;
+  height: 520rpx;
   max-height: calc(100vh - var(--uwo-space-12) - env(safe-area-inset-bottom));
-  overflow-y: auto;
+}
+
+.battle-copy__content {
   padding: var(--uwo-space-6);
 }
 

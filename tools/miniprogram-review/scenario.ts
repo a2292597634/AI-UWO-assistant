@@ -164,9 +164,20 @@ const parseStep = (value: unknown, index: number): ReviewStep => {
       rejectUnknownKeys(record, ['action', 'distance'], `步骤 ${index + 1}`)
       return { action, distance: expectDistance(record.distance) }
     case 'scrollElement':
-      rejectUnknownKeys(record, ['action', 'selector', 'distance'], `步骤 ${index + 1}`)
+      rejectUnknownKeys(
+        record,
+        ['action', 'selector', 'distance', 'expectEdge'],
+        `步骤 ${index + 1}`,
+      )
+      if (
+        record.expectEdge !== undefined &&
+        record.expectEdge !== 'top' &&
+        record.expectEdge !== 'bottom'
+      )
+        throw new Error('捲動邊界只接受 top 或 bottom')
       return {
         action,
+        ...(record.expectEdge ? { expectEdge: record.expectEdge } : {}),
         selector: expectSelector(record.selector),
         distance: expectDistance(record.distance),
       }

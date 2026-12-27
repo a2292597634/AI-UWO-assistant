@@ -1,3 +1,7 @@
+.trade-detail__scroll {
+  height: 100vh;
+}
+
 .trade-detail {
   --uwo-color-trade-peak: #156137;
   --uwo-color-trade-peak-bg: #c6e9cd;

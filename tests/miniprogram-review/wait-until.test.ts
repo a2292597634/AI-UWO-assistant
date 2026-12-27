@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  createAutomatorAdapter,
   isDevToolsConnectionError,
   type ReviewAdapter,
 } from '../../tools/miniprogram-review/adapter'
@@ -335,5 +336,40 @@ describe('waitUntil 相容性與有界等待', () => {
     expect(html).toContain('最後觀察值')
     expect(html).toContain('倉庫門禁')
     expect(report.status).toBe('failed')
+  })
+})
+
+describe('長內容捲動邊界', () => {
+  const step = { action: 'scrollElement', selector: '.list', distance: 30000, expectEdge: 'bottom' }
+  it('場景只接受頂端和底端，透過 SDK 讀取實際位置', async () => {
+    expect(parseScenario(input([step])).steps[0]).toEqual(step)
+    expect(() => parseScenario(input([{ ...step, expectEdge: 'other' }]))).toThrow()
+    const element = {
+      size: async () => ({ width: 390, height: 753.3 }),
+      property: async (name: string) => (name === 'scrollTop' ? 1120.7 : 0),
+      scrollHeight: async () => 1874,
+    }
+    const sdk = createAutomatorAdapter({
+      currentPage: async () => ({ $: async () => element }),
+    } as never)
+    expect(await sdk.readScroll?.('.list')).toEqual({ top: 1120.7, viewport: 753.3, content: 1874 })
+  })
+  it.each([
+    ['bottom', 1120.7, 1874, 'passed'],
+    ['bottom', 0, 1874, 'failed'],
+    ['bottom', 0, 753, 'failed'],
+    ['top', 0, 1874, 'passed'],
+    ['top', 1120.7, 1874, 'failed'],
+  ] as const)('%s，位置 %s，內容 %s → %s', async (expectEdge, top, content, expected) => {
+    vi.useFakeTimers()
+    const result = runScenario(
+      adapter({ readScroll: async () => ({ top, content, viewport: 753.3 }) }),
+      parseScenario(
+        input([{ ...step, expectEdge, distance: expectEdge === 'top' ? -30000 : 30000 }]),
+      ),
+      { outputDir: 'C:/review/run' },
+    )
+    await vi.advanceTimersByTimeAsync(6000)
+    expect((await result).status).toBe(expected)
   })
 })

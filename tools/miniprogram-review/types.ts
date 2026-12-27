@@ -41,7 +41,7 @@ export type ReviewStep =
   | { action: 'input'; selector: string; value: string }
   | { action: 'clearInput'; selector: string }
   | { action: 'scrollPage'; distance: number }
-  | { action: 'scrollElement'; selector: string; distance: number }
+  | { action: 'scrollElement'; selector: string; distance: number; expectEdge?: 'top' | 'bottom' }
   | { action: 'waitFor'; selector: string; timeoutMs?: number }
   | { action: 'waitFor'; durationMs: number }
   | { action: 'waitUntil'; condition: ReviewWaitCondition; timeoutMs?: number }

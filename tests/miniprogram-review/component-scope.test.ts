@@ -247,3 +247,29 @@ it('名鑑篩選浮層消失無須遍歷每個技能圖示，配隊預覽優先�
   page.path = 'pages/adventure-fleet/index'
   expect(await adapter.queryElement('.result-preview-sheet__title')).toBe(true)
 })
+
+it('滿編艦隊讀取分享圖位置直接定位實例，不遍歷每個航海士', async () => {
+  const target = {
+    property: async () => 2100,
+    size: async () => ({ width: 366, height: 475 }),
+    scrollHeight: async () => 2575,
+  }
+  const host = {
+    nodeId: 55,
+    $$: async (selector: string) => (selector === '.fleet-share-preview__content' ? [target] : []),
+  }
+  const adapter = createAutomatorAdapter({
+    currentPage: async () => ({
+      path: 'subpkg-fleet/pages/index/index',
+      $$: async (selector: string) => {
+        if (selector === '*') throw new Error('不應遍歷全部元件')
+        return selector === '#fleet-share-preview' ? [host] : []
+      },
+    }),
+  } as never)
+  expect(await adapter.readScroll?.('.fleet-share-preview__content')).toEqual({
+    top: 2100,
+    viewport: 475,
+    content: 2575,
+  })
+})

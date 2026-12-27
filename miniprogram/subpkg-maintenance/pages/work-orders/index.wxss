@@ -169,12 +169,15 @@
   position: relative;
   box-sizing: border-box;
   width: 100%;
+  height: calc(940rpx + env(safe-area-inset-bottom));
   max-height: 88vh;
-  padding: var(--uwo-space-4) var(--uwo-space-4)
-    calc(var(--uwo-space-4) + env(safe-area-inset-bottom));
-  overflow-y: auto;
   background: var(--uwo-color-surface);
   border-radius: var(--uwo-radius-card) var(--uwo-radius-card) 0 0;
+}
+
+.supplement-sheet__content {
+  padding: var(--uwo-space-4) var(--uwo-space-4)
+    calc(var(--uwo-space-4) + env(safe-area-inset-bottom));
 }
 
 .supplement-textarea,

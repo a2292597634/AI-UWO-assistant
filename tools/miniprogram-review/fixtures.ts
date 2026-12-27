@@ -5,6 +5,7 @@ import type { ReviewAdapter } from './adapter'
 export const REVIEW_FIXTURE_NAMES = [
   'ownership',
   'fleet-config-load',
+  'fleet-full',
   'fleet-ad',
   'fleet-guest',
   'error-report-review',
@@ -69,7 +70,8 @@ const fleetLoadFixture = `
         return new Promise(function(resolve){setTimeout(function(){resolve({result:{ok:false,code:'invalid-state',message:'配置資料無效'}});},10000);});
       if(data.action==='loadConfig' && data.configId===good.configId){
         var ships=Array.from({length:7},function(_,i){return {id:'ship-'+(i+1),label:(i+1)+'號船',mode:'auto',officerIds:[],targets:[],lockedOfficerIds:[],removedOfficerIds:[],needsReview:false};});
-        ships[0].officerIds=['officer_chast089','officer_chast093','officer_chast095'];
+        if(name==='fleet-full') ships.forEach(function(ship,i){ship.officerIds=roster.slice(i*11,(i+1)*11);});
+        else ships[0].officerIds=['officer_chast089','officer_chast093','officer_chast095'];
         if(data.scope==='adventure') ships[0].targets=[{id:'explore',skillId:'skill_skill200921',targetLevel:1},{id:'observe',skillId:'skill_skill200881',targetLevel:1}];
         return Promise.resolve(success(Object.assign({},good,{schemaVersion:1,createdAt:stamp,fleetState:{ships:ships,bannedOfficerIds:[]}})));
       }
@@ -144,7 +146,7 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
   return `function () {
     var name = '${name}';
     var nativeApp = typeof wx.getAccountInfoSync === 'function' && wx.getAccountInfoSync().miniProgram.appId === 'wxd0bc7afdc9cd334a';
-    if(!nativeApp&&['fleet-guest','fleet-ad','coupon-retry','error-report-conflict','error-report-retry','coupon-recovery','notice-connection','report-connection','notice-public-detail'].indexOf(name)>=0)throw new Error('此驗收僅限隔離的新端');
+    if(!nativeApp&&['fleet-full','fleet-guest','fleet-ad','coupon-retry','error-report-conflict','error-report-retry','coupon-recovery','notice-connection','report-connection','notice-public-detail'].indexOf(name)>=0)throw new Error('此驗收僅限隔離的新端');
     if (nativeApp && name !== 'ownership' && (!wx.cloud || typeof wx.cloud.init !== 'function')) throw new Error('共享連線尚未支援安全 fixture，禁止開啟目標頁');
     if (!wx.cloud || typeof wx.cloud.callFunction !== 'function') throw new Error('缺少可替代的 cloud API');
     if (wx.__uwoReviewFixture) throw new Error('前次 fixture 尚未恢復');

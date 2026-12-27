@@ -459,6 +459,7 @@ const needsSdk = (scenarios: ReviewScenario[], fixture?: ReviewFixtureName): boo
     (scenario) =>
       !!scenario.fixture ||
       scenario.steps.some((step) => {
+        if (step.action === 'scrollElement' && step.expectEdge) return true
         const selector =
           'selector' in step
             ? step.selector

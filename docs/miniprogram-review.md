@@ -60,9 +60,13 @@ npm run devtools:changed -- --mode final --summary "目录页布局最终验收"
 ```powershell
 npm run devtools:run -- --scenario battle-fleet-share
 npm run devtools:run -- --scenario adventure-fleet-share
+npm run devtools:run -- --scenario battle-full
+npm run devtools:run -- --scenario trade-long
 ```
 
-战鬥与冒險分享场景会点击配置栏分享、等待生成图片、检查预览可见性、截取顶部与底部，并滚动分享预览内容。修改
+戰鬥與冒險的基本分享場景檢查預覽首屏。另用 battle-full 載入七艘各十一人的隔離配置，trade-long 開啟特納拉克的十七港月份表。兩者都保留首屏、中段、底端與回頂截圖。scrollElement 設定 expectEdge 為 bottom 或 top 時，SDK 必須連續兩次量到內容高於視口、位置距指定邊界不超過一像素。此檢查驗證程式捲動，手勢另以開發者工具座標觸摸或手機核對。
+
+修改
 `fleet-share-renderer`、`fleet-share-layout`、海圖／航海裝飾来源或其 UI recipe 时，`devtools:changed` 会自动选中这两个入口；
 只修改数据或文档时则不会打开开发者工具。
 

@@ -755,7 +755,7 @@ describe('Task 4 航海士操作共享元件契約', () => {
     expect(wxss).toMatch(/\.officer-action-sheet__action\s*\{[\s\S]*margin:\s*0/)
     expect(wxss).toMatch(/\.officer-action-sheet__mask\s*\{[\s\S]*position\s*:\s*fixed/)
     expect(wxss).toMatch(
-      /\.officer-action-sheet__panel\s*\{[\s\S]*max-height\s*:\s*82vh[\s\S]*overflow\s*:\s*hidden/,
+      /\.officer-action-sheet__panel\s*\{[\s\S]*\sheight\s*:\s*calc\([^}]*max-height\s*:\s*82vh/,
     )
     expect(wxss).toMatch(/padding-bottom\s*:\s*calc\([^;]*env\(safe-area-inset-bottom\)\)/)
     expect(wxss).toContain('var(--uwo-shadow-sheet)')

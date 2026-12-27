@@ -3,7 +3,10 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 
 import { buildTradePortMatrix } from '../../miniprogram/subpkg-trade/domain/trade-season'
-import { getTradeReference } from '../../miniprogram/subpkg-trade/runtime/trade-data-store'
+import {
+  getTradeGoods,
+  getTradeReference,
+} from '../../miniprogram/subpkg-trade/runtime/trade-data-store'
 import { getTradeDetail } from '../../miniprogram/subpkg-trade/runtime/trade-detail-store'
 
 const readWorkspaceFile = (filePath: string): string =>
@@ -40,8 +43,23 @@ describe('trade feature integration contract', () => {
     })
     expect(homeSource).toContain("id: 'trade-goods'")
     expect(homeSource).toContain("route: '/subpkg-trade/pages/index/index'")
-    expect(detailWxml).not.toContain('<scroll-view')
+    expect(detailWxml).toContain('<scroll-view class="trade-detail__scroll" scroll-y>')
+    expect(detailWxml).not.toContain('scroll-x')
     expect(detailWxss).not.toMatch(/overflow-x\s*:\s*auto/)
+  })
+
+  it('長頁驗收使用最多固定港口的交易品，各港均有十二個月份', () => {
+    const scenario = JSON.parse(
+      readWorkspaceFile('tools/miniprogram-review/scenarios/trade-long.json'),
+    )
+    const id = new URL(scenario.entry, 'https://example.invalid').searchParams.get('id')
+    const detail = getTradeDetail(id!)
+    const rows = buildTradePortMatrix(detail!, getTradeReference(), 12)
+    expect(rows.length).toBe(Math.max(...getTradeGoods().map((item) => item.salesPortCount)))
+    expect(rows).toHaveLength(17)
+    expect(rows[0]?.portName).toBe('泗水')
+    expect(rows[rows.length - 1]?.portName).toBe('和魯')
+    expect(rows.every((row) => row.months.length === 12)).toBe(true)
   })
 
   it('projects the real wine record into a complete twelve-month port matrix', () => {

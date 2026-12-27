@@ -1,0 +1,73 @@
+{
+  "name": "特納拉克十七港往返",
+  "entry": "/subpkg-trade/pages/detail/index?id=trade1229",
+  "watchPaths": ["miniprogram/subpkg-trade/pages/detail/"],
+  "state": "normal",
+  "devices": ["iphone-small", "iphone-standard", "android-large"],
+  "steps": [
+    {
+      "action": "waitFor",
+      "selector": ".trade-port-card",
+      "timeoutMs": 30000
+    },
+    {
+      "action": "assertText",
+      "selector": ".trade-detail__title",
+      "contains": "特納拉克"
+    },
+    {
+      "action": "assertText",
+      "selector": ".trade-matrix",
+      "contains": "和魯"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 600
+    },
+    {
+      "action": "screenshot",
+      "name": "trade-long-top"
+    },
+    {
+      "action": "scrollElement",
+      "selector": ".trade-detail__scroll",
+      "distance": 400
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 700
+    },
+    {
+      "action": "screenshot",
+      "name": "trade-long-middle"
+    },
+    {
+      "action": "scrollElement",
+      "selector": ".trade-detail__scroll",
+      "distance": 30000,
+      "expectEdge": "bottom"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 700
+    },
+    {
+      "action": "screenshot",
+      "name": "trade-long-bottom"
+    },
+    {
+      "action": "scrollElement",
+      "selector": ".trade-detail__scroll",
+      "distance": -30000,
+      "expectEdge": "top"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 700
+    },
+    {
+      "action": "screenshot",
+      "name": "trade-long-top-again"
+    }
+  ]
+}

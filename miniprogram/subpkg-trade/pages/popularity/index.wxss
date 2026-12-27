@@ -808,13 +808,16 @@
 .major-event-detail {
   position: relative;
   width: 100%;
+  height: calc(710rpx + env(safe-area-inset-bottom));
   max-height: 84vh;
-  overflow-y: auto;
-  padding: var(--uwo-space-3) var(--uwo-space-6)
-    calc(var(--uwo-space-6) + env(safe-area-inset-bottom));
   border-radius: var(--uwo-radius-sheet) var(--uwo-radius-sheet) 0 0;
   background-color: var(--uwo-color-surface);
   box-shadow: var(--uwo-shadow-sheet);
+}
+
+.major-event-detail__content {
+  padding: var(--uwo-space-3) var(--uwo-space-6)
+    calc(var(--uwo-space-6) + env(safe-area-inset-bottom));
 }
 
 .major-event-detail__watermark {
