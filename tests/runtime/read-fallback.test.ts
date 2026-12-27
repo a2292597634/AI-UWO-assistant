@@ -15,36 +15,35 @@ it('隨版關閉個別複用，公用內容不落盤且私人先前的結果不�
   vi.setSystemTime(new Date('2026-12-20T09:20:00+08:00'))
   const topics: string[] = []
   const setStorageSync = vi.fn()
-  const fn = vi.fn(async ({ name, data }: { name: string; data: { action: string } }) => {
-    topics.push(name + '/' + data.action)
-    const values: Record<string, unknown> = {
-      authenticate: { authenticated: true },
-      listMyConfigs: [],
-      status: { templateId: 'fixture-template-00000001', state: 'idle', revision: 3 },
-      list: name === 'game-announcements' ? { items: [], nextCursor: null } : { subscriptions: [] },
-      getBatchConfig: {
-        enabled: true,
-        reason: null,
-        adUnitId: 'ad',
-        templates: [10800, 3600, 600].map((leadSeconds, i) => ({
-          leadSeconds,
-          templateId: 'i' + i,
-          title: '時間' + i,
-        })),
-      },
-    }
-    return { result: { ok: true, data: values[data.action] } }
-  })
-  vi.stubGlobal('wx', {
-    request: ({ url, success }: { url: string; success: (response: unknown) => void }) => {
+  const fn = vi.fn(
+    async ({ name, data }: { name: string; data: { action: string; file?: string } }) => {
+      topics.push(name + '/' + data.action)
       const version = 'a'.repeat(64)
-      success({
-        statusCode: 200,
-        data: url.includes('version.json')
-          ? { schema: 1, current: version, previous: null, withdrawn: [], at: Date.now() }
-          : { version, items: [] },
-      })
+      const values: Record<string, unknown> = {
+        snapshot:
+          data.file === 'version.json'
+            ? { schema: 1, current: version, previous: null, withdrawn: [], at: Date.now() }
+            : { version, items: [] },
+        authenticate: { authenticated: true },
+        listMyConfigs: [],
+        status: { templateId: 'fixture-template-00000001', state: 'idle', revision: 3 },
+        list:
+          name === 'game-announcements' ? { items: [], nextCursor: null } : { subscriptions: [] },
+        getBatchConfig: {
+          enabled: true,
+          reason: null,
+          adUnitId: 'ad',
+          templates: [10800, 3600, 600].map((leadSeconds, i) => ({
+            leadSeconds,
+            templateId: 'i' + i,
+            title: '時間' + i,
+          })),
+        },
+      }
+      return { result: { ok: true, data: values[data.action] } }
     },
+  )
+  vi.stubGlobal('wx', {
     cloud: { init: vi.fn(), callFunction: fn },
     getStorageSync: vi.fn(),
     setStorageSync,

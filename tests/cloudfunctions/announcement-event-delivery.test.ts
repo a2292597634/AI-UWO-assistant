@@ -51,14 +51,35 @@ function setup() {
       revision: 1,
       ...extra,
     })
-  const collection = vi.fn((name: string) => {
+  const remove = Symbol('remove')
+  const collection = vi.fn((name: string): RecordData => {
     if (name !== 'game_announcement_subscriptions') throw Error('只讀授權集合')
     return {
       doc: (key: string) => ({
         get: async () => ({ data: rows.get(key) }),
         set: async ({ data }: { data: RecordData }) => rows.set(key, data),
       }),
+      add: async ({ data }: { data: RecordData }) => {
+        const key = String(data._id)
+        if (rows.has(key)) throw Error('duplicate')
+        rows.set(key, data)
+        return { _id: key }
+      },
       where: (condition: RecordData) => ({
+        update: async ({ data }: { data: RecordData }) =>
+          db.runTransaction(() => {
+            const id = String(condition._id)
+            const current = rows.get(id)
+            if (
+              !current ||
+              Object.entries(condition).some(([k, v]) => k !== '_id' && current[k] !== v)
+            )
+              return { stats: { updated: 0 } }
+            const merged = { ...current, ...data }
+            for (const key of Object.keys(merged)) if (merged[key] === remove) delete merged[key]
+            rows.set(id, merged)
+            return { stats: { updated: 1 } }
+          }),
         orderBy() {
           return this
         },
@@ -85,6 +106,7 @@ function setup() {
   const db = {
     collection,
     command: {
+      remove: () => remove,
       gt: (min: number) => (n: number) => n > min,
       in: (values: unknown[]) => (value: unknown) => values.includes(value),
       lt: (max: number) => (n: number) => n < max,
@@ -358,4 +380,12 @@ it('第一次讀訂閱清單已失敗可標記為未開始，進入交易後不�
   f.send.mockRejectedValueOnce(Error('傳輸中斷'))
   expect((await f.run([edit])).notStarted).not.toBe(true)
   expect(f.send).toHaveBeenCalledTimes(1)
+})
+
+it('兩名投遞者讀到同一份舊授權時，條件寫入只准一個人發送', async () => {
+  const f = setup()
+  f.add('once', { includeUpdates: true })
+  await Promise.all([f.run([news]), f.run([news])])
+  expect(f.send).toHaveBeenCalledTimes(1)
+  expect(f.rows.get('once')).toMatchObject({ state: 'sent', openid: '', revision: 3 })
 })

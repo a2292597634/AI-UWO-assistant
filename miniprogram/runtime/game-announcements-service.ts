@@ -14,7 +14,7 @@ import {
 import { CLOUDBASE_ENV_ID } from './cloudbase-config'
 import { fleetShareRoutes } from '../contracts/fleet-share'
 import { foreground, inVisit, localReadOptions } from './foreground'
-import { callSharedCloudFunction } from './shared-cloud-client'
+import { callSharedCloudFunction, retryCloudInitialization } from './shared-cloud-client'
 
 export interface AnnouncementCursor {
   id: string
@@ -155,9 +155,20 @@ export class NewsReadError extends Error {
     super(reason === 'missing' ? '找不到這則公告' : '暫時無法取得公告，請再試一次')
   }
 }
+class ReplacedSnapshot extends Error {}
 async function request(data: Record<string, unknown>): Promise<unknown> {
+  const fileId =
+    typeof data.file === 'string' ? /^articles\/(\d{19})-/.exec(data.file)?.[1] : undefined
+  const invalidate = data.action === 'snapshot' ? captureInvalidation(fileId ?? '') : undefined
   const { result } = await callSharedCloudFunction({ name: 'game-announcements', data })
   if (!isRecord(result) || result.ok !== true) {
+    if (isRecord(result) && result.code === 'WITHDRAWN' && fileId) {
+      invalidate?.(true)
+      throw new NewsReadError('missing')
+    }
+    if (isRecord(result) && result.code === 'REPLACED' && data.action === 'snapshot')
+      throw new ReplacedSnapshot()
+    if (isRecord(result) && result.code === 'FORBIDDEN') invalidate?.(false)
     if (isRecord(result) && result.code === 'NOT_FOUND') throw new NewsReadError('missing')
     if (isRecord(result) && result.code === 'FORBIDDEN') throw new NewsReadError('denied')
     throw new NewsReadError('unavailable')
@@ -165,42 +176,27 @@ async function request(data: Record<string, unknown>): Promise<unknown> {
   return result.data
 }
 
-function announcementPath(path: string) {
-  if (
-    !/^(?:version(?:\.previous)?\.json\?t=\d{1,15}|(?:list|search)-[a-f0-9]{64}\.json|articles\/\d{19}-[a-f0-9]{64}\.json)$/.test(
-      path,
-    )
-  )
-    throw new NewsReadError('denied')
-  return path
-}
-function staticFile(path: string): Promise<unknown> {
+// 限既有公告服務轉交可見的靜態檔案，避免網路直連 PG 存儲網關觸發元資料讀取。
+async function staticFile(file: string): Promise<unknown> {
   try {
     if (wx.getAccountInfoSync().miniProgram.appId !== 'wxd0bc7afdc9cd334a') throw Error()
   } catch {
-    return Promise.reject(new NewsReadError('denied'))
+    throw new NewsReadError('denied')
   }
-  return new Promise((resolve, reject) => {
-    wx.request({
-      url:
-        'https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/announcements/v1/' +
-        announcementPath(path),
-      method: 'GET',
-      timeout: 8000,
-      success(res) {
-        if (res.statusCode === 200) resolve(res.data)
-        else
-          reject(
-            new NewsReadError(
-              res.statusCode === 403 || res.statusCode === 401 ? 'denied' : 'unavailable',
-            ),
-          )
-      },
-      fail() {
-        reject(new NewsReadError('unavailable'))
-      },
-    })
-  })
+  return limitedRead(request({ action: 'snapshot', file }))
+}
+async function limitedRead<T>(job: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      job,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new NewsReadError('unavailable')), 12000)
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 export async function listAnnouncements(
@@ -209,9 +205,20 @@ export async function listAnnouncements(
   force = false,
 ): Promise<ReturnType<typeof decodeList>> {
   if (keyword.length > 80 || (cursor !== null && !isCursor(cursor))) throw Error('公告查詢無效')
+  if (force) await limitedRead(retryCloudInitialization())
   const { index, staleAt, at: checkedAt } = await readCatalog(staticFile, force)
   const key = keyword.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
-  const source = key ? await searchCatalog(staticFile, index, key) : index.items
+  let source = index.items
+  if (key) {
+    try {
+      source = await searchCatalog(staticFile, index, key)
+    } catch (error) {
+      if (!(error instanceof ReplacedSnapshot)) throw error
+      ensureCurrentCatalog(index)
+      if (force) throw new NewsReadError('unavailable')
+      return listAnnouncements(keyword, cursor, true)
+    }
+  }
   ensureCurrentCatalog(index)
   const rows = cursor
     ? source.filter(
@@ -256,13 +263,22 @@ export function decodeList(response: unknown): {
 
 export async function getAnnouncement(id: string, force = false): Promise<AnnouncementDetail> {
   if (!isAnnouncementId(id) || announcementWithdrawn(id)) throw new NewsReadError('missing')
+  if (force) await limitedRead(retryCloudInitialization())
   const { index, staleAt, at: checkedAt } = await readCatalog(staticFile, force)
   const row = index.items.find((item) => item.id === id)
   if (!row) throw new NewsReadError(staleAt ? 'unavailable' : 'missing')
-  const doc = decodeArticle(
-    id,
-    await staticFile('articles/' + id + '-' + row.contentRevision + '.json'),
-  )
+  let doc: AnnouncementDetail
+  try {
+    doc = decodeArticle(
+      id,
+      await staticFile('articles/' + id + '-' + row.contentRevision + '.json'),
+    )
+  } catch (error) {
+    if (!(error instanceof ReplacedSnapshot)) throw error
+    ensureCurrentCatalog(index)
+    if (force) throw new NewsReadError('unavailable')
+    return getAnnouncement(id, true)
+  }
   if (announcementWithdrawn(id)) throw new NewsReadError('missing')
   ensureCurrentCatalog(index)
   if (

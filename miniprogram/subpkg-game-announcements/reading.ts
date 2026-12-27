@@ -227,6 +227,8 @@ function createReader(active: () => boolean, listeners: Set<Listener>, epoch: nu
         shelf.put(key, result)
         return { ...result, hint: '' }
       } catch (error) {
+        if (active() && key.startsWith('a') && announcementWithdrawn(key.slice(1)))
+          throw new NewsReadError('missing')
         ensureCurrent()
         if (unavailable(error)) {
           invalidate(key.startsWith('a') ? key.slice(1) : '', error)

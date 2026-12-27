@@ -1,7 +1,7 @@
 // 僅供開發者工具。用固定公開圖片和合成的測試文字驗收，不要求雲端已完成切換。
 export const announcementFiles = String.raw`
     if(!nativeApp)throw new Error('請使用隔離的新端');
-    var newsRoot='https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/announcements/v1/';
+
     var version='a'.repeat(64), revisionId='b'.repeat(64), newsAttempts=0;
     var news=Array.from({length:20},function(_,i){
       var key=i===0?'1796885370428028800':i===1?'1761810727906002495':'17968853704280288'+(99-i);
@@ -19,12 +19,10 @@ export const announcementFiles = String.raw`
       p('維護期間將暫停登入。完成後請重新啟動遊戲。'),p('注意事項'),
       p('如有調整，請以最新公告為準。'),p('若已進入遊戲，請提前結束戰鬥並確認艦隊狀態。'),
       p('感謝各位提督的耐心等候。')];
-    isolate('request',function(input){
-      var url=input.url||'';
-      if(input.method!=='GET'||url.indexOf(newsRoot)!==0)return input.fail({});
-      var path=url.slice(newsRoot.length), value;
-      if(/^version\.json\?t=\d+$/.test(path)){
-        if(name==='notice-connection'&&newsAttempts++===0)return input.fail({});
+    newsSnapshot=function(path){
+      var value;
+      if(path==='version.json'){
+        if(name==='notice-connection'&&newsAttempts++===0)return failure('UNAVAILABLE');
         value={schema:1,current:version,previous:null,at:1796889600000,withdrawn:[]};
       }else if(path==='list-'+version+'.json')value={version:version,items:news};
       else if(path==='search-'+version+'.json')value={version:version,items:news.map(function(row){return {id:row.id,text:row.title};})};
@@ -32,7 +30,6 @@ export const announcementFiles = String.raw`
         var item=news.find(function(row){return path==='articles/'+row.id+'-'+revisionId+'.json';});
         if(item)value=Object.assign({},item,{body:item.id==='1761810727906002495'?[table]:sample});
       }
-      if(!value)return input.fail({});
-      input.success({statusCode:200,data:clone(value)});
-    });
+      return value?success(value):failure('UNAVAILABLE');
+    };
 `

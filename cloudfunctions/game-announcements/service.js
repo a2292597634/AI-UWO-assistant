@@ -66,11 +66,29 @@ function createService(repository) {
         codes.set(scene, buffer.toString('base64'))
       }
       return success({ base64: codes.get(scene) })
-    } catch {
+    } catch (error) {
+      if (error?.code === 'COS_DENIED') return { ok: false, code: 'FORBIDDEN' }
       return { ok: false, code: 'CODE_UNAVAILABLE' }
     }
   }
   return async function main(event) {
+    if (event?.action === 'snapshot') {
+      if (
+        typeof event.file !== 'string' ||
+        Object.keys(event).some(
+          (key) => !['action', 'file', 'userInfo', 'tcbContext'].includes(key),
+        )
+      )
+        return invalid()
+      try {
+        const value = await repository.snapshot(event.file)
+        return value ? success(value) : { ok: false, code: 'NOT_FOUND' }
+      } catch (error) {
+        if (error?.code === 'COS_DENIED') return { ok: false, code: 'FORBIDDEN' }
+        if (['WITHDRAWN', 'REPLACED'].includes(error?.code)) return { ok: false, code: error.code }
+        return { ok: false, code: 'UNAVAILABLE' }
+      }
+    }
     if (event?.action === 'shareCode') return shareCode(event)
     if (event?.action === 'detail') {
       if (!validId(event.id)) return invalid()

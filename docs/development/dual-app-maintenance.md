@@ -61,6 +61,8 @@ git ls-remote --symref origin HEAD refs/heads/main
 
 - 2026-12-27 依 [D-0019](../../DECISIONS.md#d-0019) 授權公告候選。只允許新端 `miniprogram/runtime/game-announcements-service.ts` 透過 `wx.request` GET 固定 `https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/announcements/v1/` 下的當前／上次版本指標、清單、搜尋及單篇 JSON。不得夾帶身分、搜尋詞、授權或請求內容，不擴充其他 API。固定路徑以掃描器和測試共同核對。仍透過既有共用服務辦理訂閱及制碼。此為讀取程式範圍，伺服器寫入權限、部署及開放推送另驗另授權。
 
+- 2026-12-27 [D-0020](../../DECISIONS.md#d-0020) 調整候選。移除上條 wx.request 例外及直連程式碼。公告列表、正文、搜尋與版本探測透過原有 game-announcements 函數只讀轉發。兩個目錄都維持私有，手機不得讀取私有發布狀態。只在服務端用角色臨時憑據取得限定物件，權限不足時不得降級查庫。
+
 ## 歷史雙端維護記錄
 
 以下保留原文及本機路徑修訂，用於追溯；「兩端維護／同步／上傳」等歷史操作由上述新規則取代，不作目前授權。
