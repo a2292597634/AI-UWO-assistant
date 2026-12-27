@@ -22,7 +22,7 @@ function setup() {
   const put = vi.fn(async (path: string, data: unknown) => {
     files.set(path, structuredClone(data))
   })
-  const store = { get, put }
+  const store = { get, put, claim: async () => {} }
   return {
     files,
     store,
@@ -356,5 +356,34 @@ it('改稿尚未觸及訂閱庫即缺票，後續還原不產生通知', async (
   await f.run()
   f.rows.set(id, article(id))
   expect(await f.run(now + 1800000)).toMatchObject({ queued: 0 })
+  expect(f.deliver).toHaveBeenCalledTimes(1)
+})
+
+it('空輪不爭用跨實例發布權，只有發現新稿後才嘗試。另一輪持有時不發布清單、不投遞', async () => {
+  const f = await initialized()
+  const claim = vi.fn(async () => {
+    throw Error('其他實例仍在發布')
+  })
+  Object.assign(f.store, { claim })
+  await f.run()
+  expect(claim).not.toHaveBeenCalled()
+  const before = await f.store.get('version.json')
+  f.rows.set(id, article(id, '改稿'))
+  await expect(f.run(now + 1800000)).rejects.toThrow('其他實例')
+  expect(claim).toHaveBeenCalled()
+  expect(await f.store.get('version.json')).toEqual(before)
+  expect(f.deliver).not.toHaveBeenCalled()
+})
+it('重入已啟動的未完成待辦仍先取得發布權才能查詢訂閱', async () => {
+  const f = await initialized()
+  f.rows.set(id, article(id, '改稿'))
+  f.deliver.mockResolvedValueOnce({ complete: false })
+  expect(await f.run()).toMatchObject({ queued: 1 })
+  Object.assign(f.store, {
+    claim: async () => {
+      throw Error('正在處理')
+    },
+  })
+  await expect(f.run(now + 1800000)).rejects.toThrow('正在處理')
   expect(f.deliver).toHaveBeenCalledTimes(1)
 })

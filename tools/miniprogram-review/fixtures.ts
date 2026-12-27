@@ -148,12 +148,21 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
     if (nativeApp && name !== 'ownership' && (!wx.cloud || typeof wx.cloud.init !== 'function')) throw new Error('共享連線尚未支援安全 fixture，禁止開啟目標頁');
     if (!wx.cloud || typeof wx.cloud.callFunction !== 'function') throw new Error('缺少可替代的 cloud API');
     if (wx.__uwoReviewFixture) throw new Error('前次 fixture 尚未恢復');
+    var newsSnapshot=null;
     var articleSource = name==='notice-public-detail';
     var saved = [], wrappers = [];
     var marker = { name: name, saved: saved, wrappers: wrappers };
     wx.__uwoReviewFixture = marker;
     if (wx.__uwoReviewFixture !== marker) throw new Error('fixture marker 安裝失敗');
-    function replace(target, key, fn) { if(nativeApp&&target===wx){isolate(key,fn);return;} saved.push([target, key, target[key]]); target[key] = fn; wrappers.push([target, key, fn]); if (target[key] !== fn) throw new Error('fixture API 安裝失敗'); }
+    function replace(target, key, fn) {
+      if(key==='callFunction' && typeof newsSnapshot==='function'){
+        var other=fn;
+        fn=function(input){
+          if(input && input.name==='game-announcements' && input.data && input.data.action==='snapshot')return Promise.resolve(newsSnapshot(input.data.file));
+          return other(input);
+        };
+      }
+      if(nativeApp&&target===wx){isolate(key,fn);return;} saved.push([target, key, target[key]]); target[key] = fn; wrappers.push([target, key, fn]); if (target[key] !== fn) throw new Error('fixture API 安裝失敗'); }
     function clone(value) { return JSON.parse(JSON.stringify(value)); }
     function isolate(key, value){
       var desc=Object.getOwnPropertyDescriptor(wx,key);

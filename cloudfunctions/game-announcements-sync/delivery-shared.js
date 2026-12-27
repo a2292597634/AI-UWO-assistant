@@ -80,17 +80,37 @@ function createRepository(db) {
       return data
     },
     read: (id) => readDocument(collection.doc(id), id),
-    transaction: (id, update) =>
-      db.runTransaction(async (transaction) => {
-        const doc = transaction.collection(collectionName).doc(id)
-        const row = await readDocument(doc, id)
-        const next = update(row)
-        if (!next) return row
-        const { _id: _ignored, ...data } = next
-        await doc.set({ data })
+    // 以版本作單筆條件寫入。即使兩個實例同時讀到 pending，也只有成功更新該版者可發送。
+    async transaction(id, update) {
+      const row = await readDocument(collection.doc(id), id)
+      const next = update(row)
+      if (!next) return row
+      const { _id: _ignored, ...data } = next
+      if (!row) {
+        const created = await collection.add({ data: { ...data, _id: id } })
+        if (created?._id !== id) throw Error('公告授權建立回執不明')
         return data
-      }),
+      }
+      const expected = { _id: id, revision: row.revision, state: row.state }
+      if (next.state === 'sending' && next.kind === 'update') expected.includeUpdates = true
+      if (row.state === 'sending' && row.attemptId) expected.attemptId = row.attemptId
+      const patch = { ...data }
+      for (const key of [
+        'attemptId',
+        'attemptedAt',
+        'announcementId',
+        'contentRevision',
+        'kind',
+        'eventKey',
+        'leaseUntil',
+      ]) {
+        if (Object.hasOwn(row, key) && !Object.hasOwn(data, key)) patch[key] = db.command.remove()
+      }
+      const result = await collection.where(expected).update({ data: patch })
+      if (result?.stats?.updated === 1) return data
+      if (result?.stats?.updated !== 0) throw Error('公告授權更新回執不明')
+      return readDocument(collection.doc(id), id)
+    },
   }
 }
-
 module.exports = { appId, sendingLeaseMs, readConfig, readEventConfig, createRepository }

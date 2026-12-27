@@ -17,7 +17,6 @@ if (existsSync(manifestPath)) {
 const findings = findRuntimeNetworkReferences('miniprogram', {
   generatedCdnOrigin,
   generatedAssetPathPrefix,
-  allowStaticAnnouncements: true,
   allowedCloudFunctionFiles: [
     'runtime/shared-cloud-client.ts',
     'runtime/fleet-config-service.ts',

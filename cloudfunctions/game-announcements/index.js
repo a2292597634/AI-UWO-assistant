@@ -5,7 +5,7 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 
 exports.main = createAnnouncementHandler(
   {
-    ...storageReader(cloud),
+    ...storageReader(),
     async createCode(options) {
       const { buffer } = await cloud.openapi.wxacode.getUnlimited(options)
       return buffer

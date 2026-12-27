@@ -348,7 +348,6 @@ describe('Runtime files must remain offline and mini program compatible', () => 
       findRuntimeNetworkReferences(MINIPROGRAM, {
         generatedCdnOrigin: manifest.cdnOrigin,
         generatedAssetPathPrefix: `/${manifest.cloudPathPrefix}/`,
-        allowStaticAnnouncements: true,
         allowedCloudFunctionFiles: [
           'runtime/shared-cloud-client.ts',
           'runtime/fleet-config-service.ts',

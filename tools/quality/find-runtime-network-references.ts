@@ -9,7 +9,6 @@ export interface RuntimeNetworkReference {
 }
 
 export interface RuntimeNetworkScanOptions {
-  allowStaticAnnouncements?: boolean
   generatedCdnOrigin?: string
   generatedAssetPathPrefix?: string
   /** 相對於 miniprogram 根目錄，只允許精確 callFunction 呼叫。 */
@@ -84,60 +83,6 @@ const allowedAssetUrl = (value: string, options: RuntimeNetworkScanOptions): boo
   }
 }
 
-// 只放行一個結構完整、沒有展開或第二個 URL 的靜態公告 GET。
-function announcementOrigin(node: ts.Node) {
-  if (!ts.isPropertyAccessExpression(node) || node.name.text !== 'request' || node.questionDotToken)
-    return
-  const call = node.parent
-  if (
-    !ts.isCallExpression(call) ||
-    call.expression !== node ||
-    call.arguments.length !== 1 ||
-    call.questionDotToken
-  )
-    return
-  const arg = call.arguments[0]
-  if (!ts.isObjectLiteralExpression(arg) || arg.properties.length !== 5) return
-  const fields = new Map<string, ts.Expression>()
-  const callbacks = new Set<string>()
-  for (const prop of arg.properties) {
-    if (!prop.name || !ts.isIdentifier(prop.name)) return
-    if (ts.isMethodDeclaration(prop)) callbacks.add(prop.name.text)
-    else if (ts.isPropertyAssignment(prop)) fields.set(prop.name.text, prop.initializer)
-    else return
-  }
-  const method = fields.get('method'),
-    timeout = fields.get('timeout'),
-    url = fields.get('url')
-  if (
-    !callbacks.has('success') ||
-    !callbacks.has('fail') ||
-    !method ||
-    !ts.isStringLiteral(method) ||
-    method.text !== 'GET' ||
-    !timeout ||
-    !ts.isNumericLiteral(timeout) ||
-    timeout.text !== '8000' ||
-    !url ||
-    !ts.isBinaryExpression(url) ||
-    url.operatorToken.kind !== ts.SyntaxKind.PlusToken
-  )
-    return
-  const { left, right } = url
-  if (
-    !ts.isStringLiteral(left) ||
-    left.text !==
-      'https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/announcements/v1/' ||
-    !ts.isCallExpression(right) ||
-    !ts.isIdentifier(right.expression) ||
-    right.expression.text !== 'announcementPath' ||
-    right.arguments.length !== 1 ||
-    !ts.isIdentifier(right.arguments[0]) ||
-    right.arguments[0].text !== 'path'
-  )
-    return
-  return left
-}
 export const findRuntimeNetworkReferences = (
   root: string,
   options: RuntimeNetworkScanOptions = {},
@@ -159,7 +104,6 @@ export const findRuntimeNetworkReferences = (
         const line = source.getLineAndCharacterOfPosition(position).line + 1
         findings.set(`${line}:${reason}`, { file, line, reason })
       }
-      const approvedOrigins = new Set<ts.Node>()
       const allowedUrlSpans: Array<{ start: number; end: number }> = []
 
       if (scriptExtensions.has(extname(path))) {
@@ -203,13 +147,12 @@ export const findRuntimeNetworkReferences = (
                 : undefined
               : undefined
             const allowed =
-              approvedOrigins.has(node) ||
-              (generatedAssetFile(file) &&
-                ts.isPropertyAssignment(property) &&
-                property.initializer === node &&
-                field !== undefined &&
-                imageFields.has(field) &&
-                allowedAssetUrl(node.text, options))
+              generatedAssetFile(file) &&
+              ts.isPropertyAssignment(property) &&
+              property.initializer === node &&
+              field !== undefined &&
+              imageFields.has(field) &&
+              allowedAssetUrl(node.text, options)
             if (allowed) allowedUrlSpans.push({ start: node.getStart(source), end: node.end })
             // 解析後的字串也要掃描，避免 Unicode 跳脫將 URL 藏於原文之外。
             if (/https?:\/\//.test(node.text) && !allowed) add(node.getStart(source), 'remote URL')
@@ -225,14 +168,7 @@ export const findRuntimeNetworkReferences = (
 
           if (isAccess(node) && ts.isIdentifier(node.expression) && node.expression.text === 'wx') {
             const name = accessName(node)
-            if (
-              options.allowStaticAnnouncements &&
-              file === 'runtime/game-announcements-service.ts' &&
-              name === 'request' &&
-              announcementOrigin(node)
-            )
-              approvedOrigins.add(announcementOrigin(node)!)
-            else if (name === 'request' || name === 'downloadFile')
+            if (name === 'request' || name === 'downloadFile')
               add(node.getStart(source), `wx.${name}`)
             if (name === 'cloud') {
               const api = node.parent

@@ -192,17 +192,22 @@ async function loadState(store) {
     throw Error('公告基線不完整')
   return state
 }
-// 雲端只允許單寫入者；重讀私有清單亦可攔截已過時的排程和回執不明後的舊資料。
-async function advance(store, prior, state, deadline) {
+// 租約只用於發布、撤回或明確待辦。讀回基線，阻止較晚取得租約的舊排程覆寫新狀態。
+async function guard(store, prior, deadline) {
+  requireTime(deadline)
+  await store.claim()
   requireTime(deadline)
   if (hash(await loadState(store)) !== hash(prior)) throw Error('已有較新的公告工作')
   requireTime(deadline)
+}
+async function advance(store, prior, state, deadline) {
+  await guard(store, prior, deadline)
   await store.put(privatePath, state)
   return state
 }
 async function publish(store, state, deadline) {
   if (!state.publishing) return state
-  requireTime(deadline)
+  await guard(store, state, deadline)
   const backup = pointer(state)
   if (state.previous) {
     backup.current = state.previous
@@ -231,6 +236,7 @@ async function flush({ store, deliver, visible, deadline }, state) {
         deadline,
       )
     }
+    await guard(store, state, deadline)
     const outcome = await deliver(state.pending[0])
     if (!outcome.complete) {
       // 只在確定本次尚未開始、且此次才標記時恢復；先前可能發送的事件維持保守狀態。
@@ -307,7 +313,7 @@ async function searchMap(store, current) {
   if (data.version !== current || !Array.isArray(data.items)) throw Error('公告搜尋索引無效')
   return new Map(data.items.map((row) => [row.id, row.text]))
 }
-// 部署時需限制單一寫入實例。實例內若同時收到多輪，後到者交由下一次正常排程補核。
+// 同一實例內避免重疊讀取；跨實例的可變指標另由專用交易租約保護。
 let running = false
 async function collect(options) {
   if (running) return { saved: 0, failed: [], deferred: 1, skipped: 0 }
@@ -381,6 +387,7 @@ async function runCollection(options) {
     },
   })
   if (updates.length || withdrawals) {
+    await guard(store, state, deadline)
     const search = await searchMap(store, state.current)
     for (const { row, text } of updates) {
       known.set(row.id, row)

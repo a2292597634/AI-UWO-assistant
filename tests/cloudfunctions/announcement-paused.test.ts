@@ -14,6 +14,15 @@ it('已停用的正式入口不發送、不登記、不顯示新訂閱，既有�
     docs.set(key, data)
   })
   const collection = vi.fn(() => ({
+    where: (filter: { _id: string; revision: number; state: string }) => ({
+      update: async (value: { data: Record<string, unknown> }) => {
+        const prior = docs.get(filter._id)
+        if (prior?.revision !== filter.revision || prior?.state !== filter.state)
+          return { stats: { updated: 0 } }
+        await set(filter._id, value)
+        return { stats: { updated: 1 } }
+      },
+    }),
     doc: (key: string) => ({
       get: async () => ({ data: docs.get(key) ?? null }),
       set: (value: { data: Record<string, unknown> }) => set(key, value),

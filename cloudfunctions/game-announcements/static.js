@@ -1,6 +1,5 @@
 // 舊客戶端仍走既有函數。只讀靜態檔，制碼沿用相同可見性核對。
-const bucket =
-  'cloud://uwo-staging-d4guwh8hyd3932655.7577-uwo-staging-d4guwh8hyd3932655-1540784995/announcements/v1/'
+const { readObject } = require('./read-object')
 const version = /^[a-f0-9]{64}$/
 function createReader(get) {
   async function open() {
@@ -12,7 +11,58 @@ function createReader(get) {
     const removed = new Set(head.withdrawn)
     return { current: head.current, items: list.items.filter((item) => !removed.has(item.id)) }
   }
+  // 只提供已發布清單能索引的公開欄位，不接受外部網址、任意舊版本或私有待辦。
+  async function snapshot(file) {
+    if (typeof file !== 'string' || file.length > 120) return null
+    const page = /^(list|search)-([a-f0-9]{64})\.json$/.exec(file)
+    const article = /^articles\/(\d{19})-([a-f0-9]{64})\.json$/.exec(file)
+    if (!page && !article && !['version.json', 'version.previous.json'].includes(file)) return null
+    const header = async (name) => {
+      const head = await get(name)
+      if (head?.schema !== 1 || !version.test(head.current) || !Array.isArray(head.withdrawn))
+        throw Error('公告版本無效')
+      return head
+    }
+    if (file === 'version.json' || file === 'version.previous.json') return header(file)
+    let head
+    try {
+      head = await header('version.json')
+    } catch (error) {
+      if (error?.code === 'COS_DENIED') throw error
+      head = await header('version.previous.json')
+    }
+    if (page) {
+      if (![head.current, head.previous].includes(page[2]))
+        throw Object.assign(Error('需要更新目錄'), { code: 'REPLACED' })
+      const data = await get(file)
+      if (data?.version !== page[2] || !Array.isArray(data.items)) throw Error('公告索引無效')
+      const hidden = new Set(head.withdrawn)
+      return { version: data.version, items: data.items.filter((row) => !hidden.has(row.id)) }
+    }
+    if (head.withdrawn.includes(article[1]))
+      throw Object.assign(Error('公告已撤回'), { code: 'WITHDRAWN' })
+    for (const key of [head.current, head.previous]) {
+      if (!key || !version.test(key)) continue
+      const list = await get('list-' + key + '.json')
+      if (list.version !== key) throw Error('公告索引無效')
+      const item = list.items.find(
+        (row) => row.id === article[1] && row.contentRevision === article[2],
+      )
+      if (item) {
+        const doc = await get(file)
+        if (
+          doc.id !== item.id ||
+          doc.contentRevision !== item.contentRevision ||
+          !Array.isArray(doc.body)
+        )
+          throw Error('正文無效')
+        return doc
+      }
+    }
+    throw Object.assign(Error('需要更新目錄'), { code: 'REPLACED' })
+  }
   return {
+    snapshot,
     async list({ cursor, limit, searchPattern }) {
       const { current, items } = await open()
       let matched
@@ -48,10 +98,7 @@ function createReader(get) {
     },
   }
 }
-function storageReader(cloud) {
-  return createReader(async (path) => {
-    const { fileContent } = await cloud.downloadFile({ fileID: bucket + path })
-    return JSON.parse(fileContent.toString('utf8'))
-  })
+function storageReader(read = readObject) {
+  return createReader((path) => read('announcements/v1/' + path))
 }
 module.exports = { createReader, storageReader }

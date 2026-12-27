@@ -54,6 +54,13 @@ function fixture(legacyHandler = false, realSource = false) {
       ENV: 'uwo-staging-d4guwh8hyd3932655',
     }),
   }
+  const claim = vi.fn(async () => {})
+  const directRead = vi.fn(async (path: string) => {
+    const raw = files.get(path)
+    if (!raw) throw Error('檔案不存在')
+    return JSON.parse(raw.toString('utf8'))
+  })
+  const storage = local('./storage')
   const deliver = vi.fn(async () => ({ complete: true }))
   const initial = local('./static').seed(
     {
@@ -86,11 +93,16 @@ function fixture(legacyHandler = false, realSource = false) {
         ? { createHandler: (_cloud: unknown, call: () => Promise<unknown>) => () => call() }
         : path === 'wx-server-sdk'
           ? cloud
-          : path === './source' && !realSource
-            ? { readOfficialList, readOfficialArticle }
-            : path === './delivery'
-              ? { deliverEvents: deliver }
-              : local(path),
+          : path === './storage'
+            ? {
+                ...storage,
+                createStore: () => ({ ...storage.createStore(cloud, directRead), claim }),
+              }
+            : path === './source' && !realSource
+              ? { readOfficialList, readOfficialArticle }
+              : path === './delivery'
+                ? { deliverEvents: deliver }
+                : local(path),
     )
     return out.main(
       {
@@ -114,6 +126,8 @@ function fixture(legacyHandler = false, realSource = false) {
     articles,
     files,
     records,
+    claim,
+    directRead,
     deliver,
     uploadFile,
     downloadFile,
@@ -130,6 +144,9 @@ it('冷啟動全天 64 輪含晨間，接入推送後同版、夜間都沒有資
   for (let n = 0; n < 96; n++) expect((await f.run(at(0, 15 * n))).ok).toBe(true)
   expect(f.readOfficialList).toHaveBeenCalledTimes(64)
   expect(f.readOfficialArticle).toHaveBeenCalledTimes(64)
+  expect(f.claim).not.toHaveBeenCalled()
+  expect(f.downloadFile).not.toHaveBeenCalled()
+  expect(f.directRead).toHaveBeenCalledTimes(128)
   expect(f.database).not.toHaveBeenCalled()
   expect(f.deliver).not.toHaveBeenCalled()
   expect(f.uploadFile).not.toHaveBeenCalled()
@@ -392,6 +409,9 @@ it('官網新增後必先確認靜態檔已能開啟，延遲的檔案不進入�
   vi.stubEnv('GAME_ANNOUNCEMENT_TIME_FIELD', 'time4')
   vi.stubEnv('GAME_ANNOUNCEMENT_MINIPROGRAM_STATE', 'developer')
   f.publish(id, at(9, 1))
+  vi.stubEnv('TENCENTCLOUD_SECRETID', 'test-only')
+  vi.stubEnv('TENCENTCLOUD_SECRETKEY', 'test-only')
+  vi.stubEnv('TENCENTCLOUD_SESSIONTOKEN', 'test-only')
   let visible = false
   const calls = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
     const path = new URL(String(url)).pathname.slice(1)

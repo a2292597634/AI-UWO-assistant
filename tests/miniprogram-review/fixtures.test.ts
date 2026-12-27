@@ -751,7 +751,7 @@ it.each(['fleet-guest', 'fleet-ad', 'coupon-retry'] as const)(
   },
 )
 it.each(['notice-public-detail', 'notice-connection', 'announcement-reminder-recovery'] as const)(
-  '公告靜態驗收 %s 隔離原生請求、拒絕其他網址並恢復',
+  '公告靜態驗收 %s 隔離公告轉發、拒絕私有狀態並恢復',
   async (name) => {
     const state = runtime()
     const request = vi.fn(() => {
@@ -763,17 +763,14 @@ it.each(['notice-public-detail', 'notice-connection', 'announcement-reminder-rec
     })
     Object.assign(wx.cloud, { init: vi.fn() })
     await state.evaluate(fixtureInstallSource(name))
-    const success = vi.fn(),
-      fail = vi.fn()
-    const url =
-      'https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/announcements/v1/version.json?t=123'
-    wx.request({ url: 'https://other.invalid', method: 'GET', success, fail })
-    expect(fail).toHaveBeenCalledOnce()
-    if (name === 'notice-connection') wx.request({ url, method: 'GET', success, fail })
-    wx.request({ url, method: 'GET', success, fail })
-    expect(success).toHaveBeenCalledWith(
-      expect.objectContaining({ statusCode: 200, data: expect.objectContaining({ schema: 1 }) }),
-    )
+    const call = wx.cloud.callFunction as unknown as (
+      args: object,
+    ) => Promise<{ result: { ok: boolean; data: { schema: number } } }>
+    const read = (file: string) =>
+      call({ name: 'game-announcements', data: { action: 'snapshot', file } })
+    expect((await read('../announcement-private/state.json')).result.ok).toBe(false)
+    if (name === 'notice-connection') expect((await read('version.json')).result.ok).toBe(false)
+    expect((await read('version.json')).result.data.schema).toBe(1)
     expect(request).not.toHaveBeenCalled()
     await state.evaluate(fixtureRestoreSource)
     expect(wx.request).toBe(request)

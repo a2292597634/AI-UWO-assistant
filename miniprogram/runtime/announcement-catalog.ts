@@ -91,11 +91,11 @@ async function load(
   const last = state.last
   let header: Head, staleAt: number | undefined
   try {
-    header = head(await fetch('version.json?t=' + at))
+    header = head(await fetch('version.json'))
     if (header.at < state.highest) throw Error('公告版本回退')
   } catch (error) {
     if (strict || denied(error)) throw error
-    header = head(await fetch('version.previous.json?t=' + at))
+    header = head(await fetch('version.previous.json'))
     staleAt = header.at
   }
   if (session() !== state || epoch !== state.epoch) throw Error('公告請求已失效')
