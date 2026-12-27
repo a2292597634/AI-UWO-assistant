@@ -1,5 +1,3 @@
-import { retryCloudInitialization } from '../../../runtime/shared-cloud-client'
-import { foreground, inVisit } from '../../../runtime/foreground'
 import { announcementReminder, createReminderData } from '../../reminder/index'
 import {
   formatAnnouncementTime,
@@ -7,20 +5,24 @@ import {
   type AnnouncementCursor,
   type AnnouncementSummary,
 } from '../../../runtime/game-announcements-service'
-import { announcements, nextCheck, unavailable, type NewsList, type Display } from '../../reading'
+import { announcements, unavailable, type NewsList, type Display } from '../../reading'
 import { openArticle } from '../../navigation'
 import { retained } from '../../shelf'
 import { freshAt } from '../../time'
-type ListItem = AnnouncementSummary & { timeLabel: string }
+type ListItem = AnnouncementSummary & { timeLabel: string; updatedLabel: string }
 const display = (page: NewsList) =>
-  page.items.map((item) => ({ ...item, timeLabel: formatAnnouncementTime(item.publishedAt) }))
+  page.items.map((item) => ({
+    ...item,
+    timeLabel: formatAnnouncementTime(item.publishedAt),
+    updatedLabel: item.updatedAt ? formatAnnouncementTime(item.updatedAt) : '',
+  }))
 Page({
   requestVersion: 0,
   ...announcementReminder,
   loadedAt: 0,
   listEpoch: 0,
   visible: false,
-  checkTimer: undefined as ReturnType<typeof setTimeout> | undefined,
+  stopWatching: undefined as (() => void) | undefined,
   data: {
     keyword: '',
     activeKeyword: '',
@@ -35,7 +37,16 @@ Page({
   },
   onShow() {
     this.visible = true
-    void this.loadReminder(false)
+    this.checkReminderVisit()
+    this.stopWatching ??= announcements().watch((id) => {
+      if (!id || this.data.items.some((item) => item.id === id)) {
+        this.loadedAt = 0
+        this.setData({
+          items: id ? this.data.items.filter((item) => item.id !== id) : [],
+          cursor: null,
+        })
+      }
+    })
     if (
       !this.loadedAt ||
       !freshAt(this.loadedAt) ||
@@ -43,23 +54,14 @@ Page({
       this.data.noticeHint
     ) {
       void this.loadList(this.data.activeKeyword)
-    } else this.scheduleCheck()
-  },
-  scheduleCheck() {
-    clearTimeout(this.checkTimer)
-    if (this.visible && !this.data.noticeHint)
-      this.checkTimer = nextCheck(this.loadedAt, () => {
-        if (this.visible) void this.loadList(this.data.activeKeyword)
-      })
+    }
   },
   onHide() {
     this.pauseReminder()
     this.visible = false
-    this.reconnectEpoch++
-    this.reconnecting = false
-    clearTimeout(this.checkTimer)
   },
   onUnload() {
+    this.stopWatching?.()
     this.onHide()
     this.requestVersion++
     this.disposeReminder()
@@ -74,32 +76,13 @@ Page({
     this.setData({ keyword: '' })
     void this.loadList('')
   },
-  reconnectEpoch: 0,
-  reconnecting: false,
   async onRetry() {
-    if (this.reconnecting || !this.visible || this.data.loading || this.data.loadingMore) return
-    const visit = foreground(),
-      request = this.requestVersion
-    const epoch = this.reconnectEpoch
-    const current = () =>
-      this.visible &&
-      this.reconnectEpoch === epoch &&
-      inVisit(visit) &&
-      this.requestVersion === request
-    this.reconnecting = true
-    try {
-      await retryCloudInitialization()
-    } catch {
-      if (current()) this.setData({ error: '雲端連線尚未恢復，請核對網路後再試。' })
-      return
-    } finally {
-      if (epoch === this.reconnectEpoch) this.reconnecting = false
-    }
-    if (current()) await this.loadList(this.data.activeKeyword, this.data.retryAppend, true)
+    if (!this.visible || this.data.loading || this.data.loadingMore) return
+    await this.loadList(this.data.activeKeyword, this.data.retryAppend, true)
   },
   async onPullDownRefresh() {
     try {
-      await Promise.all([this.loadList(this.data.activeKeyword, false, true), this.loadReminder()])
+      await this.loadList(this.data.activeKeyword, false, true)
     } finally {
       wx.stopPullDownRefresh()
     }
@@ -116,7 +99,6 @@ Page({
     if (isAnnouncementId(id)) openArticle(id)
   },
   async loadList(keyword: string, append = false, force = false) {
-    clearTimeout(this.checkTimer)
     const reader = announcements()
     const version = ++this.requestVersion
     const invalid =
@@ -183,8 +165,6 @@ Page({
         loading: false,
         loadingMore: false,
       })
-    } finally {
-      if (version === this.requestVersion) this.scheduleCheck()
     }
   },
 })

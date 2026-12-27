@@ -1,7 +1,9 @@
 import { createRequire } from 'node:module'
 import { it, expect, vi } from 'vitest'
 const require = createRequire(import.meta.url)
-const { createDelivery } = require('../../cloudfunctions/game-announcement-subscriptions/worker.js')
+const {
+  createDelivery,
+} = require('../../cloudfunctions/game-announcements-sync/delivery-worker.js')
 const {
   createSubscriptions,
 } = require('../../cloudfunctions/game-announcement-subscriptions/service.js')
@@ -46,14 +48,11 @@ function setup(size = 1) {
       .map(([_id, row]) => ({ ...row, _id }))
   const repo = {
     read: async (key: string) => rows.get(key),
-    announcements: async () => [article],
     pending: async (template: string, cutoff: number, limit: number) =>
       select(
         (row) => row.state === 'pending' && row.templateId === template && row.grantedAt < cutoff,
         limit,
       ),
-    expiredSending: async (cutoff: number, limit: number) =>
-      select((row) => row.state === 'sending' && row.attemptedAt! <= cutoff, limit),
     transaction: async (key: string, fn: (r: Row) => Row | undefined) => {
       const old = rows.get(key)!
       const updated = fn(old)
@@ -70,10 +69,10 @@ function setup(size = 1) {
       time += ms
     },
     run: (send: (arg: { touser: string }) => Promise<{ errCode: number }>) =>
-      createDelivery(repo, config, send, now)(time + 60_000),
+      createDelivery(repo, config, send, now)(time + 60_000, [article]),
   }
 }
-it('換模板後過期 sending 的未知提示和修訂在持久化前後一致', async () => {
+it('換模板後過期 sending 的未知提示和修訂不受新事件影響', async () => {
   const f = setup()
   f.rows.set('0', {
     ...f.rows.get('0')!,
@@ -107,7 +106,7 @@ it('領取耗時後只餘 9.8 秒，確未呼叫微信才退回原授權，下�
   expect(send).toHaveBeenCalledOnce()
   expect(f.rows.get('0')?.state).toBe('sent')
 })
-it('一條已呼叫後回寫失敗，暫停新領取、等候三條在途，過租約後僅標未知並清空收件者', async () => {
+it('一條已呼叫後回寫失敗，暫停新領取、等候三條在途，領取時已清除收件人，過租約後僅顯示未知', async () => {
   const f = setup(6)
   const tx = f.repo.transaction
   let failed = false
@@ -139,30 +138,23 @@ it('一條已呼叫後回寫失敗，暫停新領取、等候三條在途，過�
   expect([...f.rows.values()].filter((r) => r.state === 'pending')).toHaveLength(2)
   f.move(120_000)
   f.repo.transaction = tx
-  f.repo.announcements = async () => []
-  const result = await f.run(send)
-  expect(result.unknown).toBe(1)
-  expect(f.rows.get('0')).toMatchObject({ state: 'unknown', openid: '' })
-  f.repo.announcements = async () => [article]
+  const api = createSubscriptions({ ...f.repo, read: async () => f.rows.get('0') }, config, f.now)
+  expect((await api({ action: 'status' }, 'fixture-0')).data.state).toBe('unknown')
+  expect(f.rows.get('0')).toMatchObject({ state: 'sending', openid: '' })
   await f.run(send)
   expect(send).toHaveBeenCalledTimes(6)
   expect(send.mock.calls.filter(([p]) => p.touser === 'fixture-0')).toHaveLength(1)
 })
-it('舊租約掃描不能覆蓋已更新的嘗試，同修訂亦須比對嘗試識別', async () => {
+it('同修訂回寫仍須比對嘗試識別，不能覆蓋已更新的嘗試', async () => {
   const f = setup()
-  const expired = {
-    ...f.rows.get('0')!,
-    state: 'sending',
-    attemptedAt: start - 120000,
-    attemptId: 'stale',
-  }
-  f.rows.set('0', { ...expired, attemptId: 'new' })
-  f.repo.expiredSending = async () => [{ ...expired, _id: '0' }]
-  const result = await f.run(async () => ({ errCode: 0 }))
-  expect(result.unknown).toBe(0)
-  expect(f.rows.get('0')).toMatchObject({ state: 'sending', attemptId: 'new', openid: 'fixture-0' })
+  const result = await f.run(async () => {
+    f.rows.set('0', { ...f.rows.get('0')!, attemptId: 'new' })
+    return { errCode: 0 }
+  })
+  expect(result.superseded).toBe(1)
+  expect(f.rows.get('0')).toMatchObject({ state: 'sending', attemptId: 'new', openid: '' })
 })
-it('升級前無嘗試號的舊 sending 仍能按時間及修訂收尾，狀態查詢不會偷偷寫入', async () => {
+it('升級前無嘗試號的舊 sending 顯示未知，查詢與新事件都不回寫舊授權', async () => {
   const f = setup()
   f.rows.set('0', { ...f.rows.get('0')!, state: 'sending', attemptedAt: start - 120000 })
   const status = createSubscriptions(
@@ -173,10 +165,10 @@ it('升級前無嘗試號的舊 sending 仍能按時間及修訂收尾，狀態�
   expect((await status({ action: 'status' }, 'fixture-0')).data.state).toBe('unknown')
   expect(f.rows.get('0')?.state).toBe('sending')
   await f.run(async () => ({ errCode: 0 }))
-  expect(f.rows.get('0')).toMatchObject({ state: 'unknown', revision: 1, openid: '' })
+  expect(f.rows.get('0')).toMatchObject({ state: 'sending', revision: 1 })
 })
 
-it('過期狀態已對外生效，等待授權期間清理不該搶走新訂閱的修訂號', async () => {
+it('過期狀態已對外生效，等待授權期間投遞不該搶走新訂閱的修訂號', async () => {
   const f = setup()
   f.rows.set('0', {
     ...f.rows.get('0')!,
@@ -226,7 +218,7 @@ it.each(['reset', 'limited', 'rejected'])(
     })
     const result = await f.run(send)
     if (mode === 'rejected') {
-      expect(result).toEqual({ sent: 0, failed: 55, unknown: 0 })
+      expect(result).toEqual({ complete: true, sent: 0, failed: 55, unknown: 0 })
     } else {
       expect(result.stopped).toBe(true)
       expect(send.mock.calls.length).toBeLessThanOrEqual(4)

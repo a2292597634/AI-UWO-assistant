@@ -1,3 +1,4 @@
+import { retryCloudInitialization } from '../../runtime/shared-cloud-client'
 import { subscriptionAdUnits } from '../../runtime/subscription-ad-units'
 import {
   watchSubscriptionAd,
@@ -12,12 +13,12 @@ import {
   type AnnouncementReminderStatus,
 } from '../../runtime/game-announcement-subscription-service'
 
-import { round, deliveryEnd } from '../time'
 import { readStatus, beginChange, needsConfirmation } from '../status'
 import { markLocalOperation, foreground, inVisit, type Visit } from '../../runtime/foreground'
 
 export const createReminderData = () => ({
   reminder: { templateId: '', state: 'idle', revision: 0 } as AnnouncementReminderStatus,
+  reminderOpen: false,
   reminderRewarded: false,
   reminderBusy: false,
   reminderFailed: false,
@@ -27,12 +28,12 @@ export const createReminderData = () => ({
 
 type ReminderData = ReturnType<typeof createReminderData>
 interface ReminderPage {
-  data: ReminderData
+  data: ReminderData & { singlePage?: boolean }
   reminderVersion: number
+  visible: boolean
+  retryReminderConnection?: boolean
   adPlatform: MajorEventReminderPlatform | null
   setData(patch: Partial<ReminderData>): void
-  reminderTimer?: ReturnType<typeof setTimeout>
-  reminderPaused?: boolean
   watchingAd?: boolean
   unverifiedAd?: boolean
   pauseReminder(): void
@@ -44,45 +45,45 @@ interface ReminderPage {
     templateId: string
     revision: number
   }
-  loadReminder(force?: boolean): Promise<void>
+  loadReminder(): Promise<void>
 }
 
-// 只對待發或發送中的狀態安排一次複查。普通頁面沒有固定輪詢。
-function schedule(page: ReminderPage, value: AnnouncementReminderStatus, at: number) {
-  clearTimeout(page.reminderTimer)
-  if (page.reminderPaused || !['sending', 'pending'].includes(value.state)) return
-  const end = deliveryEnd(at)
-  const checkAt =
-    value.state === 'sending'
-      ? at + 120_001
-      : at < end
-        ? end
-        : deliveryEnd(round(at) + 2 * 3600_000)
-  page.reminderTimer = setTimeout(
-    () => {
-      if (
-        !page.reminderPaused &&
-        page.reminderVisit &&
-        inVisit(page.reminderVisit) &&
-        !page.data.reminderBusy
-      )
-        void page.loadReminder(true)
-    },
-    Math.max(1, checkAt - Date.now()),
-  )
+function reminderHint(reminder: AnnouncementReminderStatus) {
+  if (reminder.state === 'sending') return '提醒正在發送，無法撤回。可稍後重新查詢。'
+  if (reminder.state === 'pending') {
+    const message = reminder.includeUpdates
+      ? '下一則新公告或實質更新，只提醒一次。'
+      : '只提醒下一則新公告，不含更新。'
+    return (reminder.templateId ? '已訂閱。' : '舊模板仍有待發提醒。') + message
+  }
+  if (!reminder.templateId) return '暫停訂閱，目前無法開啟新的公告提醒。'
+  if (reminder.state === 'failed') return '上次提醒未能送出。'
+  if (reminder.state === 'unknown') return '無法確認上次提醒結果。'
+  if (reminder.state === 'sent') return '上次提醒已送出。'
+  return ''
 }
-
 // 兩頁共用訂閱流程，廣告實例和未完成的請求各自隨頁面釋放。
 export const announcementReminder = {
   reminderVersion: 0,
   adPlatform: null as MajorEventReminderPlatform | null,
 
+  stopReminderScroll() {
+    /* 遮罩攔截背景捲動。 */
+  },
+  closeReminder(this: ReminderPage) {
+    if (!this.data.reminderBusy) this.pauseReminder()
+  },
   pauseReminder(this: ReminderPage) {
-    this.reminderPaused = true
-    clearTimeout(this.reminderTimer)
+    // 廣告跨前台只接收完成回調，待使用者再打開面板核實資格。
+    if (!this.data.reminderOpen && !this.data.reminderBusy) return
+    if (!this.watchingAd) this.reminderVersion++
+    this.reminderAt = undefined
+    this.setData({ ...createReminderData(), reminderBusy: !!this.watchingAd })
+  },
+  checkReminderVisit(this: ReminderPage) {
+    if (this.reminderVisit && !inVisit(this.reminderVisit)) this.pauseReminder()
   },
   disposeReminder(this: ReminderPage) {
-    this.pauseReminder()
     this.reminderVersion++
     this.watched?.marker.release()
     this.watched = undefined
@@ -90,28 +91,47 @@ export const announcementReminder = {
     this.adPlatform = null
   },
 
-  async loadReminder(this: ReminderPage, force = true) {
-    this.reminderPaused = false
-    clearTimeout(this.reminderTimer)
+  async loadReminder(this: ReminderPage) {
+    if (this.data.singlePage || this.watchingAd) return
     const visit = foreground()
-    if (this.reminderVisit && !inVisit(this.reminderVisit)) {
-      // 舊操作尚未完成時也要先隱藏舊開關。播放中的廣告等待回調，不在新前台重新授權。
-      this.setData({
-        ...createReminderData(),
-        reminderBusy: !!this.watchingAd,
-        reminderChecking: !!this.watchingAd,
-      })
-    }
-    if (this.data.reminderBusy) return
+    if (!visit.visible) return
+    if (this.reminderVisit && !inVisit(this.reminderVisit)) this.pauseReminder()
+    if (this.data.reminderBusy || this.data.reminderChecking) return
     this.reminderVisit = visit
     this.reminderAt = undefined
-    this.setData({ reminderChecking: true, reminderFailed: false })
+    this.setData({
+      reminderOpen: true,
+      reminderChecking: true,
+      reminderFailed: false,
+      reminderMessage: '正在確認訂閱狀態…',
+    })
     const version = ++this.reminderVersion
     try {
-      const { value: reminder, at } = await readStatus(force)
+      // 僅查詢失敗後，由面板的重試或重開觸發。共用連線會區分暫時與永久錯誤。
+      if (this.retryReminderConnection) {
+        let timer: ReturnType<typeof setTimeout> | undefined
+        try {
+          await Promise.race([
+            retryCloudInitialization(),
+            new Promise<never>((_, reject) => {
+              timer = setTimeout(() => reject(Error('訂閱連線逾時')), 12000)
+            }),
+          ])
+        } finally {
+          clearTimeout(timer)
+        }
+        if (
+          version !== this.reminderVersion ||
+          !this.data.reminderOpen ||
+          !this.visible ||
+          !inVisit(visit)
+        )
+          return
+        this.retryReminderConnection = false
+      }
+      const { value: reminder, at } = await readStatus()
       if (version !== this.reminderVersion || !inVisit(visit)) return
       this.reminderAt = at
-      schedule(this, reminder, at)
       const current = this.data.reminder
       const reset =
         reminder.templateId !== current.templateId ||
@@ -122,10 +142,7 @@ export const announcementReminder = {
         reminder,
         reminderChecking: false,
         reminderFailed: false,
-        reminderMessage:
-          reminder.state === 'pending' && !reminder.templateId
-            ? '舊模板仍有待發提醒，可點按取消。'
-            : '',
+        reminderMessage: reminderHint(reminder),
         ...(reset ? { reminderRewarded: false } : {}),
       })
       if (this.watched?.marker.matches()) {
@@ -145,8 +162,13 @@ export const announcementReminder = {
           this.setData({ reminderRewarded: false })
         }
       }
-      if (awaitingConfirmation())
-        this.setData({ reminderMessage: '上次操作結果待確認，請點按重新查詢。' })
+      if (awaitingConfirmation()) {
+        this.setData({
+          reminderFailed: true,
+          reminderMessage: '上次操作結果待確認，請點按重新查詢。',
+        })
+        return
+      }
       if (
         reminder.templateId &&
         reminder.state !== 'pending' &&
@@ -160,6 +182,7 @@ export const announcementReminder = {
       }
     } catch {
       if (version === this.reminderVersion && inVisit(visit) && this.reminderAt === undefined) {
+        this.retryReminderConnection = true
         this.setData({
           reminderChecking: false,
           reminderFailed: true,
@@ -170,18 +193,23 @@ export const announcementReminder = {
   },
 
   async onReminderTap(this: ReminderPage) {
-    if (this.data.reminderChecking) return
-    if (this.data.reminderFailed || (!this.data.reminderBusy && awaitingConfirmation())) {
+    if (
+      !this.data.reminderOpen ||
+      this.data.singlePage ||
+      this.data.reminderChecking ||
+      this.data.reminderBusy
+    )
+      return
+    if (
+      this.data.reminderFailed ||
+      awaitingConfirmation() ||
+      this.data.reminder.state === 'sending'
+    ) {
       await this.loadReminder()
       return
     }
-    const { reminder, reminderBusy } = this.data
-    if (
-      reminderBusy ||
-      reminder.state === 'sending' ||
-      (!reminder.templateId && reminder.state !== 'pending')
-    )
-      return
+    const { reminder } = this.data
+    if (!reminder.templateId && reminder.state !== 'pending') return
     if (
       this.reminderVisit &&
       (!inVisit(this.reminderVisit) ||
@@ -189,8 +217,10 @@ export const announcementReminder = {
         needsConfirmation(this.reminderAt))
     ) {
       await this.loadReminder()
-      if (this.reminderAt !== undefined)
-        this.setData({ reminderMessage: '狀態已更新，請再次點按確認' })
+      if (this.reminderAt !== undefined && !this.data.reminderFailed)
+        this.setData({
+          reminderMessage: '狀態已更新，請再次點按確認。' + this.data.reminderMessage,
+        })
       return
     }
     if (reminder.state !== 'pending' && this.unverifiedAd) {
@@ -200,7 +230,6 @@ export const announcementReminder = {
       })
       return
     }
-    clearTimeout(this.reminderTimer)
     const end = beginChange()
     if (!end) return
     const visit = foreground()
@@ -222,13 +251,20 @@ export const announcementReminder = {
               this.adPlatform ??= createMajorEventReminderPlatform()
               const marker = markLocalOperation('news-ad')
               this.watchingAd = true
-              const result = await watchSubscriptionAd(this.adPlatform, 'announcement').catch(
-                (error) => {
-                  this.watchingAd = false
-                  marker?.release()
-                  throw error
-                },
-              )
+              const canShow = () =>
+                version === this.reminderVersion &&
+                this.visible &&
+                this.data.reminderOpen &&
+                inVisit(visit)
+              const result = await watchSubscriptionAd(
+                this.adPlatform,
+                'announcement',
+                canShow,
+              ).catch((error) => {
+                this.watchingAd = false
+                marker?.release()
+                throw error
+              })
               this.watchingAd = false
               if (version === this.reminderVersion && result.completed && marker) {
                 this.watched = {
@@ -238,7 +274,7 @@ export const announcementReminder = {
                   revision: reminder.revision,
                 }
               } else marker?.release()
-              if (version !== this.reminderVersion || !inVisit(visit)) {
+              if (version !== this.reminderVersion || !inVisit(visit) || !this.data.reminderOpen) {
                 if (version === this.reminderVersion && result.completed && !marker)
                   this.unverifiedAd = true
                 return false
@@ -262,7 +298,7 @@ export const announcementReminder = {
             reminder.state === 'pending'
               ? '已取消公告提醒。'
               : next.state === 'pending'
-                ? ''
+                ? reminderHint(next)
                 : '訂閱狀態已更新，請重新確認。',
         })
       } else this.setData({ reminderMessage: message })
@@ -285,7 +321,7 @@ export const announcementReminder = {
                   ? '提醒已開始發送，無法撤回。'
                   : latest.revision !== reminder.revision
                     ? '訂閱狀態已更新，請重新確認。'
-                    : '尚未確認取消結果，請下拉更新。',
+                    : '尚未確認取消結果，請重新查詢。',
             })
           } else if (
             error instanceof AnnouncementAuthorizationError &&
@@ -300,9 +336,7 @@ export const announcementReminder = {
       end()
       if (version === this.reminderVersion && !inVisit(visit)) {
         this.setData(createReminderData())
-        if (foreground().visible && !this.reminderPaused) await this.loadReminder()
       } else if (version === this.reminderVersion) {
-        if (this.reminderAt !== undefined) schedule(this, this.data.reminder, this.reminderAt)
         this.setData({ reminderBusy: false })
       }
     }

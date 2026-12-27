@@ -36,6 +36,7 @@
       <view class="notice-row__copy">
         <text class="notice-row__title">{{item.title}}</text>
         <text class="notice-row__time">{{item.timeLabel}}</text>
+        <text wx:if="{{item.updatedLabel}}" class="notice-updated">已更新 · 發現於 {{item.updatedLabel}}</text>
       </view>
       <view class="notice-row__arrow" aria-hidden="true"></view>
     </view>
@@ -50,6 +51,6 @@
     <button wx:if="{{activeKeyword}}" class="ui-button ui-button--secondary" bindtap="onClear">清除搜尋</button>
   </view>
   <button wx:elif="{{cursor}}" class="ui-button ui-button--secondary notice-more" bindtap="onLoadMore">載入更多公告</button>
-  <template is="notice-reminder" data="{{reminder, reminderBusy, reminderRewarded, reminderFailed, reminderChecking}}" />
-  <template is="notice-reminder-feedback" data="{{reminder, reminderBusy, reminderMessage, reminderFailed, reminderChecking}}" />
+  <template is="notice-reminder" data="{{reminderOpen}}" />
+  <template is="notice-reminder-panel" data="{{reminderOpen, reminder, reminderBusy, reminderRewarded, reminderFailed, reminderChecking, reminderMessage}}" />
 </view>

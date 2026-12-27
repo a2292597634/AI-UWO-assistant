@@ -34,6 +34,7 @@ type ReminderState = (typeof reminderStates)[number]
 export interface AnnouncementReminderStatus {
   templateId: string
   state: ReminderState
+  includeUpdates?: true
   revision: number
 }
 
@@ -97,7 +98,14 @@ async function request(data: Record<string, unknown>): Promise<AnnouncementRemin
       (reading && revision === item.revision && started - item.at >= 30_000))
   )
     clearWrite(item)
-  return { templateId, state: state as ReminderState, revision }
+  return {
+    templateId,
+    state: state as ReminderState,
+    revision,
+    ...((state === 'pending' || state === 'sending') && result.data.includeUpdates === true
+      ? { includeUpdates: true as const }
+      : {}),
+  }
 }
 
 export const getAnnouncementReminder = () => request({ action: 'status' })
@@ -120,5 +128,5 @@ export async function requestAnnouncementReminder(
   const result = (await platform.subscribeBatch([templateId]))[templateId]
   if (result === 'error') throw new AnnouncementAuthorizationError('微信授權未完成，請點按重試。')
   if (result !== 'accept' || !(await afterAuthorization())) return null
-  return request({ action: 'subscribe', templateId, revision })
+  return request({ action: 'subscribe', templateId, revision, includeUpdates: true })
 }

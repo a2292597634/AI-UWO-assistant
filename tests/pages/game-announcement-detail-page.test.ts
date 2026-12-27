@@ -121,7 +121,10 @@ describe('分享公告詳情', () => {
     const query = new URL(share?.path ?? '', 'https://example.invalid').searchParams
     const receiver = openDetail({ id: query.get('id') ?? undefined })
     await vi.waitFor(() => expect(receiver.data.loading).toBe(false))
-    expect(getArticle.mock.calls).toEqual([[id], [id]])
+    expect(getArticle.mock.calls).toEqual([
+      [id, true],
+      [id, true],
+    ])
     expect(receiver.data.title).toBe(title)
     expect(receiver.data.blocks).toEqual([{ key: 0, kind: 'content', nodes: body }])
   })

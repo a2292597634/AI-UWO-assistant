@@ -44,7 +44,7 @@
     {
       "action": "assertExists",
       "selector": ".notice-reminder",
-      "exists": false
+      "exists": true
     },
     {
       "action": "assertText",
@@ -52,8 +52,39 @@
       "equals": "維護公告"
     },
     {
+      "action": "assertText",
+      "selector": "#notice-reminder-action",
+      "contains": "公告訂閱"
+    },
+    {
       "action": "screenshot",
       "name": "notice-connection-restored"
+    },
+    {
+      "action": "tap",
+      "selector": "#notice-reminder-action"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".notice-reminder__message",
+        "contains": "暫停訂閱"
+      },
+      "timeoutMs": 10000
+    },
+    {
+      "action": "assertText",
+      "selector": ".notice-reminder__message",
+      "contains": "暫停訂閱"
+    },
+    {
+      "action": "screenshot",
+      "name": "subscription-paused"
+    },
+    {
+      "action": "tap",
+      "selector": "#notice-reminder-close"
     }
   ]
 }

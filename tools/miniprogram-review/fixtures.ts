@@ -1,3 +1,4 @@
+import { announcementFiles } from './announcement-files'
 import rules from '../../cloudfunctions/fleet-config/paid-officers.json'
 import type { ReviewAdapter } from './adapter'
 
@@ -80,6 +81,8 @@ const fleetLoadFixture = `
 const reminderVerification = `
     if(!nativeApp)throw new Error('提醒驗收必須隔離新端');
     var selected='', revision=5, cancelled=false;
+    var newsPrompt=0, newsConsent=false, newsVideo=false, newsRevision=1;
+    var newsTemplate='fixture-template-00000001';
     var leads=[10800,3600,600];
     function subscription(){
       var trigger=Number(selected.split(':')[2]);
@@ -87,9 +90,18 @@ const reminderVerification = `
         return {leadSeconds:lead,dueAtUnixSeconds:trigger-lead,status:revision===5?'pending':i===0?'sent':revision===7?'pending':'cancelled'};
       })};
     }
-    if(typeof wx.requestSubscribeMessage==='function')isolate('requestSubscribeMessage',function(input){input.fail({errMsg:'模擬授權失敗'});});
+    if(typeof wx.requestSubscribeMessage==='function')isolate('requestSubscribeMessage',function(input){
+      if(name==='announcement-reminder-recovery' && cancelled && newsRevision===2 && input.tmplIds && input.tmplIds.length===1 && input.tmplIds[0]===newsTemplate && ++newsPrompt===2) {
+        var choice={}; choice[newsTemplate]='accept'; newsConsent=true; input.success(choice); return;
+      }
+      input.fail({errMsg:'模擬授權失敗'});
+    });
     if(typeof wx.createRewardedVideoAd==='function')isolate('createRewardedVideoAd',function(){
-      return {onError:function(){},offError:function(){},onClose:function(){},offClose:function(){},destroy:function(){},load:function(){return Promise.resolve();},show:function(){return Promise.reject(new Error('禁止播放廣告'));}};
+      var finished=null;
+      return {onError:function(){},offError:function(){},onClose:function(fn){finished=fn;},offClose:function(){finished=null;},destroy:function(){finished=null;},load:function(){return Promise.resolve();},show:function(){
+        if(name!=='announcement-reminder-recovery'||!newsConsent||newsVideo||!finished)return Promise.reject(new Error('禁止播放廣告'));
+        newsVideo=true;return Promise.resolve().then(function(){finished({isEnded:true});});
+      }};
     });
     replace(wx.cloud,'callFunction',function(input){
       var data=input.data||{}, action=data.action;
@@ -111,8 +123,14 @@ const reminderVerification = `
           response=success({items:items,nextCursor:null});
         }
         if(input.name==='game-announcement-subscriptions'){
-          if(action==='cancel'&&data.revision===1&&!cancelled)cancelled=true;
-          if(action==='status'||action==='cancel'&&cancelled)response=success(cancelled?{templateId:'fixture-template-00000001',state:'idle',revision:2}:{templateId:'',state:'pending',revision:1});
+          var applied=false;
+          if(action==='cancel' && data.revision===newsRevision && (newsRevision===1||newsRevision===3)){
+            newsRevision++; cancelled=true; applied=true;
+          }
+          if(action==='subscribe' && newsConsent && newsVideo && newsRevision===2 && data.revision===newsRevision && data.templateId===newsTemplate && data.includeUpdates===true){
+            newsRevision++; newsConsent=false; applied=true;
+          }
+          if(action==='status'||applied)response=success({templateId:cancelled?newsTemplate:'',state:newsRevision%2?'pending':'idle',revision:newsRevision,includeUpdates:newsRevision===3});
         }
       }
       return Promise.resolve(response);
@@ -122,7 +140,7 @@ const reminderVerification = `
 // 僅固定工具源碼可送入 evaluate；場景不得提供腳本或檔案路徑。
 export const fixtureInstallSource = (name: ReviewFixtureName): string => {
   parseReviewFixtureName(name)
-  // notice-public-detail 沿用原情境的公開文章，只允許固定服務、動作與 ID，制碼與訂閱均隔離。
+  // 公告資料使用固定靜態檔案替身，制碼與訂閱均隔離。
   return `function () {
     var name = '${name}';
     var nativeApp = typeof wx.getAccountInfoSync === 'function' && wx.getAccountInfoSync().miniProgram.appId === 'wxd0bc7afdc9cd334a';
@@ -130,7 +148,7 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
     if (nativeApp && name !== 'ownership' && (!wx.cloud || typeof wx.cloud.init !== 'function')) throw new Error('共享連線尚未支援安全 fixture，禁止開啟目標頁');
     if (!wx.cloud || typeof wx.cloud.callFunction !== 'function') throw new Error('缺少可替代的 cloud API');
     if (wx.__uwoReviewFixture) throw new Error('前次 fixture 尚未恢復');
-    var articleSource = name==='notice-public-detail' ? wx.cloud : null;
+    var articleSource = name==='notice-public-detail';
     var saved = [], wrappers = [];
     var marker = { name: name, saved: saved, wrappers: wrappers };
     wx.__uwoReviewFixture = marker;
@@ -167,6 +185,7 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
         return {onError:function(){},offError:function(){},onClose:function(fn){close=fn;},offClose:function(){close=null;},destroy:function(){close=null;},show:function(){return Promise.resolve().then(function(){if(close)close({isEnded:true});});}};
       });
     }
+    ${['notice-connection', 'notice-public-detail', 'announcement-reminder-recovery'].includes(name) ? announcementFiles : ''}
     ${name === 'major-reminder-conflict' || name === 'announcement-reminder-recovery' ? reminderVerification : ''}
     ${name.startsWith('fleet-') ? fleetLoadFixture : ''}if(name==='ownership'){
       var ids=${name === 'ownership' ? JSON.stringify(Object.keys(rules)) : '[]'}, value={key:'review',version:1,known:ids,owned:ids,regularExcluded:[]}, memo=null;
@@ -194,8 +213,7 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
     if (articleSource) {
       replace(wx.cloud,'callFunction',function(input){
         var data=input.data||{};
-        if(input.name==='game-announcements' && data.action==='detail' && data.id==='1796885370428028800')
-          return articleSource.callFunction({name:'game-announcements',data:{action:'detail',id:'1796885370428028800'}});
+
         if(input.name==='game-announcement-subscriptions' && data.action==='status')
           return Promise.resolve(success({templateId:'fixture-template-00000001',state:'idle',revision:1}));
         return Promise.resolve(failure('CODE_UNAVAILABLE'));

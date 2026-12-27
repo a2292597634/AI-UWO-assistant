@@ -4,7 +4,9 @@
   "watchPaths": [
     "miniprogram/controllers/horizontal-scroll-hints.ts",
     "miniprogram/runtime/game-announcements-service.ts",
-    "miniprogram/subpkg-game-announcements/pages/detail/"
+    "miniprogram/subpkg-game-announcements/pages/detail/",
+    "miniprogram/runtime/announcement-catalog.ts",
+    "tools/miniprogram-review/announcement-files.ts"
   ],
   "state": "normal",
   "devices": ["iphone-small", "iphone-standard", "android-large"],
@@ -22,5 +24,6 @@
       "action": "screenshot",
       "name": "announcement-wide-table"
     }
-  ]
+  ],
+  "fixture": "notice-public-detail"
 }

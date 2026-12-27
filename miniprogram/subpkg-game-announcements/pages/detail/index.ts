@@ -2,6 +2,8 @@ import { createAnnouncementPoster } from './poster'
 import { shareImage, saveImage } from '../../../runtime/share-image'
 import { announcementReminder, createReminderData } from '../../reminder/index'
 import {
+  announcementRevision,
+  announcementWithdrawn,
   formatAnnouncementTime,
   isAnnouncementId,
   type AnnouncementDetail,
@@ -14,13 +16,14 @@ import {
 } from '../../../controllers/horizontal-scroll-hints'
 
 import { freshAt, validUntil } from '../../time'
-import { announcements, nextCheck, hint, unavailable, isOffline, type Display } from '../../reading'
+import { announcements, hint, unavailable, isOffline, type Display } from '../../reading'
 import { fromList } from '../../navigation'
 Page({
   ...announcementReminder,
   id: '',
   requestVersion: 0,
   posterVersion: 0,
+  replacedPoster: 0,
   previewTitle: '',
   visible: false,
   stopWatching: undefined as (() => void) | undefined,
@@ -28,7 +31,7 @@ Page({
   networkCheck: 0,
   suspended: false,
   networkListener: undefined as ((state: { isConnected: boolean }) => void) | undefined,
-  direct: false,
+  contentRevision: '',
   checkedAt: 0,
   articleEpoch: 0,
   articleReader: undefined as ReturnType<typeof announcements> | undefined,
@@ -43,6 +46,7 @@ Page({
     shareHasCode: false,
     singlePage: false,
     timeLabel: '',
+    updatedLabel: '',
     loading: true,
     error: '',
     blocks: [] as ReturnType<typeof buildAnnouncementBlocks>,
@@ -60,12 +64,19 @@ Page({
     this.id = id
     this.stopWatching = announcements().watch((changed) => {
       if (changed && changed !== this.id) return
+      // 只標記由本次改版收起的海報。手動關閉、撤回、拒絕和其他請求不沿用。
+      const revision = changed && announcementRevision(changed)
+      this.replacedPoster =
+        this.data.shareStatus === 'generating' && revision && revision !== this.contentRevision
+          ? this.posterVersion
+          : 0
       this.checkedAt = 0
       this.blockSharing()
       this.setData({
         title: '',
         blocks: [],
         timeLabel: '',
+        updatedLabel: '',
         noticeHint: '',
         error: '公告已變更，請重新確認',
       })
@@ -81,8 +92,7 @@ Page({
       this.previewTitle = Array.from(this.previewTitle).slice(0, 64).join('').replace(/\s+/g, ' ')
     }
     this.setData({ singlePage })
-    this.direct = !fromList(id) || singlePage
-    void this.loadArticle(this.direct)
+    void this.loadArticle(!fromList(id) || singlePage)
   },
 
   onShow() {
@@ -104,13 +114,11 @@ Page({
       }
       wx.onNetworkStatusChange(this.networkListener)
     }
-    const direct = this.direct
-    this.direct = false
-    if (this.id && !this.data.singlePage) void this.loadReminder(direct)
+    this.checkReminderVisit()
     const switched = this.articleReader && !this.articleReader.isCurrent()
     if (switched) {
       this.checkedAt = 0
-      this.setData({ title: '', timeLabel: '', blocks: [] })
+      this.setData({ title: '', timeLabel: '', updatedLabel: '', blocks: [] })
     }
     if (switched || (this.checkedAt && (!this.canReadCurrent() || this.data.noticeHint)))
       void this.loadArticle(false)
@@ -136,17 +144,13 @@ Page({
   scheduleCheck() {
     clearTimeout(this.checkTimer)
     if (this.visible && this.checkedAt && !this.data.noticeHint) {
-      this.checkTimer =
-        nextCheck(this.checkedAt, () => {
-          if (this.visible) void this.loadArticle(false)
-        }) ??
-        setTimeout(
-          () => {
-            // 整點只收起過期的分享圖，沒有額外的輪詢或預取。
-            if (this.visible && !this.canReadCurrent()) this.blockSharing()
-          },
-          Math.max(1, validUntil(this.checkedAt) - Date.now()),
-        )
+      this.checkTimer = setTimeout(
+        () => {
+          // 到期只收起過期的分享圖，沒有額外的輪詢或預取。
+          if (this.visible && !this.canReadCurrent()) this.blockSharing()
+        },
+        Math.max(1, validUntil(this.checkedAt) - Date.now()),
+      )
     }
   },
 
@@ -168,18 +172,20 @@ Page({
 
   async onPullDownRefresh() {
     try {
-      if (this.id)
-        await Promise.all([
-          this.loadArticle(true),
-          this.data.singlePage ? undefined : this.loadReminder(),
-        ])
+      if (this.id) await this.loadArticle(true)
     } finally {
       wx.stopPullDownRefresh()
     }
   },
 
   canReadCurrent() {
-    return freshAt(this.checkedAt) && this.articleEpoch === announcements().articleEpoch
+    const revision = announcementRevision(this.id)
+    return (
+      !announcementWithdrawn(this.id) &&
+      (!revision || revision === this.contentRevision) &&
+      freshAt(this.checkedAt) &&
+      this.articleEpoch === announcements().articleEpoch
+    )
   },
   canShare() {
     return (
@@ -225,6 +231,7 @@ Page({
 
   async createPoster() {
     if (!this.canShare() || !['options', 'error'].includes(this.data.shareStatus)) return
+    const request = this.requestVersion
     const version = ++this.posterVersion
     const reader = announcements()
     const currentPoster = () => version === this.posterVersion && reader.isCurrent()
@@ -232,9 +239,29 @@ Page({
     try {
       // 舊雲可能仍無制碼能力。匯出獨立圖片前必須先確認文章仍公開。
       const current = await reader.detail(this.id, true, undefined, true)
-      if (!currentPoster()) return
+      if (!currentPoster()) {
+        // 原海報保持關閉，僅在仍屬原頁且目錄確認同版時，直接顯示強驗已取得的正文。
+        if (
+          this.replacedPoster === version &&
+          this.posterVersion === version + 1 &&
+          request === this.requestVersion &&
+          this.visible &&
+          !this.offline &&
+          reader.isCurrent() &&
+          !current.hint &&
+          freshAt(current.at) &&
+          !announcementWithdrawn(this.id) &&
+          current.value.contentRevision &&
+          current.value.contentRevision === announcementRevision(this.id)
+        ) {
+          await this.loadArticle(false, current)
+        }
+        return
+      }
       if (
         !this.canShare() ||
+        current.hint ||
+        (current.value.contentRevision ?? '') !== this.contentRevision ||
         current.value.title !== this.data.title ||
         formatAnnouncementTime(current.value.publishedAt) !== this.data.timeLabel
       ) {
@@ -322,7 +349,7 @@ Page({
     }
   },
 
-  async loadArticle(force = true) {
+  async loadArticle(force = true, verified?: Display<AnnouncementDetail>) {
     if (!this.id) return
     clearTimeout(this.checkTimer)
     const version = ++this.requestVersion
@@ -333,15 +360,18 @@ Page({
     this.setData({ loading: true, error: '', noticeHint: '' })
     const present = ({ value: article, at, hint }: Display<AnnouncementDetail>) => {
       if (!current()) return
+      this.contentRevision = article.contentRevision ?? ''
       this.checkedAt = at
       this.articleEpoch = reader.articleEpoch
       clearScrollHints(this)
       this.setData(
         {
           title: article.title,
+          error: '',
           noticeHint: hint,
           loading: false,
           timeLabel: formatAnnouncementTime(article.publishedAt),
+          updatedLabel: article.updatedAt ? formatAnnouncementTime(article.updatedAt) : '',
           blocks: buildAnnouncementBlocks(article.body),
           failedImageIndexes: {},
           loadedImageIndexes: {},
@@ -353,11 +383,9 @@ Page({
       )
     }
     try {
-      const entry = await reader.detail(
-        this.id,
-        !!force,
-        force && !this.checkedAt ? undefined : present,
-      )
+      const entry =
+        verified ??
+        (await reader.detail(this.id, !!force, force && !this.checkedAt ? undefined : present))
       if (!current()) return
       present(entry)
       if (this.canShare()) wx.showShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] })
@@ -365,7 +393,7 @@ Page({
     } catch (error) {
       if (!current()) return
       this.checkedAt = 0
-      this.setData({ title: '', timeLabel: '', blocks: [], noticeHint: '' })
+      this.setData({ title: '', timeLabel: '', updatedLabel: '', blocks: [], noticeHint: '' })
       if (
         this.data.singlePage &&
         this.previewTitle &&

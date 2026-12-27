@@ -1,14 +1,15 @@
 const cloud = require('wx-server-sdk')
-const { createRepository } = require('./repository')
+const { createRepository, readEventConfig } = require('./delivery-shared')
 const { createSubscriptions, createSubscriptionHandler } = require('./service')
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 
-// 暫停新訂閱。空模板隱藏入口及其影片，已登記的使用者仍可查看與取消。
-let subscriptions
+// 每次讀取切換時間，暖啟動實例也能在預定時刻開啟訂閱。
+let repository
 function subscribe(event, openid) {
-  subscriptions ??= createSubscriptions(createRepository(cloud.database()), null)
-  return subscriptions(event, openid)
+  repository ??= createRepository(cloud.database())
+  const config = readEventConfig(process.env, Date.now())
+  return createSubscriptions(repository, config)(event, openid)
 }
 
 exports.main = createSubscriptionHandler({

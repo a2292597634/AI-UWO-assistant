@@ -12,7 +12,7 @@ export interface MajorEventReminderPlatform {
   subscribeBatch(templateIds: string[]): Promise<Record<string, ReminderNativeStatus>>
   subscribe(templateId: string): Promise<boolean>
   preloadAd?(adUnitId: string): void
-  watchAd(adUnitId: string): Promise<boolean>
+  watchAd(adUnitId: string, canShow?: () => boolean): Promise<boolean>
   destroy(): void
 }
 /** 原生授權必須在點擊堆疊中發起；廣告結束不推測微信授權。 */
@@ -192,7 +192,7 @@ export const createMajorEventReminderPlatform = (): MajorEventReminderPlatform =
     async subscribe(templateId) {
       return (await this.subscribeBatch([templateId]))[templateId] === 'accept'
     },
-    watchAd(adUnitId) {
+    watchAd(adUnitId, canShow) {
       if (disposed || active || !adUnitId) return Promise.reject(new Error('廣告目前無法開啟。'))
       try {
         ensureAd(adUnitId)
@@ -242,11 +242,18 @@ export const createMajorEventReminderPlatform = (): MajorEventReminderPlatform =
             return Promise.reject(error)
           }
         }
+        // 預載或重載可能跨頁。只在展示前核對，已展示的廣告仍由原始關閉回調結算。
+        const readyToShow = () => {
+          if (disposed || active !== operation || errorTimer !== undefined) return false
+          if (!canShow || canShow()) return true
+          finish(false)
+          return false
+        }
         const retry = async () => {
-          if (disposed || active !== operation || errorTimer !== undefined) return
+          if (!readyToShow()) return
           try {
             await attempt('retry-load', () => current.load())
-            if (!disposed && active === operation && errorTimer === undefined) {
+            if (readyToShow()) {
               await attempt('retry-show', () => current.show())
             }
           } catch {
@@ -258,7 +265,7 @@ export const createMajorEventReminderPlatform = (): MajorEventReminderPlatform =
           }
         }
         const show = () => {
-          if (disposed || active !== operation) return
+          if (!readyToShow()) return
           void attempt('show', () => current.show()).catch(retry)
         }
         if (preload) void preload.then(show)
@@ -279,11 +286,13 @@ export const createMajorEventReminderPlatform = (): MajorEventReminderPlatform =
 export async function watchSubscriptionAd(
   platform: Pick<MajorEventReminderPlatform, 'watchAd'>,
   target: keyof typeof subscriptionAdUnits,
+  canShow?: () => boolean,
 ) {
   const adUnitId = subscriptionAdUnits[target]
   if (!adUnitId) return { completed: false, message: '提醒廣告尚未設定，暫時無法訂閱。' }
   try {
-    if (await platform.watchAd(adUnitId)) return { completed: true, message: '' }
+    if (await (canShow ? platform.watchAd(adUnitId, canShow) : platform.watchAd(adUnitId)))
+      return { completed: true, message: '' }
     return { completed: false, message: '未完整觀看廣告，提醒尚未開啟。' }
   } catch {
     return { completed: false, message: '廣告暫時無法播放，請稍後再試。' }

@@ -1,5 +1,27 @@
 import { it, expect, vi, beforeAll, afterEach } from 'vitest'
 
+import { NewsReadError } from '../../miniprogram/runtime/game-announcements-service'
+const transport = vi.hoisted(() => vi.fn<(data: Record<string, unknown>) => Promise<unknown>>())
+vi.mock('../../miniprogram/runtime/game-announcements-service', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import('../../miniprogram/runtime/game-announcements-service')>()
+  const timing = (row: unknown) => {
+    const { staleAt, checkedAt } = row as { staleAt?: number; checkedAt?: number }
+    return { staleAt, checkedAt }
+  }
+  return {
+    ...original,
+    async listAnnouncements(keyword: string, cursor: unknown, force: boolean) {
+      const row = await transport({ action: 'list', keyword, cursor, force })
+      return { ...original.decodeList(row), ...timing(row) }
+    },
+    async getAnnouncement(id: string, force: boolean) {
+      const row = await transport({ action: 'detail', id, force })
+      return { ...original.decodeArticle(id, row), ...timing(row) }
+    },
+  }
+})
+
 const id = '1796885370428028800'
 const title = '臨時維護'
 const article = {
@@ -19,6 +41,8 @@ type Definition = {
   onShareAppMessage(): unknown
   onPullDownRefresh(): Promise<void>
   onReminderTap(): Promise<void>
+  loadReminder(): Promise<void>
+  closeReminder(): void
   onLoadMore(): void
   loadList(keyword: string, append?: boolean): Promise<void>
   setData(patch: Record<string, unknown>, done?: () => void): void
@@ -70,6 +94,10 @@ function fixture(storage = new Map<string, unknown>()) {
     if (data.action === 'detail') return article
     throw Error('不應修改資料')
   })
+  transport.mockReset().mockImplementation((data) => {
+    calls.push(String(data.action))
+    return cloud(data)
+  })
   vi.stubGlobal('wx', {
     getAccountInfoSync: () => ({ miniProgram: { appId: 'wxd0bc7afdc9cd334a' } }),
     onAppHide: (fn: () => void) => hide.push(fn),
@@ -112,7 +140,7 @@ async function readFrom(page: Definition) {
   await tick()
   return child
 }
-it('同次瀏覽列表、正文、返回、重看，只讀列表和正文各一次，訂閱只核對一次', async () => {
+it('同次瀏覽列表、正文、返回、重看，只讀列表和正文各一次，不核對訂閱', async () => {
   const { calls } = fixture()
   const page = mount(list)
   await tick()
@@ -126,10 +154,10 @@ it('同次瀏覽列表、正文、返回、重看，只讀列表和正文各一�
   expect(second.data.title).toBe(title)
   second.onUnload()
   page.onUnload()
-  expect(calls.sort()).toEqual(['detail', 'list', 'status'])
+  expect(calls.sort()).toEqual(['detail', 'list'])
 })
 
-it('重新啟動只核對私人訂閱，已存列表和普通正文仍可用，通知直達另查正文', async () => {
+it('重新啟動不查私人訂閱，已存列表和普通正文仍可用，通知直達另查正文', async () => {
   const a = fixture()
   const page = mount(list)
   await tick()
@@ -142,7 +170,7 @@ it('重新啟動只核對私人訂閱，已存列表和普通正文仍可用，�
   await tick()
   const saved = await readFrom(again)
   expect(saved.data.title).toBe(title)
-  expect(b.calls).toEqual(['status'])
+  expect(b.calls).toEqual([])
   saved.onUnload()
   again.onUnload()
   const direct = mount(detail, { id })
@@ -208,7 +236,7 @@ it('強刷取得新標題後，即使同一輪也要重讀正文', async () => {
   child.onUnload()
   page.onUnload()
 })
-it('09:58 讀過，10:01 進入短暫複查，10:05 仍在頁面才補驗一次', async () => {
+it('跨整點仍在十五分鐘內不查，持續停留不輪詢，逾期回頁再取', async () => {
   const { calls } = fixture()
   vi.setSystemTime(at('09:58:00'))
   const page = mount(list)
@@ -217,12 +245,16 @@ it('09:58 讀過，10:01 進入短暫複查，10:05 仍在頁面才補驗一次'
   vi.setSystemTime(at('10:01:00'))
   page.onShow()
   await tick()
-  expect(calls.filter((c) => c === 'list')).toHaveLength(2)
-  await vi.advanceTimersByTimeAsync(4 * 60_000)
-  expect(calls.filter((c) => c === 'list')).toHaveLength(3)
+  expect(calls).toEqual(['list'])
+  await vi.advanceTimersByTimeAsync(12 * 60_000)
+  expect(calls).toEqual(['list'])
+  page.onHide?.()
+  page.onShow()
+  await tick()
+  expect(calls).toEqual(['list', 'list'])
   page.onUnload()
 })
-it('跨整點翻頁不能延長首頁，舊搜尋不能冒充新搜尋，過期正文不能分享', async () => {
+it('十五分鐘內翻頁不能延長首頁，舊搜尋不能冒充新搜尋，過期正文不能分享', async () => {
   const { calls, cloud } = fixture()
   vi.setSystemTime(at('09:59:20'))
   cloud.mockImplementation(async (data) => {
@@ -238,7 +270,7 @@ it('跨整點翻頁不能延長首頁，舊搜尋不能冒充新搜尋，過期�
   await tick()
   expect(page.data.items).toHaveLength(2)
   const child = await readFrom(page)
-  vi.advanceTimersByTime(26000)
+  vi.advanceTimersByTime(900000)
   expect(child.onShareAppMessage()).toBeUndefined()
   child.onUnload()
   page.onShow()
@@ -294,9 +326,7 @@ it('撤稿後舊頁立刻收起海報、正文和分享，離線直達也不能�
   const child = await readFrom(page)
   expect(child.onShareAppMessage()).toBeDefined()
   child.setData({ shareStatus: 'ready', shareImagePath: 'stale' })
-  wx.cloud.callFunction = vi.fn(async () => ({
-    result: { ok: false, code: 'NOT_FOUND' },
-  })) as unknown as typeof wx.cloud.callFunction
+  transport.mockRejectedValue(new NewsReadError('missing'))
   await child.onPullDownRefresh()
   expect(child.onShareAppMessage()).toBeUndefined()
   expect(child.data.shareStatus).toBe('idle')
@@ -338,38 +368,42 @@ it('網路變更後立即停用已開啟的分享，回到頁面後再次確認'
   child.onUnload()
   expect(wx.offNetworkStatusChange).toHaveBeenCalled()
 })
-it('已查到的開關不跨前台，發送中也不共用舊值，投遞期每次顯示要核對', async () => {
+it('只在面板查私人狀態，切前台、列表與正文下拉都不查', async () => {
   const f = fixture()
   const p = mount(list)
   await tick()
-  p.onShow()
-  await tick()
-  expect(f.calls.filter((x) => x === 'status')).toHaveLength(1)
+  await p.loadReminder()
+  expect(p.data.reminderOpen).toBe(true)
+  p.onHide?.()
   f.resume()
   p.onShow()
-  await tick()
+  expect(p.data.reminderOpen).toBe(false)
+  await p.onPullDownRefresh()
+  const child = await readFrom(p)
+  await child.onPullDownRefresh()
+  expect(f.calls).toEqual(['list', 'status', 'list', 'detail', 'detail'])
+  expect(f.cloud.mock.calls.map(([d]) => d.force)).toEqual([false, undefined, true, false, true])
+  await child.loadReminder()
   expect(f.calls.filter((x) => x === 'status')).toHaveLength(2)
-  vi.setSystemTime(at('10:02:00'))
-  p.onShow()
-  await tick()
-  p.onShow()
-  await tick()
-  expect(f.calls.filter((x) => x === 'status')).toHaveLength(4)
+  child.onUnload()
   p.onUnload()
 })
-it('公告送出中不鎖死按鈕，過了租約自動確認一次，隱藏後取消計時', async () => {
+it('發送中不輪詢，主動再查才更新狀態', async () => {
   const f = fixture()
   let state = 'sending'
-  f.cloud.mockImplementation(async (data) =>
-    data.action === 'status' ? { ...status, state } : { items: [], nextCursor: null },
+  f.cloud.mockImplementation(async (d) =>
+    d.action === 'status' ? { ...status, state } : { items: [], nextCursor: null },
   )
   const p = mount(list)
   await tick()
+  await p.loadReminder()
   expect(p.data.reminder).toMatchObject({ state: 'sending' })
   state = 'sent'
   await vi.advanceTimersByTimeAsync(121000)
+  expect(f.calls).toEqual(['list', 'status'])
+  await p.onReminderTap()
   expect(p.data.reminder).toMatchObject({ state: 'sent' })
-  expect(f.calls.filter((x) => x === 'status')).toHaveLength(2)
+  expect(f.calls).toEqual(['list', 'status', 'status'])
   p.onUnload()
 })
 
@@ -378,12 +412,8 @@ it('服務拒絕後不再用上一份文章或列表，重新核實之前不能�
   const p = mount(list)
   await tick()
   const child = await readFrom(p)
-  const call = wx.cloud.callFunction
-  wx.cloud.callFunction = vi.fn(async () => ({
-    result: { ok: false, code: 'FORBIDDEN' },
-  })) as unknown as typeof wx.cloud.callFunction
+  transport.mockRejectedValueOnce(new NewsReadError('denied'))
   await p.onPullDownRefresh()
-  wx.cloud.callFunction = call
   f.setOffline(true)
   expect(child.onShareAppMessage()).toBeUndefined()
   expect(child.data.title).toBe('')
@@ -447,7 +477,7 @@ it('快取中同長度的外站圖片和未允許標籤都要再次校驗', asyn
   await tick()
   const cached = await readFrom(again)
   expect(JSON.stringify(cached.data.blocks)).not.toContain('forged-bbs')
-  expect(b.calls).toEqual(['status'])
+  expect(b.calls).toEqual([])
   cached.onUnload()
   again.onUnload()
 })
@@ -462,9 +492,11 @@ it('確認狀態暫時失敗時，已知的 pending 不能當成已核對的開�
   })
   const p = mount(list)
   await tick()
+  await p.loadReminder()
   expect(p.data.reminder).toMatchObject({ state: 'pending' })
   ok = false
-  await p.onPullDownRefresh()
+  p.closeReminder()
+  await p.loadReminder()
   expect(p.data.reminderFailed).toBe(true)
   expect(p.data.items).toHaveLength(1)
   ok = true
@@ -487,9 +519,10 @@ it('不把離線時的空搜尋副本冒充本次全站搜尋無結果', async (
   expect(page.data.error).toContain('連線')
   page.onUnload()
 })
-it('上一個雙數小時發出的讀取遲到，不准獲得下一輪的三十秒豁免', async () => {
+it('查詢延遲超過三十秒，點擊只能再核對不能取消', async () => {
   const f = fixture()
-  vi.setSystemTime(at('09:59:59'))
+  const p = mount(list)
+  await tick()
   let reply!: (v: unknown) => void
   f.cloud.mockImplementationOnce(
     () =>
@@ -497,14 +530,14 @@ it('上一個雙數小時發出的讀取遲到，不准獲得下一輪的三十�
         reply = r
       }),
   )
-  const p = mount(list)
+  const job = p.loadReminder()
   await tick()
-  vi.setSystemTime(at('10:06:01'))
+  vi.setSystemTime(at('09:20:40'))
   reply({ ...status, state: 'pending' })
-  await tick()
-  p.onShow()
-  await tick()
-  expect(f.calls.filter((x) => x === 'status')).toHaveLength(2)
+  await job
+  await p.onReminderTap()
+  expect(f.calls).toEqual(['list', 'status', 'status'])
+  expect(p.data.reminder).toMatchObject({ state: 'idle' })
   p.onUnload()
 })
 
@@ -593,16 +626,10 @@ it('首開正文尚未完成就換區，回到同一個頁面時立刻載入新�
   const old = new Promise<void>((resolve) => {
     release = resolve
   })
-  const original = wx.cloud.callFunction
-  Object.assign(wx.cloud, {
-    callFunction: async (opts: { data: { action: string } }) => {
-      if (opts.data.action !== 'detail') return original(opts as never)
-      const round = ++started
-      if (round === 1) await old
-      return {
-        result: { ok: true, data: { ...article, title: round === 1 ? '舊公告' : '新公告' } },
-      }
-    },
+  transport.mockImplementation(async () => {
+    const round = ++started
+    if (round === 1) await old
+    return { ...article, title: round === 1 ? '舊公告' : '新公告' }
   })
   const page = mount(detail, { id })
   await tick()
@@ -694,9 +721,7 @@ it('製作分享圖前必須再次確認可見，不能讓讀取後撤回的文�
   child.setData({ shareStatus: 'options' })
   const buildCanvas = vi.fn()
   Object.assign(child, { createSelectorQuery: buildCanvas })
-  wx.cloud.callFunction = vi.fn(async () => ({
-    result: { ok: false, code: 'NOT_FOUND' },
-  })) as unknown as typeof wx.cloud.callFunction
+  transport.mockRejectedValue(new NewsReadError('missing'))
   await (child as Definition & { createPoster(): Promise<void> }).createPoster()
   expect(buildCanvas).not.toHaveBeenCalled()
   expect(child.data.title).toBe('')
@@ -764,7 +789,7 @@ it('對跨過時間邊界的可見頁，確認舊文章過期後不允許匯出�
   await tick()
   const d = await readFrom(p)
   d.setData({ shareStatus: 'ready', shareImagePath: 'stale' })
-  await vi.advanceTimersByTimeAsync(2100)
+  await vi.advanceTimersByTimeAsync(900000)
   expect(d.onShareAppMessage()).toBeUndefined()
   expect(d.data.shareStatus).toBe('idle')
   expect(f.calls.filter((x) => x === 'detail')).toHaveLength(1)
@@ -870,9 +895,7 @@ it.each(['無法取得目錄', '暫停公開落盤'])(
         wx.getStorageInfoSync = () => {
           throw Error('無法列舉')
         }
-      wx.cloud.callFunction = vi.fn(async () => ({
-        result: { ok: false, code: 'NOT_FOUND' },
-      })) as unknown as typeof wx.cloud.callFunction
+      transport.mockRejectedValue(new NewsReadError('missing'))
       const direct = mount(detail, { id })
       await tick()
       expect(direct.data.title).toBe('')
@@ -900,12 +923,316 @@ it('送出結果不明也要跳過狀態複用，不能把舊的未知當作可�
   )
   const p = mount(list)
   await tick()
+  await p.loadReminder()
   expect(p.data.reminder).toMatchObject({ state: 'unknown' })
   state = 'pending'
   vi.advanceTimersByTime(15000)
-  p.onShow()
+  p.closeReminder()
+  await p.loadReminder()
   await tick()
   expect(p.data.reminder).toMatchObject({ state: 'pending' })
   expect(f.calls.filter((x) => x === 'status')).toHaveLength(2)
   p.onUnload()
 })
+
+it('保留原發布時間，列表和正文顯示相同改稿發現時間', async () => {
+  const f = fixture()
+  const value = { ...article, updatedAt: article.publishedAt + 3600000 }
+  f.cloud.mockImplementation(async (d) =>
+    d.action === 'list' ? { items: [value], nextCursor: null } : value,
+  )
+  const p = mount(list)
+  await tick()
+  const expected = {
+    timeLabel: '2026-12-18 09:00 (UTC+9)',
+    updatedLabel: '2026-12-18 10:00 (UTC+9)',
+  }
+  expect(p.data.items).toMatchObject([expected])
+  const d = await readFrom(p)
+  expect(d.data).toMatchObject(expected)
+  d.onUnload()
+  p.onUnload()
+})
+it('上一版快照標明時間，不落盤，不分享，不供直達或海報使用', async () => {
+  const f = fixture()
+  const staleAt = Date.now() - 3600000
+  f.cloud.mockImplementation(async (d) =>
+    d.action === 'list' ? { items: [article], nextCursor: null, staleAt } : { ...article, staleAt },
+  )
+  const p = mount(list)
+  await tick()
+  expect(p.data.noticeHint).toContain('上次更新')
+  const d = await readFrom(p)
+  expect(d.data.noticeHint).toContain('上次更新')
+  expect(d.onShareAppMessage()).toBeUndefined()
+  expect(f.storage.size).toBe(0)
+  d.onUnload()
+  const direct = mount(detail, { id })
+  await tick()
+  expect(direct.data.title).toBe('')
+  expect(direct.onShareAppMessage()).toBeUndefined()
+  expect(f.cloud).toHaveBeenLastCalledWith({ action: 'detail', id, force: true })
+  direct.onUnload()
+  p.onUnload()
+})
+it('複用十四分鐘前核實的目錄，正文不能重新獲得十五分鐘', async () => {
+  const f = fixture()
+  const checkedAt = Date.now() - 14 * 60000
+  f.cloud.mockImplementation(async (d) =>
+    d.action === 'list'
+      ? { items: [article], nextCursor: null, checkedAt }
+      : { ...article, checkedAt },
+  )
+  const p = mount(list)
+  await tick()
+  const d = await readFrom(p)
+  expect(d.onShareAppMessage()).toBeDefined()
+  await vi.advanceTimersByTimeAsync(60000)
+  expect(d.onShareAppMessage()).toBeUndefined()
+  d.onUnload()
+  p.onUnload()
+})
+
+it('新版目錄明示撤稿，即便清單後續失敗，正文、分享圖、已開列表與本機副本立即失效', async () => {
+  const f = fixture()
+  const p = mount(list)
+  await tick()
+  const d = await readFrom(p)
+  d.setData({ shareStatus: 'ready', shareImagePath: 'stale' })
+  const { readCatalog } = await import('../../miniprogram/runtime/announcement-catalog')
+  await expect(
+    readCatalog(async (path) => {
+      if (path.startsWith('version.json'))
+        return {
+          schema: 1,
+          at: Date.now(),
+          current: 'a'.repeat(64),
+          previous: null,
+          withdrawn: [id],
+        }
+      throw Error('清單載入失敗')
+    }, true),
+  ).rejects.toThrow('清單載入失敗')
+  expect(p.data.items).toEqual([])
+  expect(d.data.title).toBe('')
+  expect(d.data.shareStatus).toBe('idle')
+  expect(d.onShareAppMessage()).toBeUndefined()
+  expect([...f.storage.values()].join('')).not.toContain('已確認的正文')
+  d.onUnload()
+  f.setOffline(true)
+  const next = await readFrom(p)
+  expect(next.data.title).toBe('')
+  next.onUnload()
+  p.onUnload()
+})
+it('新目錄已知的改版正文即使未在本頁顯示，離線不可復活同 ID 的舊版', async () => {
+  const f = fixture()
+  const p = mount(list)
+  await tick()
+  ;(await readFrom(p)).onUnload()
+  const { readCatalog } = await import('../../miniprogram/runtime/announcement-catalog')
+  const version = 'a'.repeat(64)
+  await readCatalog(
+    async (path) =>
+      path.startsWith('version.json')
+        ? { schema: 1, at: Date.now(), current: version, previous: null, withdrawn: [] }
+        : { version, items: [{ ...article, contentRevision: 'b'.repeat(64) }] },
+    true,
+  )
+  f.setOffline(true)
+  const next = await readFrom(p)
+  expect(next.data.title).toBe('')
+  expect(next.onShareAppMessage()).toBeUndefined()
+  expect([...f.storage.values()].join('')).not.toContain('已確認的正文')
+  next.onUnload()
+  p.onUnload()
+})
+
+it('核對網路時收到撤稿，先前已讀的副本不能再顯示', async () => {
+  const f = fixture()
+  const p = mount(list)
+  await tick()
+  let release!: () => void
+  Object.assign(wx, {
+    getNetworkType: ({ success }: { success: (v: unknown) => void }) => {
+      release = () => success({ networkType: 'none' })
+    },
+  })
+  const old = mount(list)
+  await tick()
+  expect(release).toBeDefined()
+  const { readCatalog } = await import('../../miniprogram/runtime/announcement-catalog')
+  const version = 'a'.repeat(64)
+  await readCatalog(
+    async (path) =>
+      path.startsWith('version.json')
+        ? { schema: 1, at: Date.now(), current: version, previous: null, withdrawn: [id] }
+        : { version, items: [] },
+    true,
+  )
+  f.setOffline(true)
+  release()
+  await tick()
+  expect(old.data.items).toEqual([])
+  old.onUnload()
+  p.onUnload()
+})
+it('已開正文即使仍在十五分鐘內，新目錄已確認改版時也不可繼續分享', async () => {
+  fixture()
+  const p = mount(list)
+  await tick()
+  const d = await readFrom(p)
+  expect(d.onShareAppMessage()).toBeDefined()
+  const { readCatalog } = await import('../../miniprogram/runtime/announcement-catalog')
+  const version = 'a'.repeat(64)
+  await readCatalog(
+    async (path) =>
+      path.startsWith('version.json')
+        ? { schema: 1, at: Date.now(), current: version, previous: null, withdrawn: [] }
+        : { version, items: [{ ...article, contentRevision: 'a'.repeat(64) }] },
+    true,
+  )
+  expect(d.onShareAppMessage()).toBeUndefined()
+  d.onUnload()
+  p.onUnload()
+})
+
+it.each(['搜尋無結果', '刷新正文'] as const)(
+  '%s取到完整目錄後，只清理改版公告並保留本輪新結果，重啟也不顯示舊稿',
+  async (mode) => {
+    const f = fixture()
+    const original = { ...article, contentRevision: 'a'.repeat(64), title: '舊公告' }
+    const stable = {
+      ...article,
+      id: '1796885370428028801',
+      contentRevision: 'b'.repeat(64),
+      title: '保留公告',
+    }
+    const updated = { ...article, contentRevision: 'c'.repeat(64), title: '新公告' }
+    f.cloud.mockImplementation(async (d) =>
+      d.action === 'list'
+        ? { items: [original, stable], nextCursor: null }
+        : d.id === stable.id
+          ? stable
+          : original,
+    )
+    const p = mount(list)
+    await tick()
+    const { announcements } = await import('../../miniprogram/subpkg-game-announcements/reading')
+    await announcements().detail(stable.id)
+    const d = await readFrom(p)
+    expect([...f.storage.values()].join('')).toContain('舊公告')
+    expect([...f.storage.values()].join('')).toContain('保留公告')
+    const { readCatalog } = await import('../../miniprogram/runtime/announcement-catalog')
+    const version = 'd'.repeat(64)
+    f.cloud.mockImplementation(async (data) => {
+      await readCatalog(
+        async (path) =>
+          path.startsWith('version.json')
+            ? { schema: 1, at: Date.now(), current: version, previous: null, withdrawn: [] }
+            : { version, items: [updated, stable] },
+        true,
+      )
+      return data.action === 'list' ? { items: [], nextCursor: null } : updated
+    })
+    if (mode === '搜尋無結果') {
+      await p.loadList('沒有結果')
+      expect(p.data.error).toBe('')
+      expect(p.data.items).toEqual([])
+      expect(d.data.title).toBe('')
+    } else {
+      await d.onPullDownRefresh()
+      expect(d.data.title).toBe('新公告')
+      expect(d.data.error).toBe('')
+      expect(d.onShareAppMessage()).toBeDefined()
+    }
+    expect([...f.storage.values()].join('')).not.toContain('舊公告')
+    expect([...f.storage.values()].join('')).toContain('保留公告')
+    d.onUnload()
+    p.onUnload()
+    const next = fixture(f.storage)
+    vi.setSystemTime(at('09:21:00'))
+    next.setOffline(true)
+    const again = mount(list)
+    await tick()
+    expect(again.data.items).toEqual([])
+    const read = await readFrom(again)
+    expect(read.data.title).toBe(mode === '刷新正文' ? '新公告' : '')
+    expect((await announcements().detail(stable.id)).value.title).toBe('保留公告')
+    read.onUnload()
+    again.onUnload()
+  },
+)
+
+it.each(['改版', '關閉後才改版', '改版後撤稿', '離開頁面'] as const)(
+  '海報強驗期間%s，僅本輪有效的新正文可以恢復，舊海報立即失效',
+  async (mode) => {
+    const f = fixture()
+    const original = { ...article, title: '舊標題', contentRevision: 'a'.repeat(64) }
+    const updated = {
+      ...article,
+      title: '新標題',
+      contentRevision: 'b'.repeat(64),
+      body: [{ type: 'text', text: '改版內文' }],
+    }
+    f.cloud.mockResolvedValueOnce(original)
+    const d = mount(detail, { id }) as Definition & {
+      openShare(): void
+      createPoster(): Promise<void>
+      closeShare(): void
+    }
+    await tick()
+    d.openShare()
+    const createSelectorQuery = vi.fn()
+    Object.assign(d, { createSelectorQuery })
+    let release!: () => void
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const { readCatalog } = await import('../../miniprogram/runtime/announcement-catalog')
+    const load = (withdraw: boolean) => {
+      const version = (withdraw ? 'd' : 'c').repeat(64)
+      return readCatalog(
+        async (path) =>
+          path.startsWith('version.json')
+            ? {
+                schema: 1,
+                at: Date.now(),
+                current: version,
+                previous: null,
+                withdrawn: withdraw ? [id] : [],
+              }
+            : { version, items: withdraw ? [] : [updated] },
+        true,
+      )
+    }
+    f.cloud.mockImplementationOnce(async () => {
+      await load(false)
+      await waiting
+      return updated
+    })
+    const job = d.createPoster()
+    if (mode === '關閉後才改版') d.closeShare()
+    await tick()
+    expect(d.data.shareStatus).toBe('idle')
+    expect(d.onShareAppMessage()).toBeUndefined()
+    if (mode === '改版後撤稿') await load(true)
+    if (mode === '離開頁面') d.onHide?.()
+    release()
+    await job
+    expect(d.data.shareImagePath).toBe('')
+    expect(d.data.shareStatus).toBe('idle')
+    expect(createSelectorQuery).not.toHaveBeenCalled()
+    expect(f.calls).toEqual(['detail', 'detail'])
+    if (mode === '改版') {
+      expect(d.data.title).toBe('新標題')
+      expect(d.data.error).toBe('')
+      expect(JSON.stringify(d.data.blocks)).toContain('改版內文')
+      expect(d.onShareAppMessage()).toMatchObject({ title: '新標題' })
+    } else {
+      expect(d.data.title).toBe('')
+      expect(d.onShareAppMessage()).toBeUndefined()
+    }
+    d.onUnload()
+  },
+)

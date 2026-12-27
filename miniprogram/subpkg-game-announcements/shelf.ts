@@ -187,6 +187,7 @@ export function createShelf() {
     get,
     put,
     drop,
+    keys: () => [...entries.keys()],
     clearPages,
     quarantineIfUnavailable,
     clear: () => {

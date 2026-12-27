@@ -36,7 +36,7 @@ describe('公告提醒原生授權', () => {
     expect(complete).toHaveBeenCalledOnce()
     expect(callFunction).toHaveBeenCalledWith({
       name: 'game-announcement-subscriptions',
-      data: { action: 'subscribe', templateId, revision: 0 },
+      data: { action: 'subscribe', templateId, revision: 0, includeUpdates: true },
     })
   })
 
@@ -53,4 +53,20 @@ describe('公告提醒原生授權', () => {
     expect(watch).not.toHaveBeenCalled()
     expect(callFunction).not.toHaveBeenCalled()
   })
+})
+
+it('僅新待發和發送中提醒標明包含更新，不把舊授權升級', async () => {
+  const { getAnnouncementReminder } =
+    await import('../../miniprogram/runtime/game-announcement-subscription-service')
+  const callFunction = vi.fn()
+  vi.stubGlobal('wx', { cloud: { init: vi.fn(), callFunction } })
+  for (const state of ['pending', 'sending', 'idle']) {
+    for (const includeUpdates of [undefined, true]) {
+      callFunction.mockResolvedValueOnce({
+        result: { ok: true, data: { ...ready, state, includeUpdates } },
+      })
+      const result = await getAnnouncementReminder()
+      expect(result.includeUpdates).toBe(state === 'idle' ? undefined : includeUpdates)
+    }
+  }
 })

@@ -16,6 +16,15 @@
       "timeoutMs": 12000
     },
     {
+      "action": "assertText",
+      "selector": "#notice-reminder-action",
+      "contains": "公告訂閱"
+    },
+    {
+      "action": "tap",
+      "selector": "#notice-reminder-action"
+    },
+    {
       "action": "waitUntil",
       "condition": {
         "kind": "text",
@@ -25,12 +34,21 @@
       "timeoutMs": 12000
     },
     {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": "#notice-reminder-confirm",
+        "contains": "取消訂閱"
+      },
+      "timeoutMs": 10000
+    },
+    {
       "action": "screenshot",
       "name": "old-subscription"
     },
     {
       "action": "tap",
-      "selector": "#notice-reminder-action"
+      "selector": "#notice-reminder-confirm"
     },
     {
       "action": "waitUntil",
@@ -47,7 +65,7 @@
     },
     {
       "action": "tap",
-      "selector": "#notice-reminder-action"
+      "selector": "#notice-reminder-confirm"
     },
     {
       "action": "waitUntil",
@@ -60,12 +78,66 @@
     },
     {
       "action": "assertText",
-      "selector": "#notice-reminder-action",
-      "contains": "需看廣告"
+      "selector": "#notice-reminder-confirm",
+      "contains": "訂閱一次"
     },
     {
       "action": "screenshot",
       "name": "authorization-retry"
+    },
+    {
+      "action": "tap",
+      "selector": "#notice-reminder-confirm"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".notice-reminder__message",
+        "contains": "已訂閱"
+      },
+      "timeoutMs": 12000
+    },
+    {
+      "action": "assertText",
+      "selector": "#notice-reminder-confirm",
+      "contains": "取消訂閱"
+    },
+    {
+      "action": "assertText",
+      "selector": ".notice-reminder__message",
+      "contains": "已訂閱"
+    },
+    {
+      "action": "screenshot",
+      "name": "active-notification"
+    },
+    {
+      "action": "tap",
+      "selector": "#notice-reminder-confirm"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".notice-reminder__message",
+        "contains": "已取消"
+      },
+      "timeoutMs": 12000
+    },
+    {
+      "action": "assertText",
+      "selector": "#notice-reminder-confirm",
+      "contains": "訂閱一次"
+    },
+    {
+      "action": "assertText",
+      "selector": ".notice-reminder__message",
+      "contains": "已取消"
+    },
+    {
+      "action": "screenshot",
+      "name": "active-cancelled"
     }
   ],
   "state": "normal",

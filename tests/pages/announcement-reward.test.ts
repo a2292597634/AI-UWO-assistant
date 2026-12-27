@@ -4,11 +4,17 @@ const units = vi.hoisted(() => ({ majorEvent: 'adunit-major', announcement: 'adu
 vi.mock('../../miniprogram/runtime/subscription-ad-units', () => ({ subscriptionAdUnits: units }))
 interface PageMock {
   id?: string
+  visible: boolean
+  watchingAd?: boolean
   loadedAt: number
   onShow(): void
+  onHide(): void
+  closeReminder(): void
   data: {
     reminder: AnnouncementReminderStatus
     reminderBusy: boolean
+    reminderOpen: boolean
+    singlePage?: boolean
     reminderMessage: string
     reminderRewarded: boolean
   }
@@ -36,10 +42,12 @@ afterEach(() => {
 })
 function setup(isEnded: boolean | undefined = true, definition = listPage) {
   const p = Object.create(definition) as PageMock
+  p.visible = true
   const templateId = 'fixture-template-00000001'
   p.data = {
     ...structuredClone(definition.data),
     reminder: { templateId, state: 'idle', revision: 0 },
+    reminderOpen: true,
   }
   p.setData = (patch) => Object.assign(p.data, patch)
   let close: (value: { isEnded?: boolean }) => void
@@ -61,6 +69,7 @@ function setup(isEnded: boolean | undefined = true, definition = listPage) {
         templateId,
         state: data.action === 'subscribe' ? 'pending' : 'idle',
         revision: data.revision + 1,
+        ...(data.includeUpdates ? { includeUpdates: true } : {}),
       },
     },
   }))
@@ -204,7 +213,7 @@ describe('公告提醒激勵影片', () => {
         'status',
       ])
       expect(p.data.reminder.state).toBe('pending')
-      expect(p.data.reminderMessage).toBe('')
+      expect(p.data.reminderMessage).toContain('已訂閱')
     } finally {
       p.onUnload()
       vi.useRealTimers()
@@ -311,7 +320,7 @@ describe('公告提醒激勵影片', () => {
       expect.objectContaining({ data: { action: 'status' } }),
     )
     await p.onReminderTap()
-    expect(p.data.reminderMessage).toBe('')
+    expect(p.data.reminderMessage).toContain('已訂閱')
     expect(p.data.reminder.state).toBe('pending')
     p.onUnload()
   })
@@ -353,6 +362,8 @@ describe('公告提醒激勵影片', () => {
     })
     callFunction.mockResolvedValueOnce(status('idle', 0))
     detail.onShow()
+    expect(callFunction).not.toHaveBeenCalled()
+    await detail.loadReminder()
     await vi.waitFor(() => expect(detail.data.reminder.templateId).toBe(templateId))
     expect(ad.load).toHaveBeenCalledOnce()
     expect(wx.requestSubscribeMessage).not.toHaveBeenCalled()
@@ -364,6 +375,8 @@ describe('公告提醒激勵影片', () => {
 
     callFunction.mockResolvedValueOnce(status('pending', 1))
     list.onShow()
+    expect(callFunction).toHaveBeenCalledTimes(2)
+    await list.loadReminder()
     await vi.waitFor(() => expect(list.data.reminder.state).toBe('pending'))
     await list.onReminderTap()
     expect(callFunction).toHaveBeenLastCalledWith(
@@ -428,7 +441,9 @@ describe('公告提醒激勵影片', () => {
     expect(ad.show).toHaveBeenCalledOnce()
     expect(callFunction).toHaveBeenCalledOnce()
     expect(callFunction).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { action: 'subscribe', templateId, revision: 0 } }),
+      expect.objectContaining({
+        data: { action: 'subscribe', templateId, revision: 0, includeUpdates: true },
+      }),
     )
     expect(p.data.reminder.state).toBe('pending')
     expect(p.data.reminderRewarded).toBe(false)
@@ -461,7 +476,9 @@ describe('公告提醒激勵影片', () => {
       mode === 'sending' || mode === 'no-id' ? 0 : 1,
     )
     expect(ad.show).toHaveBeenCalledTimes(mode === 'abort' ? 1 : 0)
-    expect(callFunction).not.toHaveBeenCalled()
+    expect(callFunction.mock.calls.map(([{ data }]) => data.action)).toEqual(
+      mode === 'sending' ? ['status'] : [],
+    )
   })
   it('完整觀看前不登記，卸載中斷不送出', async () => {
     const { p, ad, callFunction } = setup()
@@ -545,6 +562,8 @@ it.each(['原帳號', '新儲存', '新模板', '未看完'])(
     show()
     await finish!()
     await pending
+    expect(callFunction).toHaveBeenCalledOnce()
+    await p.loadReminder()
     await vi.waitFor(() => expect(p.data.reminderBusy).toBe(false))
     expect(p.data.reminderRewarded).toBe(kind === '原帳號')
     expect(
@@ -586,6 +605,8 @@ it('前台換代後上一個取消仍在途，立刻隱藏舊訂閱，只讓新�
   p.loadedAt = Date.now()
   p.onShow()
   expect(p.data.reminder.templateId).toBe('')
+  expect(callFunction).toHaveBeenCalledTimes(2)
+  await p.loadReminder()
   await vi.waitFor(() => expect(p.data.reminder.templateId).toBe(templateId))
   expect(p.data.reminder.state).toBe('idle')
   finish(answer('idle', 2))
@@ -629,6 +650,8 @@ it('已核對公告觀看資格後再進出前台，包含核對暫時失敗，�
   show()
   await finish!()
   await action
+  expect(callFunction).toHaveBeenCalledOnce()
+  await p.loadReminder()
   expect(p.data.reminderRewarded).toBe(true)
   hide()
   show()
@@ -647,3 +670,146 @@ it('已核對公告觀看資格後再進出前台，包含核對暫時失敗，�
   expect(space.size).toBe(0)
   p.onUnload()
 })
+
+it('朋友圈單頁不開管理面板', async () => {
+  const { p, callFunction } = setup(true, detailPage)
+  p.data.singlePage = true
+  p.data.reminderOpen = false
+  await p.loadReminder()
+  expect(callFunction).not.toHaveBeenCalled()
+  expect(p.data.reminderOpen).toBe(false)
+})
+it('未提供模板時暫停新訂閱，舊提醒仍可免費取消', async () => {
+  const { p, callFunction, wx } = setup()
+  const answer = (state: string, revision: number) => ({
+    result: { ok: true, data: { templateId: '', state, revision } },
+  })
+  callFunction
+    .mockResolvedValueOnce(answer('idle', 0))
+    .mockResolvedValueOnce(answer('pending', 1))
+    .mockResolvedValueOnce(answer('idle', 2))
+  await p.loadReminder()
+  expect(p.data.reminderMessage).toContain('暫停訂閱')
+  await p.onReminderTap()
+  expect(callFunction).toHaveBeenCalledOnce()
+  p.closeReminder()
+  await p.loadReminder()
+  expect(p.data.reminderMessage).toContain('只提醒下一則新公告')
+  await p.onReminderTap()
+  expect(p.data.reminderMessage).toContain('已取消')
+  expect(wx.createRewardedVideoAd).not.toHaveBeenCalled()
+  expect(wx.requestSubscribeMessage).not.toHaveBeenCalled()
+})
+it('查詢時關閉面板，晚到結果不預載廣告或開啟面板', async () => {
+  const { p, callFunction, templateId, wx } = setup()
+  callFunction.mockResolvedValueOnce({
+    result: { ok: true, data: { templateId, state: 'idle', revision: 1 } },
+  })
+  const job = p.loadReminder()
+  p.closeReminder()
+  await job
+  expect(p.data.reminderOpen).toBe(false)
+  expect(p.data.reminder.revision).toBe(0)
+  expect(wx.createRewardedVideoAd).not.toHaveBeenCalled()
+})
+
+it('廣告期間頁面隱藏即使微信未切到背景，完成後只保留觀看記錄，不能靜默登記', async () => {
+  const { p, ad, wx, callFunction, templateId } = setup()
+  const local = new Map<string, unknown>()
+  Object.assign(wx, {
+    getStorageSync: (k: string) => local.get(k),
+    setStorageSync: (k: string, v: unknown) => local.set(k, v),
+    removeStorageSync: (k: string) => local.delete(k),
+  })
+  callFunction.mockResolvedValue({
+    result: { ok: true, data: { templateId, state: 'idle', revision: 1 } },
+  })
+  await p.loadReminder()
+  const finish = ad.show.getMockImplementation()
+  ad.show.mockImplementationOnce(async () => {})
+  const job = p.onReminderTap()
+  await vi.waitFor(() => expect(ad.show).toHaveBeenCalledOnce())
+  p.onHide()
+  await finish!()
+  await job
+  expect(callFunction.mock.calls.map(([d]) => d.data.action)).toEqual(['status'])
+  await p.loadReminder()
+  expect(p.data.reminderRewarded).toBe(true)
+  p.onUnload()
+})
+
+it.each(['點按重試', '關閉後重開', '永久錯誤', '重試中關閉'] as const)(
+  '訂閱查詢初始化失敗後%s',
+  async (mode) => {
+    const { p, wx, callFunction, templateId } = setup()
+    const init = wx.cloud.init.mockImplementationOnce(() => {
+      throw { code: mode === '永久錯誤' ? 'DENIED' : 'ENETDOWN' }
+    })
+    callFunction.mockResolvedValueOnce({
+      result: { ok: true, data: { templateId, state: 'pending', revision: 1 } },
+    })
+    await p.loadReminder()
+    expect(p.data.reminderMessage).toContain('重試')
+    expect(init).toHaveBeenCalledOnce()
+    expect(callFunction).not.toHaveBeenCalled()
+    if (mode === '關閉後重開') {
+      p.closeReminder()
+      await p.loadReminder()
+    } else if (mode === '重試中關閉') {
+      let finish!: () => void
+      const retry = new Promise<void>((r) => {
+        finish = r
+      })
+      init.mockReturnValueOnce(retry)
+      const task = p.onReminderTap()
+      p.closeReminder()
+      finish()
+      await task
+    } else await Promise.all([p.onReminderTap(), p.onReminderTap()])
+    expect(init).toHaveBeenCalledTimes(mode === '永久錯誤' ? 1 : 2)
+    if (mode === '永久錯誤' || mode === '重試中關閉') expect(callFunction).not.toHaveBeenCalled()
+    else {
+      expect(callFunction.mock.calls.map(([d]) => d.data.action)).toEqual(['status'])
+      expect(p.data.reminder.state).toBe('pending')
+    }
+    p.onUnload()
+  },
+)
+it.each(['預載', '重載', '前台換代'] as const)(
+  '%s期間離開，不能在失效面板播放廣告',
+  async (mode) => {
+    const { p, wx, callFunction, templateId, ad } = setup()
+    let hide = () => {}
+    Object.assign(wx, {
+      onAppHide: (fn: () => void) => {
+        hide = fn
+      },
+    })
+    let finish!: () => void
+    const pending = new Promise<void>((r) => {
+      finish = r
+    })
+    if (mode === '重載') {
+      ad.show.mockRejectedValueOnce(Error('重試'))
+      ad.load.mockResolvedValueOnce(undefined)
+    }
+    ad.load.mockReturnValueOnce(pending)
+    callFunction.mockResolvedValueOnce({
+      result: { ok: true, data: { templateId, state: 'idle', revision: 1 } },
+    })
+    await p.loadReminder()
+    const job = p.onReminderTap()
+    await vi.waitFor(() => expect(p.watchingAd).toBe(true))
+    const shown = mode === '重載' ? 1 : 0
+    expect(ad.load).toHaveBeenCalledTimes(shown + 1)
+    expect(ad.show).toHaveBeenCalledTimes(shown)
+    if (mode === '前台換代') hide()
+    else p.onHide()
+    finish()
+    await job
+    expect(ad.show).toHaveBeenCalledTimes(shown)
+    expect(callFunction.mock.calls.map(([d]) => d.data.action)).toEqual(['status'])
+    expect(p.data.reminderBusy).toBe(false)
+    p.onUnload()
+  },
+)

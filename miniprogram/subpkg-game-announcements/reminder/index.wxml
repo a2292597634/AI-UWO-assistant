@@ -1,37 +1,47 @@
 <template name="notice-reminder">
   <button
-    wx:if="{{reminderFailed || reminderChecking}}"
-    class="ui-button ui-button--secondary notice-reminder"
-    disabled="{{reminderChecking}}"
-    bindtap="onReminderTap"
-  >{{reminderChecking ? '確認訂閱狀態…' : '訂閱狀態未確認，點此重試'}}</button>
-  <button
-    wx:elif="{{reminder.templateId || reminder.state === 'pending' || reminder.state === 'sending'}}"
     id="notice-reminder-action"
-    class="ui-button ui-button--secondary notice-reminder {{reminder.state === 'pending' || reminder.state === 'sending' ? 'notice-reminder--checked' : ''}}"
-    disabled="{{reminderBusy || reminder.state === 'sending'}}"
-    hover-class="{{reminderBusy || reminder.state === 'sending' ? 'none' : 'ui-button--pressed'}}"
-    aria-role="switch"
-    aria-checked="{{reminder.state === 'pending' || reminder.state === 'sending'}}"
-    aria-label="訂閱下次公告，{{reminderBusy ? '正在更新' : reminder.state === 'pending' ? '已訂閱，點按取消' : reminder.state === 'sending' ? '發送中' : reminderRewarded ? '重試訂閱' : '允許通知並看完廣告後自動訂閱'}}"
-    bindtap="onReminderTap"
-  >
-    <view>
-      <text>訂閱下次公告</text>
-      <text class="notice-reminder__hint">{{reminderBusy ? '正在更新…' : reminder.state === 'pending' ? '已訂閱，點按取消' : reminder.state === 'sending' ? '正在發送' : reminderRewarded ? '重試訂閱' : '需看廣告'}}</text>
-    </view>
-    <view class="notice-reminder__track" aria-hidden="true">
-      <view class="notice-reminder__thumb"></view>
-    </view>
-  </button>
+    class="ui-button ui-button--secondary notice-reminder"
+    hover-class="ui-button--pressed"
+    aria-expanded="{{reminderOpen}}"
+    bindtap="loadReminder"
+  >公告訂閱</button>
 </template>
 
-<template name="notice-reminder-feedback">
-  <block wx:if="{{reminder.templateId || reminder.state === 'pending' || reminder.state === 'sending'}}">
-    <view wx:if="{{!reminderChecking && !reminderFailed && !reminderBusy && (reminderMessage || reminder.state === 'failed' || reminder.state === 'unknown')}}" class="notice-reminder__feedback">
+<template name="notice-reminder-panel">
+  <view wx:if="{{reminderOpen}}" class="notice-reminder__overlay" catchtouchmove="stopReminderScroll">
+    <view class="notice-reminder__backdrop" bindtap="closeReminder" aria-hidden="true"></view>
+    <view class="notice-reminder__sheet" aria-role="dialog" aria-label="公告訂閱">
+      <text class="notice-reminder__title">公告訂閱</text>
       <view class="notice-reminder__message" aria-live="polite">
-        {{reminderMessage || (reminder.state === 'failed' ? '上次提醒未能送出' : '無法確認上次提醒結果')}}
+        <view wx:if="{{reminderBusy}}">正在處理訂閱…</view>
+        <block wx:else>
+          <view wx:if="{{reminderMessage}}">{{reminderMessage}}</view>
+          <block wx:if="{{!reminderFailed && !reminderChecking}}">
+            <view wx:if="{{reminder.state === 'pending'}}" class="notice-reminder__hint">取消訂閱無需觀看廣告。</view>
+            <block wx:elif="{{reminder.state !== 'sending' && reminder.templateId}}">
+              <view>下一則新公告或實質更新，只提醒一次。</view>
+              <view class="notice-reminder__hint">{{reminderRewarded ? '允許微信通知後即可訂閱，無需重看廣告。' : '允許微信通知並看完廣告後，自動完成訂閱。'}}</view>
+            </block>
+          </block>
+        </block>
+      </view>
+      <view class="notice-reminder__actions">
+        <button
+          id="notice-reminder-close"
+          class="ui-button ui-button--secondary"
+          disabled="{{reminderBusy}}"
+          hover-class="{{reminderBusy ? 'none' : 'ui-button--pressed'}}"
+          bindtap="closeReminder"
+        >關閉</button>
+        <button
+          id="notice-reminder-confirm"
+          class="ui-button ui-button--primary"
+          disabled="{{reminderBusy || reminderChecking || (!reminderFailed && !reminder.templateId && reminder.state !== 'pending' && reminder.state !== 'sending')}}"
+          hover-class="{{reminderBusy || reminderChecking || (!reminderFailed && !reminder.templateId && reminder.state !== 'pending' && reminder.state !== 'sending') ? 'none' : 'ui-button--pressed'}}"
+          bindtap="onReminderTap"
+        >{{reminderChecking ? '查詢中' : reminderBusy ? '處理中' : reminderFailed ? '重新查詢' : reminder.state === 'sending' ? '發送中，重新查詢' : reminder.state === 'pending' ? '取消訂閱' : !reminder.templateId ? '暫停訂閱' : '訂閱一次'}}</button>
       </view>
     </view>
-  </block>
+  </view>
 </template>
