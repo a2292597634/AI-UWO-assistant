@@ -8,8 +8,6 @@
 
 | 任務 ID                                              | 更新時間                | 狀態    | 交接記錄                                                                                       | 下一步                                                     |
 | ---------------------------------------------------- | ----------------------- | ------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| phase-20261227-14255301-announcement-pg-storage      | 2026-12-27 15:12 +08:00 | active  | [公告存儲相容與切換](docs/superpowers/handoffs/2026-12-27-announcement-pg-storage.md)          | 驗證主線、雲端切換及開發版回執                             |
-| phase-20261227-11452801-static-announcement-events   | 2026-12-27 14:10 +08:00 | ready   | [公告靜態化與事件提醒](docs/superpowers/handoffs/2026-12-27-static-announcement-events.md)     | 已合入 #69，切換接續公告存儲相容任務                       |
 | phase-20261226-12235201-fleet-login-style            | 2026-12-26 14:04 +08:00 | ready   | [配隊工具列與配置登入](docs/superpowers/handoffs/2026-12-26-fleet-login-style.md)              | 已授權整合及開發版上傳，結果見 PR 和本機回執               |
 | phase-20261226-09300801-fleet-config-picker          | 2026-12-26 12:06 +08:00 | ready   | [配隊配置選擇](docs/superpowers/handoffs/2026-12-26-fleet-config-picker.md)                    | 已授權整合與開發版上傳，結果見 PR 及本機回執               |
 | phase-20261225-23182501-main-workflow                | 2026-12-25 23:25 +08:00 | ready   | [主線回歸與上傳核對](docs/superpowers/handoffs/2026-12-25-main-workflow.md)                    | 入口已遷移，核對候選與驗證記錄，等待提交確認               |
@@ -51,6 +49,8 @@
 
 ## 已完成
 
+- `phase-20261227-14255301-announcement-pg-storage` · 2026-12-27 16:47 +08:00 · done · [公告存儲相容與切換](docs/superpowers/handoffs/2026-12-27-announcement-pg-storage.md) · 三個公告函數已切換，開發版 1.1.48 已上傳。真機收件與實際帳單另驗。
+- `phase-20261227-11452801-static-announcement-events` · 2026-12-27 16:47 +08:00 · done · [公告靜態化與事件提醒](docs/superpowers/handoffs/2026-12-27-static-announcement-events.md) · 已整合至主線，實際分發依 D-0020 及後續切換記錄。
 - `phase-20261225-10554101-integrate-1141` · 2026-12-25 23:25 +08:00 · done · [整合配隊與兌換](docs/superpowers/handoffs/2026-12-25-integrate-1141.md) · 已整合，保留上傳及驗收原件，真機與真雲另驗。
 - `phase-20261225-14211101-local-roster` · 2026-12-25 23:25 +08:00 · done · [名單本機即存](docs/superpowers/handoffs/2026-12-25-local-roster.md) · 已整合，保留上傳及驗收原件，真機與真雲另驗。
 - `phase-20261225-20065201-roster-bar` · 2026-12-25 23:25 +08:00 · done · [我的航海士操作列](docs/superpowers/handoffs/2026-12-25-roster-bar.md) · 已整合，保留上傳及驗收原件，真機與真雲另驗。

@@ -1,6 +1,6 @@
 # 遊戲公告雲端同步
 
-> 2026-12-27 的[靜態公告候選與切換流程](announcement-static-delivery.md)另列。下文保留歷史部署和原有設計，沒有據此恢復推送。
+> 2026-12-27 已切換至[私有靜態檔案與事件投遞](announcement-static-delivery.md)，見[部署回讀](../superpowers/handoffs/2026-12-27-announcement-pg-storage.md#雲端切換與開發版)。下文保留歷史設定，不再採用每日查庫或獨立投遞計時器。
 
 ## 2026-12-22 起暫停公告提醒，保留查詢
 

@@ -20,6 +20,12 @@
 
 後續逐版追加，不覆寫舊回執。記錄 AppID、時區、平台狀態和時間、上傳提交及樹、PR 與整合 SHA、工程指紋、CI、驗收、命令退出碼、包體、官方回執雜湊和證據位置，缺項標明待查。另列雲函數版本、索引及回退條件。程式基線沿用 `baseline/new-end-版本-短提交` 指向實際上傳提交，建立和推送標籤分別確認。現有 `baseline/new-end-1.1.40-c538794` 僅在本機，不移動標籤，也不靠標籤判斷已發布。
 
+### 2026-12-27 公告開發版 1.1.48
+
+- 新端 `wxd0bc7afdc9cd334a`，2026-12-27 16:46:40 +08:00 完成開發版上傳，微信 CLI 退出碼 0。上傳前後官方唯讀查詢均為正式版 1.1.47。同 AppID 的 1.1.45 至 1.1.47 本機回執已另核對，未能獨立讀回開發、體驗或審核中清單。本次未設體驗版、送審或正式發布。
+- 上傳來源為 [PR #70](https://github.com/a2292597634/AI-UWO-assistant/pull/70) 合併後的 main `65d20fcd11f442f344d0dbf75c187a9ed6e51a72`，樹 `3a327fcb6a91e092b30e7f0c7185f98fa6b82b1a`，驗收與上傳前後工程指紋 `56927270d2964106a7116b18fa3fd7696ec6a0d1d8c3dc1e65f3881c3c9229c2`。主包 1,867,911 位元組，公告分包 59,068 位元組，總計 7,954,223 位元組。官方回執 SHA-256 為 `7c8825c50089d13df31982df8d3633845ace8e6ebfe84fcf04bb5aa1e2001872`。
+- [主線 CI](https://github.com/a2292597634/AI-UWO-assistant/actions/runs/52074256363) 重跑通過。兩次合併、開發者工具、三個公告雲函數、索引、回退與本機原件見[公告切換交接](../superpowers/handoffs/2026-12-27-announcement-pg-storage.md#雲端切換與開發版)。未經真機或實際通知驗收。
+
 ## 新端主線（2026-11-12）
 
 使用者確認新端已上線，舊端停止更新。保留原 GitHub 倉庫，新端成為唯一開發目標；固定入口見[維護手冊](dual-app-maintenance.md#當前規則2026-11-12)，AppID `wxd0bc7afdc9cd334a`。共享舊雲資源繼續保留。實際整合版本見 [main 提交](https://github.com/a2292597634/AI-UWO-assistant/commits/main)，精確 SHA 的驗證見 [main Verify](https://github.com/a2292597634/AI-UWO-assistant/actions/workflows/verify.yml?query=branch%3Amain)。下表保留本輪整合前基線與來源，不把舊 SHA 當作之後的最新 main。
