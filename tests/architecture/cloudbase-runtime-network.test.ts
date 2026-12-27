@@ -159,3 +159,39 @@ describe('CloudBase generated URL runtime boundary', () => {
     }
   })
 })
+
+it('公告只允許專用檔案、精確路徑驗證、固定 GET，拒絕改域名、改目錄、額外欄位及其他 API', () => {
+  const root = mkdtempSync(join(tmpdir(), 'news-boundary-'))
+  try {
+    mkdirSync(join(root, 'runtime'))
+    const url = 'https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/announcements/v1/'
+    const call =
+      "wx.request({url:'" +
+      url +
+      "'+announcementPath(path),method:'GET',timeout:8000,success(res){},fail(){}})"
+    const path = join(root, 'runtime/game-announcements-service.ts')
+    const options = { allowStaticAnnouncements: true }
+    writeFileSync(path, call)
+    expect(findRuntimeNetworkReferences(root)).toHaveLength(2)
+    expect(findRuntimeNetworkReferences(root, options)).toEqual([])
+    for (const bad of [
+      call.replace('GET', 'POST'),
+      call.replace('wx.request', 'wx.downloadFile'),
+      call.replace('announcementPath(path)', 'path'),
+      call.replace('/v1/', '/../'),
+      call.replace('storage.tcloudbase.com', 'example.net'),
+      call.replace('timeout:', 'data:{},timeout:'),
+      call.replace('timeout:', '...args,timeout:'),
+      call.replace('method:', 'url:foo,method:'),
+      call.replace('wx.request', 'wx["request"]'),
+    ]) {
+      writeFileSync(path, bad)
+      expect(findRuntimeNetworkReferences(root, options), bad).not.toEqual([])
+    }
+    writeFileSync(path, '')
+    writeFileSync(join(root, 'runtime/notices.ts'), call)
+    expect(findRuntimeNetworkReferences(root, options)).toHaveLength(2)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

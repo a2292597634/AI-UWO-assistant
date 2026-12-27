@@ -1,4 +1,9 @@
 import {
+  announcementRevision,
+  announcementWithdrawn,
+  subscribeAnnouncementWithdrawals,
+  subscribeAnnouncementCatalog,
+  type AnnouncementSummary,
   decodeArticle,
   decodeList,
   getAnnouncement,
@@ -9,7 +14,7 @@ import {
 } from '../runtime/game-announcements-service'
 import { isRecent, localReadOptions, storageAdapter } from '../runtime/foreground'
 import { createShelf, type Snapshot } from './shelf'
-import { freshAt, validUntil } from './time'
+import { freshAt } from './time'
 
 export type NewsList = Awaited<ReturnType<typeof listAnnouncements>>
 export type Display<T> = Snapshot<T> & { hint: string }
@@ -50,16 +55,16 @@ export function hint(at: number) {
     pad(local.getMinutes())
   )
 }
-export function nextCheck(at: number, check: () => void) {
-  const delay = validUntil(at) - Date.now()
-  if (delay > 0 && delay <= 5 * 60_000 && freshAt(at) && validUntil(at) % 7200000 !== 0)
-    return setTimeout(check, delay)
-}
 
 type Listener = (id: string) => void
 const readers = new WeakMap<
   object,
-  { storage: unknown; reader: ReturnType<typeof createReader>; listeners: Set<Listener> }
+  {
+    storage: unknown
+    stop: () => void
+    reader: ReturnType<typeof createReader>
+    listeners: Set<Listener>
+  }
 >()
 export function announcements() {
   const runtime = wx
@@ -78,7 +83,14 @@ export function announcements() {
     listeners,
     previous ? Math.max(previous.reader.listEpoch, previous.reader.articleEpoch) + 1 : 0,
   )
-  readers.set(runtime, { storage, reader, listeners })
+  previous?.stop()
+  const stopWithdrawals = subscribeAnnouncementWithdrawals(reader.withdraw)
+  const stopCatalog = subscribeAnnouncementCatalog(reader.reconcile)
+  const stop = () => {
+    stopWithdrawals()
+    stopCatalog()
+  }
+  readers.set(runtime, { storage, reader, listeners, stop })
   return reader
 }
 
@@ -114,7 +126,45 @@ function createReader(active: () => boolean, listeners: Set<Listener>, epoch: nu
     } else if (id) dropArticle(id)
     resetLists()
   }
-  function read<T>(
+  function withdraw(ids: string[]) {
+    if (!active() || !ids.length) return
+    shelf.quarantineIfUnavailable()
+    shelf.clearPages()
+    listEpoch++
+    for (const id of ids) dropArticle(id)
+  }
+  function reconcile(rows: AnnouncementSummary[]) {
+    if (!active()) return
+    const current = new Map(rows.map((item) => [item.id, item.contentRevision]))
+    const changed = new Set<string>()
+    // 目錄覆蓋所有公開公告，搜尋結果只含命中項。核對限量副本時只解碼摘要，
+    // 不改動本輪仍在途的正文及列表請求，也不替同版舊稿延長效期。
+    for (const key of shelf.keys()) {
+      const article = key.startsWith('a')
+      const page = shelf.get(key, (raw) =>
+        decodeList(article ? { items: [raw], nextCursor: null } : raw),
+      )
+      if (!page) continue
+      for (const item of page.value.items) {
+        const revision = current.get(item.id)
+        if (revision && revision !== item.contentRevision) {
+          changed.add(item.id)
+          shelf.drop(key)
+          failed.delete(key)
+        }
+      }
+    }
+    if (changed.size) listEpoch++
+    for (const id of changed) for (const notify of listeners) notify(id)
+  }
+  function obsolete(item: { id: string; contentRevision?: string }) {
+    const revision = announcementRevision(item.id)
+    return announcementWithdrawn(item.id) || (!!revision && revision !== item.contentRevision)
+  }
+  function outdated(value: NewsList | AnnouncementDetail) {
+    return 'items' in value ? value.items.some(obsolete) : obsolete(value)
+  }
+  function read<T extends NewsList | AnnouncementDetail>(
     key: string,
     decode: (raw: unknown) => T,
     fetch: () => Promise<T>,
@@ -125,7 +175,15 @@ function createReader(active: () => boolean, listeners: Set<Listener>, epoch: nu
     if (!active()) return Promise.reject(new Error('公告請求已失效'))
     const running = pending.get(key)
     if (running && (!force || running.force)) return running.job as Promise<Display<T>>
-    const cached = shelf.get(key, decode)
+    let cached = shelf.get(key, decode)
+    if (cached) {
+      const old = cached.value
+      if (outdated(old)) {
+        if ('items' in old) shelf.drop(key)
+        else dropArticle(old.id)
+        cached = undefined
+      }
+    }
     const usable = cached && !force && freshAt(cached.at)
     if (!force && cached && !usable) preview?.({ ...cached, hint: hint(cached.at) + ' · 更新中' })
     const started = Date.now()
@@ -143,6 +201,7 @@ function createReader(active: () => boolean, listeners: Set<Listener>, epoch: nu
         if (cached && !force) {
           const offline = await isOffline()
           ensureCurrent()
+          if (outdated(cached.value)) throw Error('公告已更新')
           if (offline) return { ...cached, hint: hint(cached.at) + ' · 離線閱讀' }
           if (usable && freshAt(cached.at)) return { ...cached, hint: '' }
         }
@@ -152,9 +211,19 @@ function createReader(active: () => boolean, listeners: Set<Listener>, epoch: nu
         const value = await fetch()
         ensureCurrent()
         failed.delete(key)
-        accept(value, started, cached?.value)
-        // 請求若跨過同步邊界，不能把舊一輪回包當作新一輪的結果。
-        const result = { value, at: started }
+        if (
+          'items' in value
+            ? value.items.some((item) => announcementWithdrawn(item.id))
+            : announcementWithdrawn(value.id)
+        )
+          throw new NewsReadError('missing')
+        if (value.staleAt !== undefined) {
+          if (force) throw new NewsReadError('unavailable')
+          return { value, at: value.staleAt, hint: hint(value.staleAt) + ' · 暫時顯示上一版' }
+        }
+        const at = Math.min(started, value.checkedAt ?? started)
+        accept(value, at, cached?.value)
+        const result = { value, at }
         shelf.put(key, result)
         return { ...result, hint: '' }
       } catch (error) {
@@ -167,6 +236,7 @@ function createReader(active: () => boolean, listeners: Set<Listener>, epoch: nu
             if (failed.size > 40) failed.delete(failed.keys().next().value!)
           }
           if (cached && preview && (await isOffline())) {
+            if (outdated(cached.value)) throw error
             ensureCurrent()
             return { ...cached, hint: hint(cached.at) + ' · 離線閱讀' }
           }
@@ -179,6 +249,8 @@ function createReader(active: () => boolean, listeners: Set<Listener>, epoch: nu
   }
   return {
     isCurrent: active,
+    withdraw,
+    reconcile,
     invalidate,
     watch(listener: (id: string) => void) {
       listeners.add(listener)
@@ -205,7 +277,7 @@ function createReader(active: () => boolean, listeners: Set<Listener>, epoch: nu
       return read(
         key,
         decodeList,
-        () => listAnnouncements(keyword, cursor),
+        () => listAnnouncements(keyword, cursor, force),
         force,
         preview,
         (page, started) => {
@@ -223,6 +295,7 @@ function createReader(active: () => boolean, listeners: Set<Listener>, epoch: nu
             if (
               current.title !== item.title ||
               current.publishedAt !== item.publishedAt ||
+              current.updatedAt !== item.updatedAt ||
               (item.contentRevision && item.contentRevision !== current.contentRevision)
             ) {
               dropArticle(item.id)
@@ -244,10 +317,15 @@ function createReader(active: () => boolean, listeners: Set<Listener>, epoch: nu
       preview?: (old: Display<AnnouncementDetail>) => void,
       exporting = false,
     ) {
+      if (announcementWithdrawn(id)) {
+        const error = new NewsReadError('missing')
+        invalidate(id, error)
+        return Promise.reject(error)
+      }
       return read(
         'a' + id,
         (raw) => decodeArticle(id, raw),
-        () => getAnnouncement(id),
+        () => getAnnouncement(id, force),
         force,
         preview,
         (article, _started, old) => {
@@ -256,6 +334,7 @@ function createReader(active: () => boolean, listeners: Set<Listener>, epoch: nu
             (old &&
               (old.title !== article.title ||
                 old.publishedAt !== article.publishedAt ||
+                old.updatedAt !== article.updatedAt ||
                 old.contentRevision !== article.contentRevision))
           )
             resetLists()

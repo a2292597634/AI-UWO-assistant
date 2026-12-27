@@ -37,7 +37,51 @@
     {
       "action": "assertText",
       "selector": "#notice-reminder-action",
-      "contains": "訂閱下次公告"
+      "contains": "公告訂閱"
+    },
+    {
+      "action": "assertText",
+      "selector": ".notice-updated",
+      "contains": "已更新"
+    },
+    {
+      "action": "tap",
+      "selector": "#notice-reminder-action"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": "#notice-reminder-confirm",
+        "contains": "訂閱一次"
+      },
+      "timeoutMs": 10000
+    },
+    {
+      "action": "assertText",
+      "selector": ".notice-reminder__message",
+      "contains": "只提醒一次"
+    },
+    {
+      "action": "screenshot",
+      "name": "detail-notice-reminder"
+    },
+    {
+      "action": "tap",
+      "selector": "#notice-reminder-close"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": "#notice-reminder-confirm",
+        "exists": false
+      }
+    },
+    {
+      "action": "assertText",
+      "selector": ".announcement-article__title",
+      "contains": "臨時維護公告"
     },
     {
       "action": "screenshot",

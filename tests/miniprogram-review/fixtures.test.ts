@@ -17,6 +17,7 @@ const runtime = () => {
     throw new Error('禁止真儲存')
   })
   const wx = {
+    request: realCloud,
     cloud: { callFunction: realCloud, uploadFile: realCloud, getTempFileURL: realCloud },
     getStorageSync: vi.fn((_key: string) => '原值'),
     setStorageSync: realWrite,
@@ -53,7 +54,7 @@ describe('固定 UI fixture 安全邊界', () => {
       expect(state.wx).not.toHaveProperty('__uwoReviewFixture')
     }
   })
-  it('海報驗收只讀指定的公開正文，制碼、訂閱、任意 ID 及上傳不會外送', async () => {
+  it('海報驗收使用靜態替身，制碼、訂閱、任意 ID 及上傳不會外送', async () => {
     const state = runtime()
     const original = state.wx.cloud
     const read = vi.fn().mockResolvedValue({ result: { ok: true, data: '已核對' } })
@@ -70,7 +71,7 @@ describe('固定 UI fixture 安全邊界', () => {
     const query = { name: 'game-announcements', data: { action: 'detail', id } }
     expect(
       await api.callFunction({ ...query, data: { ...query.data, extra: '不送出' } }),
-    ).toMatchObject({ result: { ok: true, data: '已核對' } })
+    ).toMatchObject({ result: { ok: false } })
     for (const action of ['shareCode', 'subscribe', 'cancel', 'save']) {
       expect(await api.callFunction({ ...query, data: { action, id } })).toMatchObject({
         result: { ok: false },
@@ -83,7 +84,7 @@ describe('固定 UI fixture 安全邊界', () => {
       await api.callFunction({ ...query, data: { action: 'detail', id: '0000000000000000001' } }),
     ).toMatchObject({ result: { ok: false } })
     await expect(api.uploadFile({})).rejects.toThrow()
-    expect(read).toHaveBeenCalledExactlyOnceWith(query)
+    expect(read).not.toHaveBeenCalled()
     await state.evaluate(fixtureRestoreSource)
     expect(state.wx.cloud).toBe(original)
     expect(state.realCloud).not.toHaveBeenCalled()
@@ -259,8 +260,32 @@ describe('固定 UI fixture 安全邊界', () => {
         })
         expect((await call(notice, 'cancel', { revision: 1 })).data.state).toBe('idle')
         const fail = vi.fn()
-        ;(wx.requestSubscribeMessage as unknown as (o: object) => void)({ fail })
+        const templateId = 'fixture-template-00000001'
+        const prompt = wx.requestSubscribeMessage as unknown as (o: object) => void
+        const paid = { templateId, revision: 2, includeUpdates: true }
+        const success = vi.fn()
+        prompt({ tmplIds: [templateId], fail, success })
         expect(fail).toHaveBeenCalledOnce()
+        prompt({ tmplIds: [templateId], fail, success })
+        expect(success).toHaveBeenCalledWith({ [templateId]: 'accept' })
+        expect((await call(notice, 'subscribe', paid)).ok).toBe(false)
+        const video = (
+          wx.createRewardedVideoAd as unknown as () => {
+            onClose(cb: unknown): void
+            show(): Promise<void>
+          }
+        )()
+        const closed = vi.fn()
+        video.onClose(closed)
+        await video.show()
+        expect(closed).toHaveBeenCalledWith({ isEnded: true })
+        expect((await call(notice, 'subscribe', paid)).data).toMatchObject({
+          state: 'pending',
+          revision: 3,
+          includeUpdates: true,
+        })
+        expect((await call(notice, 'subscribe', paid)).ok).toBe(false)
+        expect((await call(notice, 'cancel', { revision: 3 })).data.state).toBe('idle')
       } else {
         const key = 'zone_1:pop1:2000000000'
         expect((await call(major, 'list', { key })).data.subscriptions[0]!.version).toBe(5)
@@ -723,5 +748,34 @@ it.each(['fleet-guest', 'fleet-ad', 'coupon-retry'] as const)(
     } finally {
       await state.evaluate(fixtureRestoreSource)
     }
+  },
+)
+it.each(['notice-public-detail', 'notice-connection', 'announcement-reminder-recovery'] as const)(
+  '公告靜態驗收 %s 隔離原生請求、拒絕其他網址並恢復',
+  async (name) => {
+    const state = runtime()
+    const request = vi.fn(() => {
+      throw Error('不准連網')
+    })
+    const wx = Object.assign(state.wx, {
+      request: request as (args: object) => void,
+      getAccountInfoSync: () => ({ miniProgram: { appId: 'wxd0bc7afdc9cd334a' } }),
+    })
+    Object.assign(wx.cloud, { init: vi.fn() })
+    await state.evaluate(fixtureInstallSource(name))
+    const success = vi.fn(),
+      fail = vi.fn()
+    const url =
+      'https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/announcements/v1/version.json?t=123'
+    wx.request({ url: 'https://other.invalid', method: 'GET', success, fail })
+    expect(fail).toHaveBeenCalledOnce()
+    if (name === 'notice-connection') wx.request({ url, method: 'GET', success, fail })
+    wx.request({ url, method: 'GET', success, fail })
+    expect(success).toHaveBeenCalledWith(
+      expect.objectContaining({ statusCode: 200, data: expect.objectContaining({ schema: 1 }) }),
+    )
+    expect(request).not.toHaveBeenCalled()
+    await state.evaluate(fixtureRestoreSource)
+    expect(wx.request).toBe(request)
   },
 )

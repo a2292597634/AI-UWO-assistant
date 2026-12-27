@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest'
 
 const require = createRequire(import.meta.url)
 const subs = () => require('../../cloudfunctions/game-announcement-subscriptions/service.js')
-const worker = () => require('../../cloudfunctions/game-announcement-subscriptions/worker.js')
+const {
+  createDelivery,
+  selectAnnouncement,
+} = require('../../cloudfunctions/game-announcements-sync/delivery-worker.js')
 const templateId = 'fixture-template-00000001'
 const grantTime = Date.parse('2026-12-11T03:00:00Z')
 const config = { templateId, titleField: 'thing1', timeField: 'time4', state: 'developer' }
@@ -22,7 +25,6 @@ interface Row {
 function memoryStore() {
   let record: Row | undefined
   return {
-    expiredSending: async () => [],
     read: async () => record,
     transaction: async (_key: string, update: (row?: Row) => Row | undefined) => {
       const next = update(record)
@@ -33,6 +35,34 @@ function memoryStore() {
 }
 
 describe('遊戲公告一次性訂閱', () => {
+  it.each([
+    ['pending', true, 0, true],
+    ['sending', true, 0, true],
+    ['pending', undefined, 0, false],
+    ['pending', false, 0, false],
+    ['sending', 'true', 0, false],
+    ['sending', true, 120_000, false],
+    ['unknown', true, 0, false],
+    ['cancelled', true, 0, false],
+    ['sent', true, 0, false],
+    ['failed', true, 0, false],
+  ] as const)(
+    '僅明示改稿的有效授權顯示權益 %s / %s / %i',
+    async (state, includeUpdates, age, visible) => {
+      const read = async () => ({
+        state,
+        includeUpdates,
+        templateId,
+        revision: 1,
+        attemptedAt: grantTime - age,
+      })
+      const serve = subs().createSubscriptions({ read }, config, () => grantTime)
+      const { data } = await serve({ action: 'status' }, 'user')
+      if (visible) expect(data).toHaveProperty('includeUpdates', true)
+      else expect(data).not.toHaveProperty('includeUpdates')
+    },
+  )
+
   it('模板 A 切至 B 仍可取消 A，恢復 A 排程不可發送，新授權不受舊修訂影響', async () => {
     const store = memoryStore()
     const a = subs().createSubscriptions(store, config, () => grantTime)
@@ -50,12 +80,9 @@ describe('遊戲公告一次性訂閱', () => {
     })
     expect(await store.read()).toMatchObject({ state: 'cancelled', openid: '', templateId })
     let sent = 0
-    const deliver = worker().createDelivery(
+    const deliver = createDelivery(
       {
         ...store,
-        announcements: async () => [
-          { _id: id, title: '公告', firstSeenAt: grantTime + 5, publishedAt: grantTime },
-        ],
         pending: async () => [{ ...(await store.read()), _id: 'k' }],
       },
       config,
@@ -65,7 +92,9 @@ describe('遊戲公告一次性訂閱', () => {
       },
       () => grantTime + 10,
     )
-    await deliver(grantTime + 60_000)
+    await deliver(grantTime + 60_000, [
+      { _id: id, title: '公告', firstSeenAt: grantTime + 5, publishedAt: grantTime },
+    ])
     expect(sent).toBe(0)
     await b({ action: 'subscribe', revision: 2, templateId: other.templateId }, 'user')
     expect(await a({ action: 'cancel', revision: 1 }, 'user')).toEqual({
@@ -174,8 +203,8 @@ describe('遊戲公告一次性訂閱', () => {
       checkedAt: grantTime + 120_000,
     }
     const eligible = { _id: id, firstSeenAt: grantTime + 300_000, publishedAt: grantTime + 120_000 }
-    expect(worker().selectAnnouncement([older, edited, eligible], grantTime)).toEqual(eligible)
-    expect(worker().selectAnnouncement([older, edited], grantTime)).toBeUndefined()
+    expect(selectAnnouncement([older, edited, eligible], grantTime)).toEqual(eligible)
+    expect(selectAnnouncement([older, edited], grantTime)).toBeUndefined()
   })
 
   it('排程重跑不重發結果未知的通知，通知直達該篇公告', async () => {
@@ -191,10 +220,9 @@ describe('遊戲公告一次性訂閱', () => {
     const payloads: Array<Record<string, unknown>> = []
     const delivery = {
       ...store,
-      announcements: async () => [article],
       pending: async () => [{ ...(await store.read()), _id: 'owner-key' }],
     }
-    const run = worker().createDelivery(
+    const run = createDelivery(
       delivery,
       config,
       async (payload: Record<string, unknown>) => {
@@ -203,8 +231,8 @@ describe('遊戲公告一次性訂閱', () => {
       },
       () => grantTime + 150_000,
     )
-    await run(grantTime + 210_000)
-    await run(grantTime + 270_000)
+    await run(grantTime + 210_000, [article])
+    await run(grantTime + 270_000, [article])
 
     expect(payloads).toEqual([
       {
@@ -300,11 +328,10 @@ it('公告單輪有足夠時間時繼續消化超過 24 人的訂閱，不必等
       grantedAt: grantTime,
     })
   const recipients: string[] = []
+  const articles = [
+    { _id: id, title: '更新', firstSeenAt: grantTime + 30000, publishedAt: grantTime },
+  ]
   const store = {
-    expiredSending: async () => [],
-    announcements: async () => [
-      { _id: id, title: '更新', firstSeenAt: grantTime + 30000, publishedAt: grantTime },
-    ],
     pending: async (_: string, _cutoff: number, limit: number) =>
       [...rows]
         .filter(([, row]) => row.state === 'pending')
@@ -316,7 +343,7 @@ it('公告單輪有足夠時間時繼續消化超過 24 人的訂閱，不必等
       return value
     },
   }
-  const deliver = worker().createDelivery(
+  const deliver = createDelivery(
     store,
     config,
     async ({ touser }: { touser: string }) => {
@@ -325,7 +352,17 @@ it('公告單輪有足夠時間時繼續消化超過 24 人的訂閱，不必等
     },
     () => grantTime + 60000,
   )
-  expect(await deliver(grantTime + 120000)).toEqual({ sent: 55, failed: 0, unknown: 0 })
+  expect(await deliver(grantTime + 120000, articles)).toEqual({
+    complete: true,
+    sent: 55,
+    failed: 0,
+    unknown: 0,
+  })
   expect(new Set(recipients).size).toBe(55)
-  expect(await deliver(grantTime + 120000)).toEqual({ sent: 0, failed: 0, unknown: 0 })
+  expect(await deliver(grantTime + 120000, articles)).toEqual({
+    complete: true,
+    sent: 0,
+    failed: 0,
+    unknown: 0,
+  })
 })

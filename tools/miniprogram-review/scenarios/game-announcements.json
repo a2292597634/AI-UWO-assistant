@@ -6,7 +6,9 @@
     "miniprogram/runtime/foreground.ts",
     "miniprogram/runtime/game-announcements-service.ts",
     "miniprogram/pages/home/",
-    "miniprogram/assets/ui/feature-game-announcements.png"
+    "miniprogram/assets/ui/feature-game-announcements.png",
+    "miniprogram/runtime/announcement-catalog.ts",
+    "tools/miniprogram-review/announcement-files.ts"
   ],
   "state": "normal",
   "devices": ["iphone-small", "iphone-standard", "android-large"],
@@ -97,5 +99,6 @@
       "action": "screenshot",
       "name": "game-announcements-detail"
     }
-  ]
+  ],
+  "fixture": "notice-public-detail"
 }

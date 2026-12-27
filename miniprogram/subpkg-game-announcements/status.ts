@@ -1,19 +1,15 @@
-import { localReadOptions, foreground, inVisit, isRecent } from '../runtime/foreground'
+import { foreground, inVisit, isRecent } from '../runtime/foreground'
 import {
   getAnnouncementReminder,
-  awaitingConfirmation,
   type AnnouncementReminderStatus,
 } from '../runtime/game-announcement-subscription-service'
-import { round, deliveryEnd } from './time'
 
 interface Confirmed {
   value: AnnouncementReminderStatus
   at: number
 }
 interface Session {
-  last?: Confirmed
   pending?: Promise<Confirmed>
-  forced?: boolean
   mutation?: Promise<void>
   generation: number
 }
@@ -28,41 +24,23 @@ function current() {
   return session
 }
 export function needsConfirmation(at: number, now = Date.now()) {
-  return (
-    !isRecent(at, 30_000, now) ||
-    round(at) !== round(now) ||
-    (at < deliveryEnd(at) && now >= deliveryEnd(at))
-  )
+  return !isRecent(at, 30_000, now)
 }
-export function readStatus(force = false): Promise<Confirmed> {
+export function readStatus(): Promise<Confirmed> {
   const state = current()
   const visit = foreground()
   if (state.mutation)
     return state.mutation.then(() => {
       if (!inVisit(visit)) throw Error('提醒身分已變更')
-      return readStatus(true)
+      return readStatus()
     })
-  if (state.pending && (!force || state.forced)) return state.pending
+  if (state.pending) return state.pending
   const now = Date.now()
-  const last = state.last
-  if (
-    !awaitingConfirmation() &&
-    localReadOptions.newsStatus &&
-    !force &&
-    last &&
-    last.value.state !== 'sending' &&
-    last.value.state !== 'unknown' &&
-    now >= deliveryEnd(now) &&
-    !needsConfirmation(last.at, now)
-  )
-    return Promise.resolve(last)
   const request = ++state.generation
-  state.last = undefined
-  state.forced = force
   const job = getAnnouncementReminder()
     .then((value) => {
       if (!inVisit(visit) || request !== state.generation) throw Error('提醒已更新')
-      return (state.last = { value, at: now })
+      return { value, at: now }
     })
     .finally(() => {
       if (state.pending === job) state.pending = undefined
@@ -76,7 +54,6 @@ export function beginChange() {
   const state = current()
   if (state.mutation) return null
   state.generation++
-  state.last = undefined
   state.pending = undefined
   let finish!: () => void
   const pending = new Promise<void>((resolve) => {

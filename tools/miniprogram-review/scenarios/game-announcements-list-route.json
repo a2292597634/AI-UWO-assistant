@@ -19,8 +19,19 @@
       "contains": "UTC+9"
     },
     {
+      "action": "assertText",
+      "selector": ".notice-updated",
+      "contains": "已更新"
+    },
+    {
+      "action": "assertText",
+      "selector": "#notice-reminder-action",
+      "contains": "公告訂閱"
+    },
+    {
       "action": "screenshot",
       "name": "announcement-list-direct"
     }
-  ]
+  ],
+  "fixture": "notice-public-detail"
 }

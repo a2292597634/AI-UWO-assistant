@@ -1,30 +1,8 @@
 const { createHash } = require('node:crypto')
 
 const functionName = 'game-announcement-subscriptions'
-const appId = 'wxd0bc7afdc9cd334a'
+const { appId, readConfig, sendingLeaseMs } = require('./delivery-shared')
 const triggerName = 'game-announcement-reminders'
-const sendingLeaseMs = 120_000
-const thingField = /^thing\d{1,3}$/
-
-function readConfig(env) {
-  const {
-    GAME_ANNOUNCEMENT_TEMPLATE_ID: templateId,
-    GAME_ANNOUNCEMENT_TITLE_FIELD: titleField,
-    GAME_ANNOUNCEMENT_TIME_FIELD: timeField,
-    GAME_ANNOUNCEMENT_CATEGORY_FIELD: categoryField,
-    GAME_ANNOUNCEMENT_MINIPROGRAM_STATE: state,
-  } = env
-  if (
-    !/^[a-zA-Z0-9_-]{20,128}$/.test(templateId) ||
-    !thingField.test(titleField) ||
-    !/^(?:time|date)\d{1,3}$/.test(timeField) ||
-    (categoryField && (!thingField.test(categoryField) || categoryField === titleField)) ||
-    !['developer', 'trial', 'formal'].includes(state)
-  )
-    return null
-  return { templateId, titleField, timeField, categoryField, state }
-}
-
 function currentState(row, config, now) {
   if (!row || row.state === 'cancelled') return 'idle'
   if (
@@ -45,15 +23,14 @@ function currentState(row, config, now) {
 
 function statusOf(row, config, now) {
   const state = currentState(row, config, now)
+  const active = state === 'pending' || state === 'sending'
   return {
     ok: true,
     data: {
-      templateId:
-        ['pending', 'sending'].includes(state) && row.templateId !== config?.templateId
-          ? ''
-          : config?.templateId || '',
+      templateId: active && row.templateId !== config?.templateId ? '' : config?.templateId || '',
       state,
       revision: row?.revision || 0,
+      ...(active && row.includeUpdates === true ? { includeUpdates: true } : {}),
     },
   }
 }
@@ -90,6 +67,7 @@ function createSubscriptions(repository, config, now = Date.now) {
         state: 'pending',
         revision: event.revision + 1,
         grantedAt: time,
+        includeUpdates: event.includeUpdates === true,
       }
     })
     if (action === 'cancel') {

@@ -87,7 +87,7 @@ describe('官方公告採集', () => {
         expect(next.saved + partial.saved).toBe(2)
         expect(records.get(recentId)?.firstSeenAt).toBe(firstOK ? baseline : baseline + 7200_000)
         const { selectAnnouncement } = load(
-          '../../cloudfunctions/game-announcement-subscriptions/worker.js',
+          '../../cloudfunctions/game-announcements-sync/delivery-worker.js',
         )
         expect(selectAnnouncement([records.get(olderId)], baseline - 600000)).toBeUndefined()
         await run(baseline + 16_200_000)

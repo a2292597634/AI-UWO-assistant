@@ -1,5 +1,14 @@
 import { afterEach, describe, it, expect, vi } from 'vitest'
 
+const staticList = vi.hoisted(() =>
+  vi.fn<(keyword: string, cursor: unknown, force: boolean) => Promise<unknown>>(),
+)
+vi.mock('../../miniprogram/runtime/game-announcements-service', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../../miniprogram/runtime/game-announcements-service')
+  >()),
+  listAnnouncements: staticList,
+}))
 type PageInstance = {
   data: Record<string, unknown>
   onShow(): void
@@ -20,6 +29,13 @@ const create = async (name: string, permanent = false) => {
     .mockResolvedValue(undefined)
   const requests: string[] = []
   const uploadFile = vi.fn()
+  staticList
+    .mockReset()
+    .mockRejectedValueOnce(Error('靜態讀取離線'))
+    .mockImplementation(async () => {
+      requests.push('list')
+      return { items: [], nextCursor: null }
+    })
   vi.stubGlobal('wx', {
     cloud: {
       init,
@@ -30,8 +46,6 @@ const create = async (name: string, permanent = false) => {
           return { result: { ok: true, data: { items: [], nextCursor: null } } }
         if (data.action === 'countPendingReports')
           return { result: { ok: true, data: { count: 3 } } }
-        if (data.action === 'list')
-          return { result: { ok: true, data: { items: [], nextCursor: null } } }
         throw Error('未預期的業務')
       },
     },
@@ -73,19 +87,17 @@ describe('玩家點按後才重建同一環境的連線', () => {
     expect(requests).toEqual(['list'])
     await before.list('', null)
     expect(requests).toEqual(['list'])
-    expect(init).toHaveBeenCalledTimes(2)
+    expect(init).toHaveBeenCalledOnce()
     let release!: () => void
     const pending = new Promise<void>((resolve) => {
       release = resolve
     })
     const calls: string[] = []
-    Object.assign(wx.cloud, {
-      callFunction: async ({ data }: { data: { keyword: string } }) => {
-        calls.push(data.keyword)
-        if (data.keyword === '舊請求') await pending
-        if (data.keyword === '冷卻中' && calls.length === 1) throw Error('暫時中斷')
-        return { result: { ok: true, data: { items: [], nextCursor: null } } }
-      },
+    staticList.mockImplementation(async (keyword) => {
+      calls.push(keyword)
+      if (keyword === '舊請求') await pending
+      if (keyword === '冷卻中' && calls.length === 1) throw Error('暫時中斷')
+      return { items: [], nextCursor: null }
     })
     await expect(before.list('冷卻中', null)).rejects.toBeDefined()
     const late = before.list('舊請求', null)
@@ -115,7 +127,15 @@ describe('玩家點按後才重建同一環境的連線', () => {
     page.onUnload()
   })
 
-  it.each(['mine', 'news'])('%s 頁面進入背景但未卸載，遲到的初始化不能開始查詢', async (name) => {
+  it('靜態列表隱藏後重試不發請求', async () => {
+    const { page, init } = await create('news')
+    page.onHide()
+    await page.onRetry()
+    expect(staticList).toHaveBeenCalledOnce()
+    expect(init).toHaveBeenCalledOnce()
+    page.onUnload()
+  })
+  it.each(['mine'])('%s 頁面進入背景但未卸載，遲到的初始化不能開始查詢', async (name) => {
     const { page, init, requests } = await create(name)
     let done!: () => void
     init.mockImplementationOnce(
@@ -179,7 +199,8 @@ describe('玩家點按後才重建同一環境的連線', () => {
     const { page, init, requests, field, uploadFile } = await create(name)
     await Promise.all([page.onRetry(), page.onRetry()])
     await vi.waitFor(() => expect(page.data[field]).toBe(''))
-    expect(init).toHaveBeenCalledTimes(2)
+    expect(init).toHaveBeenCalledTimes(name === 'mine' ? 2 : 1)
+    if (name === 'news') expect(staticList).toHaveBeenLastCalledWith('', null, true)
     expect(requests.sort()).toEqual(
       name === 'mine' ? ['countPendingReports', 'pageMyReports'] : ['list'],
     )
@@ -193,13 +214,11 @@ describe('玩家點按後才重建同一環境的連線', () => {
       release = resolve
     })
     const calls: string[] = []
-    Object.assign(wx.cloud, {
-      callFunction: async ({ data }: { data: { keyword: string } }) => {
-        calls.push(data.keyword)
-        if (calls.length === 1) await old
-        if (calls.length === 2) throw Error('搜尋失敗')
-        return { result: { ok: true, data: { items: [], nextCursor: null } } }
-      },
+    staticList.mockImplementation(async (keyword) => {
+      calls.push(keyword)
+      if (calls.length === 1) await old
+      if (calls.length === 2) throw Error('搜尋失敗')
+      return { items: [], nextCursor: null }
     })
     const task = page.onRetry()
     try {

@@ -70,12 +70,6 @@
   box-shadow: none;
 }
 
-/* 按最長狀態預留寬度，切換訂閱時開關和分享鍵不移位。 */
-.announcement-article__actions .notice-reminder__hint {
-  min-width: 8em;
-  margin-top: var(--uwo-space-1);
-}
-
 button.announcement-article__share {
   gap: var(--uwo-space-2);
   width: auto !important;
@@ -92,12 +86,6 @@ button.announcement-article__share {
 
 .announcement-article__actions .ui-button:focus {
   outline-offset: -4rpx;
-}
-
-.announcement-article .notice-reminder__message {
-  right: calc(var(--uwo-space-6) + env(safe-area-inset-right));
-  left: auto;
-  bottom: calc(var(--notice-action-bottom) + var(--notice-action-height) + var(--uwo-space-4));
 }
 
 .announcement-article__share-icon {

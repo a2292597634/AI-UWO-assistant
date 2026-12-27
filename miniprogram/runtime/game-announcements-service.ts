@@ -1,3 +1,16 @@
+export {
+  announcementWithdrawn,
+  announcementRevision,
+  subscribeAnnouncementWithdrawals,
+  subscribeAnnouncementCatalog,
+} from './announcement-catalog'
+import {
+  captureInvalidation,
+  readCatalog,
+  searchCatalog,
+  ensureCurrentCatalog,
+  announcementWithdrawn,
+} from './announcement-catalog'
 import { CLOUDBASE_ENV_ID } from './cloudbase-config'
 import { fleetShareRoutes } from '../contracts/fleet-share'
 import { foreground, inVisit, localReadOptions } from './foreground'
@@ -9,6 +22,7 @@ export interface AnnouncementCursor {
 }
 export interface AnnouncementSummary extends AnnouncementCursor {
   title: string
+  updatedAt?: number
   contentRevision?: string
 }
 interface ElementNode {
@@ -18,6 +32,8 @@ interface ElementNode {
 }
 export type ArticleNode = { type: 'text'; text: string } | ElementNode
 export interface AnnouncementDetail extends AnnouncementSummary {
+  checkedAt?: number
+  staleAt?: number
   body: ArticleNode[]
 }
 
@@ -60,12 +76,19 @@ function summary({
   id,
   title,
   publishedAt,
+  updatedAt,
   contentRevision,
 }: AnnouncementSummary): AnnouncementSummary {
   return {
     id,
     title,
     publishedAt,
+    ...(typeof updatedAt === 'number' &&
+    Number.isSafeInteger(updatedAt) &&
+    updatedAt > 0 &&
+    updatedAt < 8_000_000_000_000
+      ? { updatedAt }
+      : {}),
     ...(typeof contentRevision === 'string' && /^[a-f0-9]{64}$/.test(contentRevision)
       ? { contentRevision }
       : {}),
@@ -142,10 +165,78 @@ async function request(data: Record<string, unknown>): Promise<unknown> {
   return result.data
 }
 
-export async function listAnnouncements(keyword: string, cursor: AnnouncementCursor | null) {
-  return decodeList(await request({ action: 'list', keyword, cursor }))
+function announcementPath(path: string) {
+  if (
+    !/^(?:version(?:\.previous)?\.json\?t=\d{1,15}|(?:list|search)-[a-f0-9]{64}\.json|articles\/\d{19}-[a-f0-9]{64}\.json)$/.test(
+      path,
+    )
+  )
+    throw new NewsReadError('denied')
+  return path
 }
-export function decodeList(response: unknown) {
+function staticFile(path: string): Promise<unknown> {
+  try {
+    if (wx.getAccountInfoSync().miniProgram.appId !== 'wxd0bc7afdc9cd334a') throw Error()
+  } catch {
+    return Promise.reject(new NewsReadError('denied'))
+  }
+  return new Promise((resolve, reject) => {
+    wx.request({
+      url:
+        'https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/announcements/v1/' +
+        announcementPath(path),
+      method: 'GET',
+      timeout: 8000,
+      success(res) {
+        if (res.statusCode === 200) resolve(res.data)
+        else
+          reject(
+            new NewsReadError(
+              res.statusCode === 403 || res.statusCode === 401 ? 'denied' : 'unavailable',
+            ),
+          )
+      },
+      fail() {
+        reject(new NewsReadError('unavailable'))
+      },
+    })
+  })
+}
+
+export async function listAnnouncements(
+  keyword: string,
+  cursor: AnnouncementCursor | null,
+  force = false,
+): Promise<ReturnType<typeof decodeList>> {
+  if (keyword.length > 80 || (cursor !== null && !isCursor(cursor))) throw Error('公告查詢無效')
+  const { index, staleAt, at: checkedAt } = await readCatalog(staticFile, force)
+  const key = keyword.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
+  const source = key ? await searchCatalog(staticFile, index, key) : index.items
+  ensureCurrentCatalog(index)
+  const rows = cursor
+    ? source.filter(
+        (row) =>
+          row.publishedAt < cursor.publishedAt ||
+          (row.publishedAt === cursor.publishedAt && row.id < cursor.id),
+      )
+    : source
+  const items = rows.slice(0, 20)
+  const last = items[items.length - 1]
+  return {
+    ...decodeList({
+      items,
+      nextCursor: rows.length > 20 ? { id: last.id, publishedAt: last.publishedAt } : null,
+    }),
+    checkedAt,
+    ...(staleAt ? { staleAt } : {}),
+  }
+}
+export function decodeList(response: unknown): {
+  items: AnnouncementSummary[]
+  nextCursor: AnnouncementCursor | null
+  checkedAt?: number
+  staleAt?: number
+} {
   if (
     !isRecord(response) ||
     !Array.isArray(response.items) ||
@@ -163,8 +254,25 @@ export function decodeList(response: unknown) {
   }
 }
 
-export async function getAnnouncement(id: string): Promise<AnnouncementDetail> {
-  return decodeArticle(id, await request({ action: 'detail', id }))
+export async function getAnnouncement(id: string, force = false): Promise<AnnouncementDetail> {
+  if (!isAnnouncementId(id) || announcementWithdrawn(id)) throw new NewsReadError('missing')
+  const { index, staleAt, at: checkedAt } = await readCatalog(staticFile, force)
+  const row = index.items.find((item) => item.id === id)
+  if (!row) throw new NewsReadError(staleAt ? 'unavailable' : 'missing')
+  const doc = decodeArticle(
+    id,
+    await staticFile('articles/' + id + '-' + row.contentRevision + '.json'),
+  )
+  if (announcementWithdrawn(id)) throw new NewsReadError('missing')
+  ensureCurrentCatalog(index)
+  if (
+    doc.contentRevision !== row.contentRevision ||
+    doc.title !== row.title ||
+    doc.publishedAt !== row.publishedAt ||
+    !doc.body.length
+  )
+    throw new NewsReadError('unavailable')
+  return { ...summary(row), body: doc.body, checkedAt, ...(staleAt ? { staleAt } : {}) }
 }
 export function decodeArticle(id: string, response: unknown): AnnouncementDetail {
   if (
@@ -190,6 +298,7 @@ export async function getShareCode(
 ): Promise<string> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
+    const revoke = target.target === 'announcement' ? captureInvalidation(target.id) : undefined
     const result = await Promise.race([
       // 即使畫布已關閉、逾時或改用無碼分享，明確撤回依然必須先使本機副本失效。
       request({ action: 'shareCode', ...target }).catch((error) => {
@@ -197,8 +306,10 @@ export async function getShareCode(
           target.target === 'announcement' &&
           error instanceof NewsReadError &&
           error.reason !== 'unavailable'
-        )
+        ) {
+          revoke?.(error.reason === 'missing')
           onUnavailable?.(error)
+        }
         throw error
       }),
       new Promise<null>((resolve) => {

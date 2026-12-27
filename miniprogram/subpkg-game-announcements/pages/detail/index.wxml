@@ -10,6 +10,7 @@
     <view class="announcement-article__header">
       <text class="announcement-article__title">{{title}}</text>
       <text class="announcement-article__time">{{timeLabel}}</text>
+      <text wx:if="{{updatedLabel}}" class="notice-updated">已更新 · 發現於 {{updatedLabel}}</text>
     </view>
     <view class="announcement-article__body">
       <block wx:for="{{blocks}}" wx:key="key">
@@ -43,7 +44,7 @@
       </block>
     </view>
     <view wx:if="{{!singlePage}}" class="announcement-article__actions">
-      <template is="notice-reminder" data="{{reminder, reminderBusy, reminderRewarded, reminderFailed, reminderChecking}}" />
+      <template is="notice-reminder" data="{{reminderOpen}}" />
       <button
         wx:if="{{!noticeHint}}"
         class="ui-button announcement-article__share"
@@ -79,6 +80,6 @@
         <text class="announcement-options__hint">分享到朋友圈，请点右上角「···」</text>
       </view>
     </share-preview>
-    <template is="notice-reminder-feedback" data="{{reminder, reminderBusy, reminderMessage, reminderFailed, reminderChecking}}" />
   </view>
+  <template wx:if="{{!singlePage}}" is="notice-reminder-panel" data="{{reminderOpen, reminder, reminderBusy, reminderRewarded, reminderFailed, reminderChecking, reminderMessage}}" />
 </view>

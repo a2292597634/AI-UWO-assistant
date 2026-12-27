@@ -1,17 +1,22 @@
 const { randomUUID } = require('node:crypto')
-const { sendingLeaseMs } = require('./service')
+const { sendingLeaseMs } = require('./delivery-shared')
 const batchSize = 24
 const maxBatches = 10
 const sendTimeoutMs = 7000
 const writebackReserveMs = 4000
 
 function grantCutoff(article) {
+  if (article.kind === 'update') return article.firstSeenAt
   // 官網只精確到分鐘。同一分鐘內首次同步的公告仍可提醒。
   return Math.min(article.firstSeenAt, article.publishedAt + 60_000)
 }
 
 function selectAnnouncement(announcements, grantedAt) {
   return announcements.find((article) => grantedAt < grantCutoff(article))
+}
+
+function hasBudget(now, deadline) {
+  return now + sendTimeoutMs + writebackReserveMs < deadline
 }
 
 function wechatData(article, config) {
@@ -59,7 +64,7 @@ async function sendOnce(send, payload) {
   }
 }
 
-// 新投遞以原嘗試號、修訂及領取時間比對。舊版沒有嘗試號時仍須核對後兩項。
+// 只有同一次交易領取的結果可回寫。
 function sameAttempt(current, attempt) {
   return (
     current?.state === 'sending' &&
@@ -70,8 +75,8 @@ function sameAttempt(current, attempt) {
 }
 
 function createDelivery(repository, config, send, now = Date.now) {
-  return async function deliver(deadline) {
-    const counts = { sent: 0, failed: 0, unknown: 0 }
+  return async function deliver(deadline, articles) {
+    const counts = { complete: false, sent: 0, failed: 0, unknown: 0 }
     const add = (key) => {
       counts[key] = (counts[key] ?? 0) + 1
     }
@@ -79,82 +84,61 @@ function createDelivery(repository, config, send, now = Date.now) {
       counts.stopped = true
       add(reason)
     }
-    const hasBudget = () => now() + sendTimeoutMs + writebackReserveMs < deadline
-
-    // 先收尾再查公告，沒有新文章或換過模板也不能遺留已過期的收件資料。
-    try {
-      if (now() + writebackReserveMs < deadline) {
-        const cutoff = now() - sendingLeaseMs
-        const expired = await repository.expiredSending(cutoff, batchSize)
-        for (const item of expired) {
-          if (now() + writebackReserveMs >= deadline) break
-          let changed = false
-          await repository.transaction(item._id, (current) => {
-            changed =
-              sameAttempt(current, item) &&
-              Number.isSafeInteger(current.attemptedAt) &&
-              current.attemptedAt <= cutoff
-            // 狀態查詢已對外顯示 unknown，只持久化並清理收件欄位，不額外消耗新授權的版本。
-            if (changed) return { ...current, state: 'unknown', openid: '' }
-          })
-          if (changed) counts.unknown++
-        }
-      }
-    } catch {
-      stop('recoveryErrors')
-      return counts
-    }
-    if (!hasBudget()) return counts
-    let articles
-    try {
-      articles = (await repository.announcements())
-        .filter(
-          (row) =>
-            /^\d{19}$/.test(row?._id) &&
-            typeof row.title === 'string' &&
-            row.title.trim() &&
-            Number.isSafeInteger(row.publishedAt) &&
-            Number.isSafeInteger(row.firstSeenAt) &&
-            row.publishedAt > 0 &&
-            row.publishedAt <= 8.64e15 - 9 * 3_600_000,
-        )
-        .sort((a, b) => a.publishedAt - b.publishedAt || a._id.localeCompare(b._id))
-    } catch {
-      stop('readErrors')
-      return counts
-    }
-    if (!articles.length) return counts
-    const cutoff = Math.max(...articles.map(grantCutoff))
+    const canStart = () => hasBudget(now(), deadline)
 
     async function processCandidate(candidate, article) {
       const attemptId = randomUUID()
+      let recipient
       const row = await repository.transaction(candidate._id, (current) => {
         if (
           counts.stopped ||
-          !hasBudget() ||
+          !canStart() ||
           current?.state !== 'pending' ||
           current.templateId !== config.templateId ||
           current.revision !== candidate.revision ||
+          typeof current.openid !== 'string' ||
           !current.openid ||
+          !Number.isSafeInteger(current.grantedAt) ||
+          current.grantedAt !== candidate.grantedAt ||
+          (article.kind === 'update' && current.includeUpdates !== true) ||
           !(current.grantedAt < grantCutoff(article))
         )
           return
+        // 即使領取後程序中斷也不遺留收件人。逾時的 sending 由狀態查詢呈現為 unknown。
+        recipient = current.openid
+        const attemptedAt = now()
         return {
           ...current,
+          openid: '',
           state: 'sending',
+          contentRevision: article.contentRevision,
+          kind: article.kind,
           attemptId,
           announcementId: article._id,
-          attemptedAt: now(),
+          attemptedAt,
+          eventKey: article.eventKey,
+          leaseUntil: attemptedAt + sendingLeaseMs,
           revision: current.revision + 1,
         }
       })
+      // 另一輪領取後可能因預算不足退回同一份授權，此時不能將舊快照算作完成。
+      if (
+        row?.state === 'pending' &&
+        row.templateId === config.templateId &&
+        row.grantedAt === candidate.grantedAt &&
+        row.revision !== candidate.revision &&
+        (article.kind !== 'update' || row.includeUpdates === true)
+      ) {
+        stop('deferred')
+        return
+      }
       if (row?.state !== 'sending' || row.attemptId !== attemptId) return
       // 只有還未進入微信呼叫的這一筆可以退回。其他通道已開始的請求仍須回寫。
-      const defer = counts.stopped || !hasBudget()
+      const defer = counts.stopped || !canStart()
       let state = 'pending'
       if (!defer) {
         const outcome = await sendOnce(send, {
-          touser: row.openid,
+          touser: recipient,
           templateId: config.templateId,
           page: 'subpkg-game-announcements/pages/detail/index?id=' + article._id,
           miniprogramState: config.state,
@@ -169,14 +153,22 @@ function createDelivery(repository, config, send, now = Date.now) {
       const write = () =>
         repository.transaction(candidate._id, (current) => {
           if (!sameAttempt(current, row)) return
+          // 若另一輪剛讀完 pending，退回仍保留事件及原租約，讓它能辨認這份未送授權。
           if (defer) {
             const {
               attemptId: _attempt,
               attemptedAt: _time,
               announcementId: _article,
+              contentRevision: _revision,
+              kind: _kind,
               ...pending
             } = current
-            return { ...pending, state: 'pending', revision: current.revision + 1 }
+            return {
+              ...pending,
+              openid: recipient,
+              state: 'pending',
+              revision: current.revision + 1,
+            }
           }
           return { ...current, state, openid: '', revision: current.revision + 1 }
         })
@@ -205,36 +197,57 @@ function createDelivery(repository, config, send, now = Date.now) {
         add('superseded')
         return
       }
-      if (defer) add('deferred')
+      if (defer) stop('deferred')
       else counts[state]++
     }
-    async function takeNext(candidates) {
-      while (!counts.stopped && candidates.length && hasBudget()) {
+    async function takeNext(candidates, group) {
+      while (!counts.stopped && candidates.length && canStart()) {
         const candidate = candidates.shift()
         try {
-          const article = selectAnnouncement(articles, candidate.grantedAt)
+          const article = selectAnnouncement(group, candidate.grantedAt)
           if (article) await processCandidate(candidate, article)
         } catch {
           stop('claimErrors')
         }
       }
     }
-    for (let batch = 0; batch < maxBatches && !counts.stopped && hasBudget(); batch++) {
-      let candidates
-      try {
-        candidates = await repository.pending(config.templateId, cutoff, batchSize)
-      } catch {
-        stop('readErrors')
-        break
+
+    // 先處理新文，再只查詢明確接受更新且尚未消耗的授權。
+    let remaining = maxBatches
+    let newCutoff = 0
+    const priorityOrder = []
+    for (const updatesOnly of [false, true]) {
+      const order = updatesOnly ? 'firstSeenAt' : 'publishedAt'
+      const group = articles
+        .filter((article) => (article.kind === 'update') === updatesOnly)
+        .sort((a, b) => a[order] - b[order] || a._id.localeCompare(b._id))
+      if (!group.length) continue
+      const cutoff = Math.max(...group.map(grantCutoff))
+      if (updatesOnly && cutoff <= newCutoff) continue
+      if (!updatesOnly) newCutoff = cutoff
+      // 新文查詢後才退回的授權可能在改稿查詢中出現，仍須先匹配最早的新文。
+      priorityOrder.push(...group)
+      while (true) {
+        if (!canStart() || remaining-- <= 0) return counts
+        let candidates
+        try {
+          candidates = await repository.pending(config.templateId, cutoff, batchSize, updatesOnly)
+        } catch {
+          stop('readErrors')
+          return counts
+        }
+        const size = candidates.length
+        const before = counts.sent + counts.failed + counts.unknown
+        await Promise.all(
+          Array.from({ length: Math.min(size, 4) }, () => takeNext(candidates, priorityOrder)),
+        )
+        if (counts.stopped || candidates.length || !canStart()) return counts
+        if (size < batchSize) break
+        if (counts.sent + counts.failed + counts.unknown === before) return counts
       }
-      const size = candidates.length
-      const before = counts.sent + counts.failed + counts.unknown
-      // 每個通道都自行記錄異常；等待所有在途收束後才回報結果。
-      await Promise.all(Array.from({ length: Math.min(size, 4) }, () => takeNext(candidates)))
-      if (size < batchSize || counts.sent + counts.failed + counts.unknown === before) break
     }
-    return counts
+    return { ...counts, complete: true }
   }
 }
 
-module.exports = { selectAnnouncement, createDelivery }
+module.exports = { createDelivery, hasBudget, selectAnnouncement }

@@ -1,4 +1,5 @@
 {
+  "permissions": { "openapi": ["subscribeMessage.send"] },
   "triggers": [
     {
       "name": "game-announcements-every-10-minutes",

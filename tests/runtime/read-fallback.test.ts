@@ -36,6 +36,15 @@ it('隨版關閉個別複用，公用內容不落盤且私人先前的結果不�
     return { result: { ok: true, data: values[data.action] } }
   })
   vi.stubGlobal('wx', {
+    request: ({ url, success }: { url: string; success: (response: unknown) => void }) => {
+      const version = 'a'.repeat(64)
+      success({
+        statusCode: 200,
+        data: url.includes('version.json')
+          ? { schema: 1, current: version, previous: null, withdrawn: [], at: Date.now() }
+          : { version, items: [] },
+      })
+    },
     cloud: { init: vi.fn(), callFunction: fn },
     getStorageSync: vi.fn(),
     setStorageSync,

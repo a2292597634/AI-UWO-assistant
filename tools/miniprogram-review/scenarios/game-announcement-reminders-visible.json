@@ -1,5 +1,5 @@
 {
-  "name": "暫停新訂閱後仍可查看既有公告提醒",
+  "name": "公告訂閱入口捲動後仍可主動查看與關閉",
   "fixture": "announcement-reminder-recovery",
   "entry": "/subpkg-game-announcements/pages/list/index",
   "watchPaths": [
@@ -26,12 +26,7 @@
     {
       "action": "assertText",
       "selector": "#notice-reminder-action",
-      "contains": "訂閱下次公告"
-    },
-    {
-      "action": "assertText",
-      "selector": "#notice-reminder-action",
-      "contains": "已訂閱，點按取消"
+      "contains": "公告訂閱"
     },
     {
       "timeoutMs": 15000,
@@ -53,6 +48,57 @@
     {
       "action": "screenshot",
       "name": "game-announcement-reminder-after-scroll"
+    },
+    {
+      "action": "tap",
+      "selector": "#notice-reminder-action"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": "#notice-reminder-confirm",
+        "contains": "取消訂閱"
+      },
+      "timeoutMs": 10000
+    },
+    {
+      "action": "assertText",
+      "selector": ".notice-reminder__message",
+      "contains": "舊模板"
+    },
+    {
+      "action": "screenshot",
+      "name": "subscription-after-scroll"
+    },
+    {
+      "action": "tap",
+      "selector": "#notice-reminder-close"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "exists",
+        "selector": "#notice-reminder-confirm",
+        "exists": false
+      }
+    },
+    {
+      "action": "tap",
+      "selector": "#notice-reminder-action"
+    },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": "#notice-reminder-confirm",
+        "contains": "取消訂閱"
+      },
+      "timeoutMs": 10000
+    },
+    {
+      "action": "tap",
+      "selector": "#notice-reminder-close"
     }
   ]
 }

@@ -57,17 +57,24 @@ describe('waitUntil 相容性與有界等待', () => {
       'error-report-conflict',
       'error-report-retry',
       'notice-connection',
+      'game-announcements-detail-route',
     ]) {
       const { steps } = loadScenario(resolve('tools/miniprogram-review/scenarios', name + '.json'))
       for (const [index, step] of steps.entries()) {
         if (step.action !== 'screenshot') continue
+        if (
+          name === 'game-announcements-detail-route' &&
+          step.name !== 'announcement-detail-direct'
+        )
+          continue
         keys.push(step.name)
         expect
           .soft(steps[index - 1], step.name)
           .toMatchObject({ action: 'assertText', selector: expect.any(String) })
       }
     }
-    expect(keys).toHaveLength(10)
+    expect(keys).toHaveLength(12)
+    expect(keys).toContain('subscription-paused')
   })
   it('既有 32 份條件等待場景及冒險、配隊、提醒、回報、兌換、發布與貿易品月份表皆可載入', () => {
     const directory = resolve('tools/miniprogram-review/scenarios')
@@ -96,9 +103,15 @@ describe('waitUntil 相容性與有界等待', () => {
     for (const scenario of releaseCases) {
       const matches = waits.filter((s) => s.name === scenario.name)
       expect(matches).toHaveLength(1)
-      expect(scenario.steps.filter((s) => s.action === 'screenshot')).toHaveLength(2)
+      expect(scenario.steps.filter((s) => s.action === 'screenshot')).toHaveLength(
+        scenario.fixture === 'notice-connection' ? 3 : 2,
+      )
       expect(scenario.steps.filter((s) => s.action === 'assertText')).toHaveLength(
-        scenario.fixture === 'report-connection' ? 3 : 2,
+        scenario.fixture === 'notice-connection'
+          ? 4
+          : scenario.fixture === 'report-connection'
+            ? 3
+            : 2,
       )
     }
     const recoveries = waits.filter((s) => s.fixture === 'coupon-recovery')
@@ -124,6 +137,7 @@ describe('waitUntil 相容性與有界等待', () => {
         s.fixture === 'major-reminder-conflict' || s.fixture === 'announcement-reminder-recovery',
     )
     expect(reminders.map((s) => [s.fixture, s.entry]).sort()).toEqual([
+      ['announcement-reminder-recovery', '/subpkg-game-announcements/pages/list/index'],
       ['announcement-reminder-recovery', '/subpkg-game-announcements/pages/list/index'],
       ['major-reminder-conflict', '/subpkg-trade/pages/popularity/index'],
     ])

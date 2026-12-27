@@ -59,6 +59,8 @@ git ls-remote --symref origin HEAD refs/heads/main
 - 用戶於 2026-12-11 批准「遊戲公告」自動同步。僅新 AppID 的 `miniprogram/runtime/shared-cloud-client.ts` 可透過既有 `wx.cloud.callFunction` 新增固定只讀函數 `game-announcements`。公告詳情只接受 runtime 服務驗證的 `static-bbs.line.games` 正文圖片原始路徑。小程序不直接訪問官網資料、雲資料庫或採集函數。
 - 用戶於 2026-12-11 批准新 AppID 共用客戶端新增固定 `game-announcement-subscriptions`，用於公告提醒狀態和使用者主動授權的登記、取消。發送只由受控雲端定時入口處理。
 
+- 2026-12-27 依 [D-0019](../../DECISIONS.md#d-0019) 授權公告候選。只允許新端 `miniprogram/runtime/game-announcements-service.ts` 透過 `wx.request` GET 固定 `https://uwo-staging-d4guwh8hyd3932655.storage.tcloudbase.com/announcements/v1/` 下的當前／上次版本指標、清單、搜尋及單篇 JSON。不得夾帶身分、搜尋詞、授權或請求內容，不擴充其他 API。固定路徑以掃描器和測試共同核對。仍透過既有共用服務辦理訂閱及制碼。此為讀取程式範圍，伺服器寫入權限、部署及開放推送另驗另授權。
+
 ## 歷史雙端維護記錄
 
 以下保留原文及本機路徑修訂，用於追溯；「兩端維護／同步／上傳」等歷史操作由上述新規則取代，不作目前授權。
