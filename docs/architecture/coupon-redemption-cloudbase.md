@@ -38,7 +38,7 @@ Referer: https://coupon-front.line.games/sbc/UWOGL
 ## Runtime 網路邊界
 
 - 兌換分包經 `miniprogram/subpkg-coupon/runtime/coupon-redemption-service.ts` 呼叫已登記的 `coupon-redemption` 雲函數。
-- 小程序頁面不含官方 URL、不呼叫 `wx.request`，也不直接訪問 CloudBase Database。
+- 兌換頁可顯示可長按選取的[國際服官網](https://uwo.floor.line.games/tw/main)與[兌換券頁](https://coupon-front.line.games/sbc/UWOGL)。僅允許固定文字，未新增網路權限。頁面不呼叫 `wx.request`，也不直接訪問 CloudBase Database。
 - 官方伺服器清單是版本控制中的固定資料；官方清單變更時要修改 contract、雲函數白名單與測試後重新部署小程序與雲函數。
 
 ## 失敗與重試

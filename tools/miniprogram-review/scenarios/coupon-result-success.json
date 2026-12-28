@@ -35,6 +35,35 @@
       "contains": "fixture-user-a"
     },
     {
+      "action": "assertVisible",
+      "selector": ".coupon-redemption__guide-title"
+    },
+    {
+      "action": "assertText",
+      "selector": ".coupon-redemption__guide",
+      "contains": "https://uwo.floor.line.games/tw/main"
+    },
+    {
+      "action": "assertText",
+      "selector": ".coupon-redemption__guide",
+      "contains": "https://coupon-front.line.games/sbc/UWOGL"
+    },
+    {
+      "action": "assertText",
+      "selector": ".coupon-redemption__guide",
+      "contains": "點選「兌換券」"
+    },
+    {
+      "action": "assertText",
+      "selector": ".coupon-redemption__guide",
+      "contains": "船團名稱"
+    },
+    {
+      "action": "assertText",
+      "selector": ".coupon-redemption__guide",
+      "contains": "遊戲內信箱"
+    },
+    {
       "action": "screenshot",
       "name": "coupon-result-success"
     },

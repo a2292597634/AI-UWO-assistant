@@ -9,6 +9,8 @@ export interface RuntimeNetworkReference {
 }
 
 export interface RuntimeNetworkScanOptions {
+  /** 只放行兌換頁兩行完整且可選取的靜態文字，不允許任何資源或請求。 */
+  allowCouponGuideText?: boolean
   generatedCdnOrigin?: string
   generatedAssetPathPrefix?: string
   /** 相對於 miniprogram 根目錄，只允許精確 callFunction 呼叫。 */
@@ -24,6 +26,11 @@ export interface RuntimeNetworkScanOptions {
 const sourceExtensions = new Set(['.ts', '.js', '.json', '.wxml', '.wxss', '.wxs'])
 const scriptExtensions = new Set(['.ts', '.js', '.wxs'])
 const imageFields = new Set(['portraitPath', 'ip', 'pp', 'iconPath'])
+
+const couponGuideLines = new Set([
+  '<text class="coupon-redemption__url" user-select="{{true}}">https://uwo.floor.line.games/tw/main</text>',
+  '<text class="coupon-redemption__url" user-select="{{true}}">https://coupon-front.line.games/sbc/UWOGL</text>',
+])
 
 const generatedAssetFile = (path: string): boolean =>
   /^generated\/(?:catalog|skills|fleet-officers)\.js$/.test(path) ||
@@ -208,6 +215,11 @@ export const findRuntimeNetworkReferences = (
         }
       }
       for (const match of text.matchAll(/https?:\/\//g)) {
+        if (options.allowCouponGuideText && file === 'subpkg-coupon/pages/redemption/index.wxml') {
+          const start = text.lastIndexOf('\n', match.index) + 1
+          const end = text.indexOf('\n', match.index)
+          if (couponGuideLines.has(text.slice(start, end < 0 ? undefined : end).trim())) continue
+        }
         if (!allowedUrlSpans.some((span) => match.index >= span.start && match.index < span.end)) {
           add(match.index, 'remote URL')
         }
