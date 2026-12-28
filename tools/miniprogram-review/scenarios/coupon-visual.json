@@ -25,6 +25,35 @@
       "exists": true
     },
     {
+      "action": "assertVisible",
+      "selector": ".coupon-redemption__guide-title"
+    },
+    {
+      "action": "assertText",
+      "selector": ".coupon-redemption__guide",
+      "contains": "https://uwo.floor.line.games/tw/main"
+    },
+    {
+      "action": "assertText",
+      "selector": ".coupon-redemption__guide",
+      "contains": "https://coupon-front.line.games/sbc/UWOGL"
+    },
+    {
+      "action": "assertText",
+      "selector": ".coupon-redemption__guide",
+      "contains": "點選「兌換券」"
+    },
+    {
+      "action": "assertText",
+      "selector": ".coupon-redemption__guide",
+      "contains": "伺服器，輸入船團名稱及兌換券代碼"
+    },
+    {
+      "action": "assertText",
+      "selector": ".coupon-redemption__guide",
+      "contains": "按「確認」，成功後到遊戲內信箱領取獎勵"
+    },
+    {
       "action": "screenshot",
       "name": "coupon-top"
     },
@@ -40,7 +69,10 @@
         "contains": "/ 20 位玩家"
       }
     },
-    { "action": "assertVisible", "selector": ".coupon-settings__intro" },
+    {
+      "action": "assertVisible",
+      "selector": ".coupon-settings__intro"
+    },
     {
       "action": "screenshot",
       "name": "coupon-settings-capacity"

@@ -31,6 +31,7 @@
   padding: var(--uwo-space-6);
 }
 
+.coupon-redemption__guide,
 .coupon-redemption__profile,
 .coupon-redemption__empty,
 .coupon-redemption__form {
@@ -39,6 +40,60 @@
   background: var(--uwo-color-surface);
   border: 2rpx solid var(--uwo-color-border-subtle);
   border-radius: var(--uwo-radius-card);
+}
+
+.coupon-redemption__guide {
+  font-size: var(--uwo-font-size-supporting);
+  line-height: 1.5;
+}
+
+.coupon-redemption__guide-heading,
+.coupon-redemption__link {
+  display: flex;
+  align-items: baseline;
+  gap: var(--uwo-space-2);
+}
+
+.coupon-redemption__guide-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.coupon-redemption__guide-title {
+  font-size: var(--uwo-font-size-section-title);
+  font-weight: 700;
+}
+
+.coupon-redemption__game {
+  display: block;
+  margin-bottom: var(--uwo-space-3);
+  color: var(--uwo-color-text-secondary);
+}
+
+.coupon-redemption__link {
+  padding: var(--uwo-space-1) 0;
+}
+
+.coupon-redemption__link-label {
+  flex: 0 0 4.5em;
+  font-weight: 600;
+}
+
+.coupon-redemption__url {
+  min-width: 0;
+  color: var(--uwo-color-accent-text);
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.coupon-redemption__steps {
+  display: flex;
+  font-size: var(--uwo-font-size-body);
+  flex-direction: column;
+  gap: var(--uwo-space-2);
+  margin-top: var(--uwo-space-3);
+  padding-top: var(--uwo-space-3);
+  border-top: 2rpx solid var(--uwo-color-border-subtle);
 }
 
 .coupon-redemption__profile-header,

@@ -5,6 +5,43 @@ import { describe, expect, it } from 'vitest'
 import { findRuntimeNetworkReferences } from '../../tools/quality/find-runtime-network-references'
 
 describe('CloudBase generated URL runtime boundary', () => {
+  it('僅允許兌換頁的兩段可選取官網文字，網址與其他網路操作仍受檢查', () => {
+    const root = mkdtempSync(join(tmpdir(), 'uwo-coupon-text-'))
+    try {
+      const dir = join(root, 'subpkg-coupon/pages/redemption')
+      mkdirSync(dir, { recursive: true })
+      const main = 'https://uwo.floor.line.games/tw/main'
+      const coupon = 'https://coupon-front.line.games/sbc/UWOGL'
+      const label = (url: string) =>
+        '<text class="coupon-redemption__url" user-select="{{true}}">' + url + '</text>'
+      const page = join(dir, 'index.wxml')
+      const options = { allowCouponGuideText: true }
+      writeFileSync(page, [label(main), label(coupon)].join('\n'))
+      expect(findRuntimeNetworkReferences(root)).toHaveLength(2)
+      expect(findRuntimeNetworkReferences(root, options)).toEqual([])
+      writeFileSync(
+        page,
+        [
+          label(coupon + '?id=test'),
+          label(coupon + '/useGameCoupon'),
+          label('https://example.org'),
+          '<web-view src="' + coupon + '"/>',
+          '<image src="' + main + '"/>',
+          label(main) + '<image src="' + coupon + '"/>',
+          '<view>{{wx.request}}</view>',
+        ].join('\n'),
+      )
+      expect(findRuntimeNetworkReferences(root, options).map((item) => item.line)).toEqual([
+        1, 2, 3, 4, 5, 6, 7,
+      ])
+      writeFileSync(join(dir, 'other.wxml'), label(main))
+      writeFileSync(join(dir, 'index.ts'), 'const url = "' + coupon + '"')
+      expect(findRuntimeNetworkReferences(root, options)).toHaveLength(9)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   it.each([
     '(new wx.cloud.Cloud({})).database()',
     'const { database } = new wx.cloud.Cloud({}); database()',

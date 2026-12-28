@@ -572,6 +572,23 @@ const redemptionWxss = fs.readFileSync(
 )
 
 describe('兌換碼頁', () => {
+  it('不論玩家與結果狀態，首屏先提供遊戲官網、兌換網址與完整操作路徑', () => {
+    const guide = redemptionWxml.split('<view wx:if="{{results.length}}"')[0]!
+    expect(guide).not.toContain('wx:if')
+    expect(guide).toContain('《大航海時代：起源》')
+    expect(guide).toContain('禮包啟用與兌換')
+    for (const url of [
+      'https://uwo.floor.line.games/tw/main',
+      'https://coupon-front.line.games/sbc/UWOGL',
+    ]) {
+      expect(guide).toContain('user-select="{{true}}">' + url + '</text>')
+    }
+    expect(guide).toMatch(
+      /官網.*「兌換券」[\s\S]*伺服器[\s\S]*船團名稱[\s\S]*兌換券代碼[\s\S]*「確認」[\s\S]*遊戲內信箱/,
+    )
+    expect(guide).not.toMatch(/<web-view|<navigator|useGameCoupon/)
+  })
+
   it('首次進入預填當期兌換碼，返回時保留手動輸入', () => {
     const page = createPageInstance()
     page.onLoad()

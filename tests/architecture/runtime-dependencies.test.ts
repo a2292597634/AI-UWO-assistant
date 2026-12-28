@@ -339,13 +339,14 @@ describe('Page files must not bypass runtime modules', () => {
 })
 
 describe('Runtime files must remain offline and mini program compatible', () => {
-  it('contains no network APIs, non-asset URLs, or Node built-ins', () => {
+  it('rejects unapproved network APIs and remote URLs', () => {
     const manifest = JSON.parse(
       fs.readFileSync(path.resolve(__dirname, '../../data/assets/cloudbase-manifest.json'), 'utf8'),
     ) as { cdnOrigin: string; cloudPathPrefix: string }
 
     expect(
       findRuntimeNetworkReferences(MINIPROGRAM, {
+        allowCouponGuideText: true,
         generatedCdnOrigin: manifest.cdnOrigin,
         generatedAssetPathPrefix: `/${manifest.cloudPathPrefix}/`,
         allowedCloudFunctionFiles: [

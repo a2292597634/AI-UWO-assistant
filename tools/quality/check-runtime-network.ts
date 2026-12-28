@@ -15,6 +15,7 @@ if (existsSync(manifestPath)) {
 }
 
 const findings = findRuntimeNetworkReferences('miniprogram', {
+  allowCouponGuideText: true,
   generatedCdnOrigin,
   generatedAssetPathPrefix,
   allowedCloudFunctionFiles: [

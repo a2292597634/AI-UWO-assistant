@@ -1,10 +1,30 @@
 <view class="coupon-redemption-page">
   <view class="coupon-redemption__header">
     <text class="coupon-redemption__title ui-display-title">兌換碼</text>
-    <text class="coupon-redemption__intro">輸入一次兌換碼，即可為已勾選的玩家提交。獎勵將發送至遊戲內信箱。</text>
+    <text class="coupon-redemption__intro">在本頁輸入一次兌換碼，即可為勾選的玩家批次提交。</text>
   </view>
 
   <view class="coupon-redemption__content">
+    <view class="coupon-redemption__guide">
+      <view class="coupon-redemption__guide-heading">
+        <text class="coupon-redemption__guide-title">禮包啟用與兌換</text>
+        <text class="coupon-redemption__hint">長按網址可複製</text>
+      </view>
+      <text class="coupon-redemption__game">《大航海時代：起源》國際服</text>
+      <view class="coupon-redemption__link">
+        <text class="coupon-redemption__link-label">遊戲官網</text>
+        <text class="coupon-redemption__url" user-select="{{true}}">https://uwo.floor.line.games/tw/main</text>
+      </view>
+      <view class="coupon-redemption__link">
+        <text class="coupon-redemption__link-label">兌換專頁</text>
+        <text class="coupon-redemption__url" user-select="{{true}}">https://coupon-front.line.games/sbc/UWOGL</text>
+      </view>
+      <view class="coupon-redemption__steps">
+        <text>1. 在瀏覽器開啟官網，點選「兌換券」。</text>
+        <text>2. 選擇伺服器，輸入船團名稱及兌換券代碼。若代碼含「-」，請一併輸入。</text>
+        <text>3. 按「確認」，成功後到遊戲內信箱領取獎勵。</text>
+      </view>
+    </view>
     <view wx:if="{{results.length}}" class="coupon-redemption__form">
       <text class="coupon-redemption__label">{{isSubmitting ? '本次提交進度' : '本次兌換結果'}}</text>
       <view wx:for="{{results}}" wx:key="id" class="ui-status {{item.result.statusClass}} coupon-redemption__status">
