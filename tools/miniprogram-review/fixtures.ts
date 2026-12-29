@@ -7,6 +7,7 @@ export const REVIEW_FIXTURE_NAMES = [
   'fleet-config-load',
   'fleet-full',
   'fleet-ad',
+  'fleet-ad-error',
   'fleet-guest',
   'error-report-review',
   'error-report-mine',
@@ -146,7 +147,7 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
   return `function () {
     var name = '${name}';
     var nativeApp = typeof wx.getAccountInfoSync === 'function' && wx.getAccountInfoSync().miniProgram.appId === 'wxd0bc7afdc9cd334a';
-    if(!nativeApp&&['fleet-full','fleet-guest','fleet-ad','coupon-retry','error-report-conflict','error-report-retry','coupon-recovery','notice-connection','report-connection','notice-public-detail'].indexOf(name)>=0)throw new Error('此驗收僅限隔離的新端');
+    if(!nativeApp&&['fleet-full','fleet-guest','fleet-ad','fleet-ad-error','coupon-retry','error-report-conflict','error-report-retry','coupon-recovery','notice-connection','report-connection','notice-public-detail'].indexOf(name)>=0)throw new Error('此驗收僅限隔離的新端');
     if (nativeApp && name !== 'ownership' && (!wx.cloud || typeof wx.cloud.init !== 'function')) throw new Error('共享連線尚未支援安全 fixture，禁止開啟目標頁');
     if (!wx.cloud || typeof wx.cloud.callFunction !== 'function') throw new Error('缺少可替代的 cloud API');
     if (wx.__uwoReviewFixture) throw new Error('前次 fixture 尚未恢復');
@@ -189,11 +190,24 @@ export const fixtureInstallSource = (name: ReviewFixtureName): string => {
       if(typeof wx.chooseMedia==='function')isolate('chooseMedia',function(){throw new Error('禁止真實選圖');});
       if(typeof wx.requestSubscribeMessage==='function')isolate('requestSubscribeMessage',function(){throw new Error('禁止真實授權');});
       if(typeof wx.createRewardedVideoAd==='function')isolate('createRewardedVideoAd',function(){
-        if(name.indexOf('coupon-')!==0 && name!=='fleet-ad')throw new Error('禁止真實廣告');
-        if((name==='coupon-retry'||name==='fleet-ad')&&marker.watched)throw new Error('重複要求廣告');
+        var fleetAd=name==='fleet-ad'||name==='fleet-ad-error';
+        if(name.indexOf('coupon-')!==0 && !fleetAd)throw new Error('禁止真實廣告');
+        if((name==='coupon-retry'||fleetAd)&&marker.watched)throw new Error('重複要求廣告');
         marker.watched=true;
-        var close=null;
-        return {onError:function(){},offError:function(){},onClose:function(fn){close=fn;},offClose:function(){close=null;},destroy:function(){close=null;},show:function(){return Promise.resolve().then(function(){if(close)close({isEnded:true});});}};
+        var close=null, error=null;
+        return {
+          onError:function(fn){error=fn;},offError:function(){error=null;},
+          onClose:function(fn){close=fn;},offClose:function(){close=null;},
+          destroy:function(){close=null;error=null;},load:function(){return Promise.resolve();},
+          show:function(){
+            if(name==='fleet-ad-error'){
+              var failure={errCode:1004};
+              if(error)error(failure);
+              return Promise.reject(failure);
+            }
+            return Promise.resolve().then(function(){if(close)close({isEnded:true});});
+          }
+        };
       });
     }
     ${['notice-connection', 'notice-public-detail', 'announcement-reminder-recovery'].includes(name) ? announcementFiles : ''}

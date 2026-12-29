@@ -42,13 +42,14 @@ export function beginCreditUse(): 0 | null | { spend(): number | null; release()
   }
 }
 
-export async function watchForCredits(isCurrent: () => boolean) {
+export async function watchForCredits(isCurrent: () => boolean, page: object) {
   const visit = foreground()
   const marker = markLocalOperation('fleet-ad')
   if (!marker) return 'storage-error'
+  const current = () => inVisit(visit) && marker.matches() && isCurrent() && credits() === 0
   try {
-    if (!(await watchActionAd('fleet'))) return 'closed'
-    if (!inVisit(visit) || !marker.matches() || !isCurrent() || credits() !== 0) return 'stale'
+    if (!(await watchActionAd('fleet', page, current))) return 'closed'
+    if (!current()) return 'stale'
     return storeCredits(10) ? 'granted' : 'storage-error'
   } finally {
     marker.release()

@@ -7,12 +7,17 @@ import {
   type ReminderAdErrorSource,
 } from './major-event-reminder-ad-diagnostic'
 
+// 微信首次展示尚未就緒時可能只拒絕 Promise 而沒有數字碼。
+export const canRetryFleetAd = ({ code }: ReminderAdDiagnostic) =>
+  code === null || code === 1000 || code === 1003
+
 export type ReminderNativeStatus = 'accept' | 'reject' | 'ban' | 'filter' | 'error'
 export interface MajorEventReminderPlatform {
   subscribeBatch(templateIds: string[]): Promise<Record<string, ReminderNativeStatus>>
   subscribe(templateId: string): Promise<boolean>
   preloadAd?(adUnitId: string): void
-  watchAd(adUnitId: string, canShow?: () => boolean): Promise<boolean>
+  watchAd(adUnitId: string, canShow?: () => boolean, retryPolicy?: 'fleet'): Promise<boolean>
+  cancelPendingAd?(): void
   destroy(): void
 }
 /** 原生授權必須在點擊堆疊中發起；廣告結束不推測微信授權。 */
@@ -29,7 +34,12 @@ export const createMajorEventReminderPlatform = (): MajorEventReminderPlatform =
   let phase: ReminderAdPhase = 'create'
   let failures: ReminderAdDiagnostic[] = []
   let errorTimer: ReturnType<typeof setTimeout> | undefined
-  let active: { resolve(value: boolean): void; reject(error: Error): void } | null = null
+  interface Playback {
+    resolve(value: boolean): void
+    reject(error: Error): void
+    retryShow?: () => void
+  }
+  let active: Playback | null = null
   const detachWatch = () => {
     if (watchTimer !== undefined) clearTimeout(watchTimer)
     watchTimer = undefined
@@ -59,6 +69,25 @@ export const createMajorEventReminderPlatform = (): MajorEventReminderPlatform =
     if (previous?.phase !== diagnostic.phase || previous.code !== diagnostic.code)
       failures = [...failures, diagnostic].slice(-5)
   }
+  const settleFailure = () => {
+    if (!active || errorTimer !== undefined) return
+    const pending = active
+    // 合併同一輪事件與 Promise 的診斷；等待期間不重試、不接受關閉作為成功。
+    errorTimer = setTimeout(() => {
+      errorTimer = undefined
+      if (active !== pending) return
+      // 只有首次 show 確定失敗才可重載。單獨的事件可能發生在影片播放中。
+      if (pending.retryShow && failures.every(canRetryFleetAd)) {
+        const retry = pending.retryShow
+        pending.retryShow = undefined
+        retry()
+        return
+      }
+      active = null
+      detachWatch()
+      pending.reject(new ReminderAdError(failures))
+    }, 0)
+  }
   const onError = (error?: unknown) => {
     if (disposed) return
     const diagnostic = recordFailure(error, 'event')
@@ -68,16 +97,7 @@ export const createMajorEventReminderPlatform = (): MajorEventReminderPlatform =
     }
     if (!active) return
     rememberFailure(diagnostic)
-    if (errorTimer !== undefined) return
-    const pending = active
-    // 合併同一輪事件與 Promise 的診斷；等待期間不重試、不接受關閉作為成功。
-    errorTimer = setTimeout(() => {
-      errorTimer = undefined
-      if (active !== pending) return
-      active = null
-      detachWatch()
-      pending.reject(new ReminderAdError(failures))
-    }, 0)
+    settleFailure()
   }
   const releaseAd = () => {
     const previous = ad
@@ -192,7 +212,7 @@ export const createMajorEventReminderPlatform = (): MajorEventReminderPlatform =
     async subscribe(templateId) {
       return (await this.subscribeBatch([templateId]))[templateId] === 'accept'
     },
-    watchAd(adUnitId, canShow) {
+    watchAd(adUnitId, canShow, retryPolicy) {
       if (disposed || active || !adUnitId) return Promise.reject(new Error('廣告目前無法開啟。'))
       try {
         ensureAd(adUnitId)
@@ -206,17 +226,24 @@ export const createMajorEventReminderPlatform = (): MajorEventReminderPlatform =
         const operation = active
         // 預載和重載期間不能領取觀看資格。舊關閉回調只屬於原來那次展示。
         let showStarted = false
-        closeHandler = (value) => {
-          if (
-            showStarted &&
-            active === operation &&
-            errorTimer === undefined &&
-            (phase === 'show' || phase === 'retry-show')
-          )
-            finish(value?.isEnded === true)
+        const bindClose = () => {
+          const handler = (value: { isEnded?: boolean }) => {
+            if (
+              closeHandler === handler &&
+              showStarted &&
+              active === operation &&
+              errorTimer === undefined &&
+              (phase === 'show' || phase === 'retry-show')
+            )
+              finish(value?.isEnded === true)
+          }
+          const previous = closeHandler
+          closeHandler = handler
+          if (previous) current.offClose(previous)
+          current.onClose(handler)
         }
         try {
-          current.onClose(closeHandler)
+          bindClose()
         } catch (error) {
           active = null
           detachWatch()
@@ -254,6 +281,7 @@ export const createMajorEventReminderPlatform = (): MajorEventReminderPlatform =
           try {
             await attempt('retry-load', () => current.load())
             if (readyToShow()) {
+              if (retryPolicy === 'fleet') bindClose()
               await attempt('retry-show', () => current.show())
             }
           } catch {
@@ -266,11 +294,22 @@ export const createMajorEventReminderPlatform = (): MajorEventReminderPlatform =
         }
         const show = () => {
           if (!readyToShow()) return
-          void attempt('show', () => current.show()).catch(retry)
+          void attempt('show', () => current.show()).catch(() => {
+            if (active !== operation) return
+            if (retryPolicy !== 'fleet') return retry()
+            showStarted = false
+            operation.retryShow = () => {
+              void retry()
+            }
+            settleFailure()
+          })
         }
         if (preload) void preload.then(show)
         else show()
       })
+    },
+    cancelPendingAd() {
+      if (active && (preload || phase === 'retry-load' || active.retryShow)) finish(false)
     },
     destroy() {
       disposed = true
