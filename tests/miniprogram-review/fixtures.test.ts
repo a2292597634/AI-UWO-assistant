@@ -37,6 +37,7 @@ describe('固定 UI fixture 安全邊界', () => {
     'fleet-full',
     'fleet-guest',
     'fleet-ad',
+    'fleet-ad-error',
     'error-report-conflict',
     'error-report-retry',
     'report-connection',
@@ -719,6 +720,7 @@ it.each(['coupon-success', 'coupon-retry', 'fleet-ad'] as const)(
     const ad = wx.createRewardedVideoAd()
     const close = vi.fn()
     ad.onClose(close)
+    if (name === 'fleet-ad') await ad.load()
     await ad.show()
     expect(close).toHaveBeenCalledWith({ isEnded: true })
     expect(realAd).not.toHaveBeenCalled()
@@ -800,3 +802,24 @@ it.each(['notice-public-detail', 'notice-connection', 'announcement-reminder-rec
     expect(wx.request).toBe(request)
   },
 )
+
+it('配隊缺廣告的隔離測試能預載並在展示時回傳 1004，不觸碰真實廣告', async () => {
+  const state = runtime()
+  const realAd = vi.fn()
+  const wx = Object.assign(state.wx, {
+    getAccountInfoSync: () => ({ miniProgram: { appId: 'wxd0bc7afdc9cd334a' } }),
+    createRewardedVideoAd: realAd,
+  })
+  Object.assign(wx.cloud, { init: vi.fn() })
+  await state.evaluate(fixtureInstallSource('fleet-ad-error'))
+  const ad = wx.createRewardedVideoAd()
+  const error = vi.fn()
+  ad.onError(error)
+  await ad.load()
+  expect(error).not.toHaveBeenCalled()
+  await expect(ad.show()).rejects.toEqual({ errCode: 1004 })
+  expect(error).toHaveBeenCalledWith({ errCode: 1004 })
+  await state.evaluate(fixtureRestoreSource)
+  expect(wx.createRewardedVideoAd).toBe(realAd)
+  expect(realAd).not.toHaveBeenCalled()
+})

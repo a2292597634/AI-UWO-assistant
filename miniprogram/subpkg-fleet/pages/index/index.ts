@@ -1,3 +1,4 @@
+import { preloadFleetAd, releaseFleetAd } from '../../../runtime/action-ad'
 import { beginCreditUse, credits, watchForCredits } from '../../../runtime/fleet-credits'
 import {
   beginConfigOperation,
@@ -525,7 +526,7 @@ const render = (page: FleetPageLike, startAssetLoading = true): Promise<void> =>
         fleetSnapshot: serializeFleetState(state.fleet),
       }),
   })
-
+  if (!state.hidden && !state.unloaded && state.ownershipStamp !== undefined) preloadFleetAd(page)
   void startAssetLoading
   return Promise.resolve()
 }
@@ -1657,7 +1658,10 @@ Page({
               (status.includes('重試') ? ' · 本機' : '')
             : '名單讀取失敗，點此重試',
     })
-    if (!changed && state.unownedOfficerIds.join() === excluded.join()) return
+    if (!changed && state.unownedOfficerIds.join() === excluded.join()) {
+      preloadFleetAd(this)
+      return
+    }
     state.unownedOfficerIds = excluded
     cancelCalculation(this, state, '持有名單已變更，請重新計算')
     state.proposal = null
@@ -1759,6 +1763,7 @@ Page({
   onHide() {
     const state = getState(this)
     state.hidden = true
+    releaseFleetAd(this)
     // 離頁只中止讀取，已送出的寫入仍要核對回執。
     if (this.data.configBusy === 'loading') invalidateAfterEdit(this, state)
     else dismissPrompt(this, state)
@@ -1770,6 +1775,7 @@ Page({
   onUnload() {
     const state = getState(this)
     state.unloaded = true
+    releaseFleetAd(this, true)
     state.stopAccessWatch?.()
     state.exitGuard.unload(state.isDirty ? state.fleet : null, state.currentShipId)
     state.calculationTaskId += 1
@@ -2087,6 +2093,7 @@ Page({
           !state.denied &&
           !this.data.accountCheck &&
           state.verifiedOwner === ownership.snapshot().key,
+        this,
       )
       if (!isCurrentPageState(this, state)) return
       this.setData({ watchingAd: false })
@@ -2168,6 +2175,7 @@ Page({
       ) {
         state.calculationIsCurrent = null
         this.setData({ isCalculating: false })
+        if (!state.hidden) preloadFleetAd(this)
       }
     }
   },

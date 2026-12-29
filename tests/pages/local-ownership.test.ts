@@ -3,7 +3,10 @@ import { createFleetState } from '../../miniprogram/domain/battle-fleet'
 import { createFleetExitGuard } from '../../miniprogram/runtime/fleet-exit-guard'
 import { paidIds } from '../../miniprogram/runtime/paid-store'
 const watch = vi.hoisted(() => vi.fn(async (_kind: string) => true))
-vi.mock('../../miniprogram/runtime/action-ad', () => ({ watchActionAd: watch }))
+vi.mock('../../miniprogram/runtime/action-ad', async (original) => ({
+  ...(await original<typeof import('../../miniprogram/runtime/action-ad')>()),
+  watchActionAd: watch,
+}))
 const paid = [...paidIds]
 const record = { key: 'own-1', known: paid, owned: paid, version: 1, regularExcluded: [] }
 interface Screen {

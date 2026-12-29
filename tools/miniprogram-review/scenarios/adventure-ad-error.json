@@ -1,0 +1,52 @@
+{
+  "name": "冒險配隊無合適廣告時說明原因並保留次數",
+  "entry": "/pages/adventure-fleet/index",
+  "watchPaths": [
+    "miniprogram/pages/adventure-fleet/",
+    "miniprogram/runtime/action-ad.ts",
+    "miniprogram/runtime/fleet-credits.ts",
+    "miniprogram/runtime/major-event-reminder-platform.ts"
+  ],
+  "state": "normal",
+  "fixture": "fleet-ad-error",
+  "devices": ["iphone-standard"],
+  "steps": [
+    {
+      "action": "waitFor",
+      "selector": ".fleet-context"
+    },
+    {
+      "action": "tap",
+      "selector": ".target-actions .ui-button--secondary"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".skill-picker-sheet--sheet"
+    },
+    {
+      "action": "tap",
+      "selector": ".skill-picker-sheet--sheet .skill-picker-sheet__select"
+    },
+    {
+      "action": "waitFor",
+      "selector": ".target-row__state"
+    },
+    {
+      "action": "tap",
+      "selector": ".target-actions .ui-button--primary"
+    },
+    {
+      "action": "waitFor",
+      "durationMs": 450
+    },
+    {
+      "action": "screenshot",
+      "name": "fleet-ad-no-fill-1004"
+    },
+    {
+      "action": "assertText",
+      "selector": ".target-actions .ui-button--primary",
+      "contains": "看廣告計算"
+    }
+  ]
+}
