@@ -1,3 +1,4 @@
+import { REMINDER_SHARED_FILES } from './build-major-event-reminder-cloud-data'
 import { createHash } from 'node:crypto'
 import { dirname, resolve, basename } from 'node:path'
 import { readGenerationTree } from './generated-output-paths'
@@ -6,9 +7,7 @@ import { readGenerationTree } from './generated-output-paths'
 export const GENERATION_INPUT_PATHS: readonly string[] = [
   'package.json',
   'package-lock.json',
-  'cloudfunctions/major-event-reminder/policy.js',
-  'cloudfunctions/major-event-reminder/config.js',
-  'cloudfunctions/major-event-reminder/repository.js',
+  ...REMINDER_SHARED_FILES.map((name) => 'cloudfunctions/major-event-reminder/' + name),
   'data/master/',
   'data/schema/',
   'data/audit/skill-group-mapping.json',

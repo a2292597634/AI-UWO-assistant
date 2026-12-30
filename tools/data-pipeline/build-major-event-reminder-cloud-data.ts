@@ -3,6 +3,17 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { CanonicalMajorEventsDataset } from '../import/types'
 
+export const REMINDER_SHARED_FILES = [
+  'policy.js',
+  'config.js',
+  'repository.js',
+  'file-records.js',
+  'file-codec.js',
+  'file-journal.js',
+  'file-store.js',
+  'file-cloud.js',
+] as const
+
 /** 兩個可獨立部署的包共用同一 master 投影及規則來源。 */
 export function writeReminderCloudData(stageRoot: string): void {
   const source = readFileSync('data/master/major-events.json')
@@ -31,7 +42,7 @@ export function writeReminderCloudData(stageRoot: string): void {
   }
   const sharedRoot = join(stageRoot, 'cloudfunctions/major-event-reminder-worker/shared')
   mkdirSync(sharedRoot, { recursive: true })
-  for (const name of ['policy.js', 'config.js', 'repository.js']) {
+  for (const name of REMINDER_SHARED_FILES) {
     writeFileSync(
       join(sharedRoot, name),
       readFileSync(join('cloudfunctions/major-event-reminder', name)),
