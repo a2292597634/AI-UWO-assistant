@@ -4,6 +4,9 @@ const req = createRequire(import.meta.url)
 const root = '../../cloudfunctions/game-announcements-sync/'
 const id = '1796885370428028800'
 const old = '1796885370428028801'
+const yearEndProduct = '1798685087060020291'
+const newYearEvent = '1798685117475003897'
+const existingEvent = '1797927571667019415'
 const midnight = Date.parse('2026-12-22T00:00:00+08:00')
 const at = (h: number, m: number) => midnight + (60 * h + m) * 60000
 const local = createRequire(req.resolve(root + 'index.js'))
@@ -26,6 +29,9 @@ function fixture(legacyHandler = false, realSource = false) {
     ids: [...articles.keys()],
     missingPages: [] as number[],
   }))
+  const readOfficialEvents = vi.fn(
+    async (): Promise<{ ids: string[]; unavailable?: boolean; denied?: boolean }> => ({ ids: [] }),
+  )
   const readOfficialArticle = vi.fn(async (key: string) => articles.get(key))
   const database = vi.fn(() => {
     throw Error('禁止查庫')
@@ -99,7 +105,7 @@ function fixture(legacyHandler = false, realSource = false) {
                 createStore: () => ({ ...storage.createStore(cloud, directRead), claim }),
               }
             : path === './source' && !realSource
-              ? { readOfficialList, readOfficialArticle }
+              ? { readOfficialList, readOfficialArticle, readOfficialEvents }
               : path === './delivery'
                 ? { deliverEvents: deliver }
                 : local(path),
@@ -122,6 +128,7 @@ function fixture(legacyHandler = false, realSource = false) {
     database,
     publish,
     readOfficialArticle,
+    readOfficialEvents,
     readOfficialList,
     articles,
     files,
@@ -133,6 +140,82 @@ function fixture(legacyHandler = false, realSource = false) {
     downloadFile,
   }
 }
+it('同一輪收錄公告欄與活動欄的新文，啟用前的活動不補收或投遞', async () => {
+  const f = fixture(false, true)
+  const published = '2026.12.31 星期四 16:00 (UTC + 9)'
+  const now = Date.parse('2026-12-31T15:00:10+08:00')
+  const link = (key: string, board: string) =>
+    '<a class="bbs-detail-link" data-status="NORMAL" data-bbs-id="' +
+    board +
+    '" article-id="' +
+    key +
+    '" href="/tw/bbsCmn/detail/' +
+    key +
+    '">文章</a>'
+  const requestedArticles: string[] = []
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+    const path = new URL(String(url)).pathname
+    const headers = { 'content-type': 'text/html' }
+    if (path.includes('/event_tw/'))
+      return html(eventListHtml(link(newYearEvent, 'event_tw') + link(existingEvent, 'event_tw')))
+    if (path.includes('/notice_tw/'))
+      return new Response(link(yearEndProduct, 'notice_tw'), { headers })
+    const key = path.split('/').pop()!
+    requestedArticles.push(key)
+    return new Response(
+      '<input id="article-id" value="' +
+        key +
+        '"><p id="title">新公告</p><div class="date">' +
+        published +
+        '</div><div class="content ql-editor">正文</div>',
+      { headers },
+    )
+  })
+  try {
+    expect(await f.run(now)).toMatchObject({ ok: true, saved: 2, failed: [] })
+    expect(requestedArticles.sort()).toEqual([yearEndProduct, newYearEvent])
+    expect(f.records.has(yearEndProduct)).toBe(true)
+    expect(f.records.has(newYearEvent)).toBe(true)
+    expect(f.records.has(existingEvent)).toBe(false)
+
+    requestedArticles.length = 0
+    f.claim.mockClear()
+    expect(await f.run(now + 15 * 60000)).toMatchObject({ ok: true, saved: 0, probeOnly: true })
+    expect(requestedArticles).toEqual([newYearEvent])
+    expect(f.claim).not.toHaveBeenCalled()
+    expect(f.database).not.toHaveBeenCalled()
+    expect(f.deliver).not.toHaveBeenCalled()
+  } finally {
+    fetch.mockRestore()
+  }
+})
+it('公告首頁缺失時仍可收錄活動，不採信孤立的公告次頁', async () => {
+  const f = fixture()
+  f.publish(id, at(10, 0), '次頁公告')
+  f.publish(newYearEvent, at(10, 0), '新活動')
+  f.readOfficialList.mockResolvedValue({ ids: [id], missingPages: [1] })
+  f.readOfficialEvents.mockResolvedValue({ ids: [newYearEvent] })
+
+  expect(await f.run(at(10, 15))).toMatchObject({ ok: false, saved: 1, missingPages: [1] })
+  expect(f.records.has(newYearEvent)).toBe(true)
+  expect(f.records.has(id)).toBe(false)
+  expect(f.readOfficialEvents).toHaveBeenCalledTimes(1)
+})
+
+it('活動欄遭到拒絕時只標記活動來源缺漏，仍發布可信的公告', async () => {
+  const f = fixture()
+  f.publish(id, at(10, 0))
+  f.readOfficialEvents.mockResolvedValue({ ids: [], unavailable: true, denied: true })
+
+  expect(await f.run(at(10, 15))).toMatchObject({
+    ok: false,
+    eventListUnavailable: true,
+    eventListDenied: true,
+    saved: 1,
+  })
+  expect(f.records.has(id)).toBe(true)
+  expect(f.readOfficialEvents).toHaveBeenCalledTimes(1)
+})
 it('冷啟動全天 64 輪含晨間，接入推送後同版、夜間都沒有資料庫讀寫及投遞', async () => {
   const f = fixture()
   vi.stubEnv('GAME_ANNOUNCEMENT_EVENTS_FROM', String(midnight))
@@ -333,20 +416,24 @@ const pageHtml = (key: string, label = '3天前') =>
   label +
   '</span></a>'
 
+const eventListHtml = (links = '') =>
+  '<input id="bbsBbsId" value="event_tw"><div class="pane active"><ul class="image-board event">' +
+  links +
+  '</ul></div>'
+
 function html(text: string, status = 200) {
   return new Response(text, { status, headers: { 'content-type': 'text/html' } })
 }
 
 it('首頁明確拒絕時停止兩層重試，不用次頁開庫，回報哪一頁被拒絕', async () => {
   const f = fixture(false, true)
-  const requests = vi
-    .spyOn(globalThis, 'fetch')
-    .mockImplementation(async (url) =>
-      String(url).endsWith('/1') ? html('private message', 403) : html(pageHtml(old)),
-    )
+  const requests = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+    if (String(url).includes('/event_tw/')) return html(eventListHtml())
+    return String(url).endsWith('/1') ? html('private message', 403) : html(pageHtml(old))
+  })
   try {
     const result = await f.run(at(8, 0))
-    expect(requests).toHaveBeenCalledTimes(2)
+    expect(requests).toHaveBeenCalledTimes(3)
     expect(result).toMatchObject({ ok: false, missingPages: [1], deniedPages: [1] })
     expect(JSON.stringify(result)).not.toContain('private message')
     expect(f.database).not.toHaveBeenCalled()
@@ -358,6 +445,7 @@ it('首頁明確拒絕時停止兩層重試，不用次頁開庫，回報哪一�
 it('次頁被拒時保留首頁新文，記錄原定時點，不能將部分成功當作完整', async () => {
   const f = fixture(false, true)
   const requests = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+    if (String(url).includes('/event_tw/')) return html(eventListHtml())
     if (String(url).endsWith('/2')) return html('', 403)
     if (String(url).endsWith('/1')) return html(pageHtml(id, ''))
     return html(
@@ -370,7 +458,7 @@ it('次頁被拒時保留首頁新文，記錄原定時點，不能將部分成�
     const scheduled = at(12, 45)
     const result = await f.run(scheduled + 180000, scheduled)
     expect(f.records.has(id)).toBe(true)
-    expect(requests).toHaveBeenCalledTimes(3)
+    expect(requests).toHaveBeenCalledTimes(4)
     expect(result).toMatchObject({
       ok: false,
       saved: 1,
@@ -385,14 +473,13 @@ it('次頁被拒時保留首頁新文，記錄原定時點，不能將部分成�
 
 it('置頂正文被拒時不再重試，不漏記單篇原因，不洩露回應內容', async () => {
   const f = fixture(false, true)
-  const requests = vi
-    .spyOn(globalThis, 'fetch')
-    .mockImplementation(async (url) =>
-      String(url).includes('/detail/') ? html('secret', 403) : html(pageHtml(id, '')),
-    )
+  const requests = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+    if (String(url).includes('/event_tw/')) return html(eventListHtml())
+    return String(url).includes('/detail/') ? html('secret', 403) : html(pageHtml(id, ''))
+  })
   try {
     const result = await f.run(at(11, 15))
-    expect(requests).toHaveBeenCalledTimes(3)
+    expect(requests).toHaveBeenCalledTimes(4)
     expect(result).toMatchObject({ ok: false, failed: [id], deniedArticles: [id], probeOnly: true })
     expect(JSON.stringify(result)).not.toContain('secret')
     expect(f.database).not.toHaveBeenCalled()

@@ -1,7 +1,7 @@
 const { hasTime, fetchMs, listMs, listRetryMs, retryOnce, deferred } = require('./budget')
 const cloud = require('wx-server-sdk')
 const { createHandler } = require('./handler')
-const { readOfficialList, readOfficialArticle } = require('./source')
+const { readOfficialList, readOfficialEvents, readOfficialArticle } = require('./source')
 const { createStore, visible } = require('./storage')
 const { collect } = require('./static')
 const { deliverEvents } = require('./delivery')
@@ -24,6 +24,9 @@ async function run(scheduledAt, deadline) {
     return { saved: 0, failed: [], skipped: 0, quiet: true }
   }
 
+  if (!hasTime(deadline, listMs)) return { saved: 0, failed: [], skipped: 0, deferred: 1 }
+  // 活動欄獨立取樣。公告缺頁時仍可採用可信的活動欄，反之亦然。
+  const events = readOfficialEvents()
   // 缺頁時保留可信首頁。官網明確拒絕即停止重試。
   let list
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -46,9 +49,12 @@ async function run(scheduledAt, deadline) {
   }
   const ids = Array.isArray(list) ? list : list.ids
   if (ids.length > 100) throw Error('官網公告索引超出預期')
+  const eventList = await events
   const pageStatus = {
     missingPages: list.missingPages ?? [],
     ...(list.deniedPages?.length ? { deniedPages: list.deniedPages } : {}),
+    ...(eventList.unavailable ? { eventListUnavailable: true } : {}),
+    ...(eventList.denied ? { eventListDenied: true } : {}),
   }
 
   const config = readEventConfig(process.env, now)
@@ -56,7 +62,7 @@ async function run(scheduledAt, deadline) {
   const trusted = cloud.getWXContext()?.SOURCE === 'wx_trigger'
   const result = await collect({
     store: createStore(cloud),
-    ids: list.missingPages?.includes(1) ? [] : ids,
+    ids: [...(list.missingPages?.includes(1) ? [] : ids), ...eventList.ids],
     now,
     deadline,
     withdrawn: (process.env.GAME_ANNOUNCEMENT_WITHDRAWN_IDS ?? '')
@@ -104,7 +110,10 @@ exports.main = async (event, context) => {
     },
   )
   const result = await handler(event, context)
-  return result.missingPages?.length || result.deferred || result.queued
+  return result.missingPages?.length ||
+    result.eventListUnavailable ||
+    result.deferred ||
+    result.queued
     ? { ...result, ok: false }
     : result
 }

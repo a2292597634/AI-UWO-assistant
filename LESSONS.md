@@ -36,11 +36,13 @@
 
 空編隊能開預覽，卻查不出換 CDN 後全部變成佔位圖。兩頁均核對素材來源和失敗降級，依[成圖要求](docs/superpowers/specs/2026-09-16-miniprogram-review-html-report-design.md)打開成品查頭像、技能及文字。[場景契約](tests/miniprogram-review/fleet-share-scenarios.test.ts)只檢查測試覆蓋。
 
-### L-06 一般｜同步公告要過濾版面、按官方 ID 去重並按詳情絕對時間排序
+### L-06 一般｜公告漏文先按官方 ID 核對欄目、定時結果和線上清單
 
-`公告同步` `同步公告` `公告採集` `公告采集` `採集` `采集` `game-announcements-sync` `game-announcements` `game-announcements-service.ts`
+`公告同步` `同步公告` `公告採集` `公告采集` `公告漏文` `漏公告` `漏文` `活動公告` `活动公告` `採集` `采集` `game-announcements-sync` `game-announcements` `game-announcements-service.ts`
 
-[置頂、跨版與相對時間](docs/superpowers/handoffs/2026-12-11-game-announcements.md)會影響次序。抓取失敗保留最近成功資料，[回歸](tests/cloudfunctions/game-announcements.test.ts)核對正文圖、時間及可搜尋文字，真雲同步另驗。
+官網「公告」與「活動」各有入口。[新年活動漏文](docs/superpowers/handoffs/2026-12-31-announcement-events-source.md)由欄目範圍定位。以同時發文、單欄拒絕、舊活動排除的[定時回歸](tests/cloudfunctions/announcement-daytime.test.ts)核對收錄，再讀回線上清單與正文。
+
+保留各欄目的有效 ID，跨欄去重，按詳情絕對時間排序，缺頁保留最近成功資料。[正文回歸](tests/cloudfunctions/game-announcements.test.ts)核對正文圖、時間及可搜尋文字。
 
 ## 訂閱、時間與效能
 
