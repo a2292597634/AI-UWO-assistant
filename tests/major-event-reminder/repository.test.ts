@@ -65,7 +65,11 @@ describe('CloudBase repository 真實交易適配', () => {
         horizonHours: 168,
       }).slice(0, 21)
       const first = (await call('prepare', { occurrence: events[0], requestId: 'a-first' })).data
-      await call('authorize', { sessionId: first.sessionId, leadSeconds: 600, requestId: 'a-auth' })
+      await call('authorize', {
+        sessionId: first.sessionId,
+        leadSeconds: 3600,
+        requestId: 'a-auth',
+      })
       const opened = await call('completeAd', { sessionId: first.sessionId, requestId: 'a-ad' })
       await call('cancel', {
         key: first.subscription.key,
@@ -78,7 +82,7 @@ describe('CloudBase repository 真實交易適配', () => {
         expect((await call('prepare', { occurrence, requestId: `b-${n}` })).ok).toBe(true)
       const input =
         action === 'authorize'
-          ? { sessionId: restored.sessionId, leadSeconds: 600, requestId: 'a-recover' }
+          ? { sessionId: restored.sessionId, leadSeconds: 3600, requestId: 'a-recover' }
           : { sessionId: restored.sessionId, requestId: 'a-recover' }
       const results = await Promise.all([
         call(action, input),
@@ -150,14 +154,14 @@ describe('CloudBase repository 真實交易適配', () => {
     const active = await invoke('activateAuthorized', input)
     expect(active).toMatchObject({ ok: true })
     expect(active.data.subscription.slots.map((slot: { status: string }) => slot.status)).toEqual([
+      'cancelled',
       'pending',
-      'pending',
-      'pending',
+      'cancelled',
     ])
     expect(await invoke('activateAuthorized', input)).toEqual(active)
     expect(
       [...db.memory.snapshot().keys()].filter((key) => key.startsWith('major_reminder_jobs/')),
-    ).toHaveLength(3)
+    ).toHaveLength(1)
   })
   it('SDK 回傳非物件、空陣列或空物件時不當成 owner 或 session', async () => {
     const { createRepository } = load('repository')

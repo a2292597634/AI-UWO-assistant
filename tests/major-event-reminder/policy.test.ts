@@ -13,8 +13,9 @@ describe('提醒時點及權威日程', () => {
   it('精確時點不再辦理，只允許嚴格未來的提前量', () => {
     expect(typeof policy.availableLeads).toBe('function')
     const eventStart = 1800000000
-    expect(policy.availableLeads(eventStart - 3600, eventStart)).toEqual([600])
-    expect(policy.availableLeads(eventStart - 10801, eventStart)).toEqual([10800, 3600, 600])
+    expect(policy.availableLeads(eventStart - 3600, eventStart)).toEqual([])
+    expect(policy.availableLeads(eventStart - 10801, eventStart)).toEqual([3600])
+    expect(policy.availableLeads(eventStart - 3601, eventStart)).toEqual([3600])
     expect(policy.availableLeads(eventStart, eventStart)).toEqual([])
   })
   it('與前端跨海域、延遲、跨日的所有預測一致，拒絕偽造秒數或類型', () => {

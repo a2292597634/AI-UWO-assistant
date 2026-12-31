@@ -6,8 +6,8 @@ const module = existsSync('cloudfunctions/major-event-reminder-worker/worker.js'
   ? require('../../cloudfunctions/major-event-reminder-worker/worker.js')
   : {}
 const { createService, jobIdFor } = load('service')
-const secondJobId = jobIdFor('second-sub', 600)
-async function fixture(leads = [600]) {
+const secondJobId = jobIdFor('second-sub', 3600)
+async function fixture(leads = [3600]) {
   expect(typeof module.createWorker).toBe('function')
   let now = event.triggerAtUnixSeconds - 12000
   const repo = memoryRepository()
@@ -74,12 +74,12 @@ describe('排程原子領取及未知結果', () => {
       )
       .run()
     await vi.waitFor(() => expect(resolve).toBeDefined())
-    f.setNow(event.triggerAtUnixSeconds - 479)
+    f.setNow(event.triggerAtUnixSeconds - 3479)
     await f.worker().run()
     expect(f.jobs()[0]?.status).toBe('unknown')
     resolve({ errcode: 45009 })
     await running
-    f.setNow(event.triggerAtUnixSeconds - 440)
+    f.setNow(event.triggerAtUnixSeconds - 3440)
     await f.worker().run()
     expect(f.deliveries).toHaveLength(0)
     expect(f.jobs()[0]?.status).toBe('unknown')
@@ -95,7 +95,7 @@ describe('排程原子領取及未知結果', () => {
       errMsg = '不可輸出的模擬回覆'
     }
     const f = await fixture()
-    const due = event.triggerAtUnixSeconds - 600
+    const due = event.triggerAtUnixSeconds - 3600
     const send = vi.fn(async () => {
       throw new CloudSDKError()
     })
@@ -128,7 +128,7 @@ describe('排程原子領取及未知結果', () => {
   })
   it.each([20, 25, 60])('%s 秒配置可領取並為寫回預留時間', async (seconds) => {
     const f = await fixture()
-    const due = event.triggerAtUnixSeconds - 600
+    const due = event.triggerAtUnixSeconds - 3600
     const timer = vi.spyOn(globalThis, 'setTimeout')
     try {
       await f.worker().run(due + seconds)
@@ -144,7 +144,7 @@ describe('排程原子領取及未知結果', () => {
 
   it('兩秒只夠維護，仍將超出發送窗口的待辦記為錯過', async () => {
     const f = await fixture()
-    const time = event.triggerAtUnixSeconds - 299
+    const time = event.triggerAtUnixSeconds - 3299
     f.setNow(time)
     const result = await f.worker().run(time + 2)
     expect(f.jobs()[0]?.status).toBe('missed')
@@ -174,12 +174,12 @@ describe('排程原子領取及未知結果', () => {
       const sessionId = prepared.data.sessionId
       await f.service.dispatch(
         'authorize',
-        { sessionId, leadSeconds: 600, requestId: 'auth' },
+        { sessionId, leadSeconds: 3600, requestId: 'auth' },
         owner,
       )
       await f.service.dispatch('completeAd', { sessionId, requestId: 'ad' }, owner)
     }
-    const due = event.triggerAtUnixSeconds - 600
+    const due = event.triggerAtUnixSeconds - 3600
     let time = due
     f.setNow(time)
     const slow = f.worker(async () => {
@@ -262,9 +262,9 @@ describe('排程原子領取及未知結果', () => {
       await running
       expect(f.jobs()[0]).toMatchObject({ status: 'cancelled', resultCode: errcode })
       expect(
-        (await f.service.dispatch('list', {}, 'owner-a')).data.subscriptions[0].slots[2].status,
+        (await f.service.dispatch('list', {}, 'owner-a')).data.subscriptions[0].slots[1].status,
       ).toBe('cancelled')
-      f.setNow(event.triggerAtUnixSeconds - 570)
+      f.setNow(event.triggerAtUnixSeconds - 3570)
       await f.worker().run()
       expect(f.deliveries).toHaveLength(1)
     },
@@ -313,7 +313,7 @@ describe('排程原子領取及未知結果', () => {
         reference,
         fingerprint: 'data-v1',
         config: configured,
-        now: () => event.triggerAtUnixSeconds - 600,
+        now: () => event.triggerAtUnixSeconds - 3600,
         timeoutMilliseconds: 1,
         send: async () => {
           attempts++
@@ -348,7 +348,7 @@ describe('排程原子領取及未知結果', () => {
       { key: current.key, expectedVersion: current.version, requestId: 'cancel-sending' },
       'owner-a',
     )
-    expect(cancelled.data.subscription.slots[2].status).toBe('sending')
+    expect(cancelled.data.subscription.slots[1].status).toBe('sending')
     finish({ errcode: 0 })
     await running
     expect(f.jobs()[0]?.status).toBe('sent')
@@ -415,7 +415,7 @@ describe('排程原子領取及未知結果', () => {
         id: 'second-sub',
         slots: (sub!.slots as Record<string, unknown>[]).map((slot) => ({
           ...slot,
-          status: slot.leadSeconds === 600 ? 'pending' : slot.status,
+          status: slot.leadSeconds === 3600 ? 'pending' : slot.status,
         })),
       })
       await tx.put('jobs', secondJobId, {
@@ -427,10 +427,10 @@ describe('排程原子領取及未知結果', () => {
         attemptId: undefined,
       })
     })
-    f.setNow(event.triggerAtUnixSeconds - 481)
+    f.setNow(event.triggerAtUnixSeconds - 3481)
     await f.worker().run()
     expect(f.deliveries).toHaveLength(0)
-    f.setNow(event.triggerAtUnixSeconds - 480)
+    f.setNow(event.triggerAtUnixSeconds - 3480)
     await f.worker().run()
     expect(f.deliveries).toHaveLength(1)
     expect(f.jobs().find((job) => job.id === original.id)?.status).toBe('unknown')
@@ -440,11 +440,11 @@ describe('排程原子領取及未知結果', () => {
     const f = await fixture()
     await f.worker(async () => ({ errcode: -1 })).run()
     expect(f.jobs()[0]).toMatchObject({ status: 'pending', attempts: 1 })
-    f.setNow(event.triggerAtUnixSeconds - 570)
+    f.setNow(event.triggerAtUnixSeconds - 3570)
     await f.worker(async () => ({ errcode: 43101 })).run()
     expect(f.jobs()[0]).toMatchObject({ status: 'failed', resultCode: 43101 })
     expect(
-      (await f.service.dispatch('list', {}, 'owner-a')).data.subscriptions[0].slots[2].status,
+      (await f.service.dispatch('list', {}, 'owner-a')).data.subscriptions[0].slots[1].status,
     ).toBe('failed')
   })
   it('取消、資料漂移、過期及超過五分鐘窗口全部排除', async () => {
@@ -458,7 +458,7 @@ describe('排程原子領取及未知結果', () => {
           'owner-a',
         )
       }
-      if (reason === 'window') f.setNow(event.triggerAtUnixSeconds - 299)
+      if (reason === 'window') f.setNow(event.triggerAtUnixSeconds - 3299)
       if (reason === 'started') f.setNow(event.triggerAtUnixSeconds)
       await f.worker(undefined, reason === 'changed' ? 'data-v2' : 'data-v1').run()
       expect(f.deliveries).toHaveLength(0)
@@ -525,7 +525,7 @@ describe('排程原子領取及未知結果', () => {
         reference,
         fingerprint: 'data-v1',
         config: { ...configured, templateId: '' },
-        now: () => event.triggerAtUnixSeconds - 600,
+        now: () => event.triggerAtUnixSeconds - 3600,
         send: async () => {
           throw new Error('不應呼叫')
         },
@@ -554,19 +554,19 @@ describe('排程原子領取及未知結果', () => {
   })
 })
 
-/** 真batch服務建立每owner一場、每場只有仍有效600秒槽的合法積壓。 */
+/** 真batch服務建立每owner一場、每場只有仍有效3600秒槽的合法積壓。 */
 async function unknownBacklog(f: Awaited<ReturnType<typeof fixture>>, count: number) {
   const batchTemplates = [10800, 3600, 600].map((leadSeconds, index) => ({
     leadSeconds,
     title: `模板${index}`,
-    templateId: ['C', 'D', 'B'][index]!.repeat(43),
+    templateId: ['C', 'B', 'D'][index]!.repeat(43),
     fields: configured.fields,
   }))
   const service = createService(f.repo, {
     reference,
     fingerprint: 'data-v1',
     config: { ...configured, batchTemplates },
-    now: () => event.triggerAtUnixSeconds - 700,
+    now: () => event.triggerAtUnixSeconds - 3700,
   })
   for (let n = 0; n < count; n++) {
     const owner = `registry-owner-${n}`
@@ -614,7 +614,7 @@ async function unknownBacklog(f: Awaited<ReturnType<typeof fixture>>, count: num
 it('每筆交易一秒時合法模板先投遞，三輪逐步延後125筆未知模板', async () => {
   const f = await fixture()
   await unknownBacklog(f, 125)
-  const due = event.triggerAtUnixSeconds - 600
+  const due = event.triggerAtUnixSeconds - 3600
   let time = due
   const repo = {
     ...f.repo,
@@ -659,12 +659,12 @@ it('超過50筆未知模板積壓不阻斷後方legacy，且未知pending有界�
   expect(unknown.some((j) => Number(j.nextRunAt) > Number(j.dueAt))).toBe(true)
   expect((await f.worker().run()).claimed).toBe(0)
   expect(f.deliveries).toHaveLength(1)
-  f.setNow(event.triggerAtUnixSeconds - 570)
+  f.setNow(event.triggerAtUnixSeconds - 3570)
   let restoredSent = 0
   const batchTemplates = [10800, 3600, 600].map((leadSeconds, index) => ({
     leadSeconds,
     title: `模板${index}`,
-    templateId: ['C', 'D', 'B'][index]!.repeat(43),
+    templateId: ['C', 'B', 'D'][index]!.repeat(43),
     fields: configured.fields,
   }))
   await module
@@ -672,7 +672,7 @@ it('超過50筆未知模板積壓不阻斷後方legacy，且未知pending有界�
       reference,
       fingerprint: 'data-v1',
       config: { ...configured, batchTemplates },
-      now: () => event.triggerAtUnixSeconds - 570,
+      now: () => event.triggerAtUnixSeconds - 3570,
       send: async () => {
         restoredSent += 1
         return { errcode: 0 }
@@ -688,12 +688,12 @@ it('超過50筆未知模板積壓不阻斷後方legacy，且未知pending有界�
 it('缺registry超出發送窗口仍終結missed，不能永久pending阻塞', async () => {
   const f = await fixture()
   const queued = await unknownBacklog(f, 1)
-  f.setNow(event.triggerAtUnixSeconds - 600 + 301)
+  f.setNow(event.triggerAtUnixSeconds - 3600 + 301)
   await f.worker().run()
   expect(f.jobs().find((j) => j.id === queued[0]!.id)?.status).toBe('missed')
   const sub = await f.repo.get('subscriptions', queued[0]!.subId)
   expect(
-    (sub!.slots as { leadSeconds: number; status: string }[]).find((s) => s.leadSeconds === 600)
+    (sub!.slots as { leadSeconds: number; status: string }[]).find((s) => s.leadSeconds === 3600)
       ?.status,
   ).toBe('missed')
   expect(f.deliveries).toHaveLength(0)
@@ -715,12 +715,12 @@ it('缺registry領取前重新檢查job與槽，不能改寫並發sending/unknow
             await tx.put('jobs', queued[n]!.id, { ...job!, status })
             const sub = await tx.get('subscriptions', queued[n + 3]!.subId)
             const slots = sub!.slots as { leadSeconds: number; status: string }[]
-            slots.find((s) => s.leadSeconds === 600)!.status = status
+            slots.find((s) => s.leadSeconds === 3600)!.status = status
             await tx.put('subscriptions', queued[n + 3]!.subId, sub!)
           }
           const sub = await tx.get('subscriptions', queued[6]!.subId)
           const slot = (sub!.slots as { leadSeconds: number; generation: number }[]).find(
-            (s) => s.leadSeconds === 600,
+            (s) => s.leadSeconds === 3600,
           )!
           slot.generation += 1
           await tx.put('subscriptions', queued[6]!.subId, sub!)
@@ -734,7 +734,7 @@ it('缺registry領取前重新檢查job與槽，不能改寫並發sending/unknow
       reference,
       fingerprint: 'data-v1',
       config: configured,
-      now: () => event.triggerAtUnixSeconds - 600,
+      now: () => event.triggerAtUnixSeconds - 3600,
       send: async () => ({ errcode: 0 }),
     })
     .run()
@@ -742,14 +742,14 @@ it('缺registry領取前重新檢查job與槽，不能改寫並發sending/unknow
     expect((await f.repo.get('jobs', queued[n]!.id))!.status).toBe(status)
     const sub = await f.repo.get('subscriptions', queued[n + 3]!.subId)
     expect(
-      (sub!.slots as { leadSeconds: number; status: string }[]).find((s) => s.leadSeconds === 600)!
+      (sub!.slots as { leadSeconds: number; status: string }[]).find((s) => s.leadSeconds === 3600)!
         .status,
     ).toBe(status)
   }
   const sub = await f.repo.get('subscriptions', queued[6]!.subId)
   expect(
     (sub!.slots as { leadSeconds: number; generation: number }[]).find(
-      (s) => s.leadSeconds === 600,
+      (s) => s.leadSeconds === 3600,
     )!.generation,
   ).toBe(2)
 })

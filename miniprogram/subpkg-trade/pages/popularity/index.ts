@@ -35,7 +35,10 @@ import {
   type MajorEventReminderController,
   type ReminderControllerState,
 } from '../../controllers/major-event-reminder-controller'
-import type { ReminderOccurrence } from '../../../contracts/major-event-reminder'
+import {
+  REMINDER_LEAD_SECONDS,
+  type ReminderOccurrence,
+} from '../../../contracts/major-event-reminder'
 import type {
   RuntimeMajorEventReference,
   RuntimeTradeReference,
@@ -99,6 +102,7 @@ export interface MajorEventPageData {
   emptyMessage: string | null
   pageError: string | null
   detailOffset: string
+  reminderCutoff: number
   reminderTimes: string
   detailEventSnapshot: MajorEventPageItem | null
   failedRegionIconIds: string[]
@@ -310,6 +314,7 @@ const pageItem = (
 }
 
 const detailTimes = (item: MajorEventPageItem, zone: EventTimeZone, now: number) => ({
+  reminderCutoff: now + REMINDER_LEAD_SECONDS,
   detailOffset: offsetLabel(offsetAt(zone, item.triggerAtUnixSeconds)),
   reminderTimes: presentReminderTimes(item.triggerAtUnixSeconds, now, zone),
 })
@@ -457,6 +462,7 @@ const refreshPage = (
     page.eventItems = eventItems
     page.setData({
       nowUnixSeconds: now,
+      reminderCutoff: now + REMINDER_LEAD_SECONDS,
       timeZoneLabel: zoneLabel(timeZone, now),
       ...(detailEventSnapshot ? detailTimes(detailEventSnapshot, timeZone, now) : {}),
       detailEventSnapshot: detailEventSnapshot
@@ -592,6 +598,7 @@ Page({
     summaryLabel: '',
     sourceVerifiedLabel: '',
     detailOffset: '',
+    reminderCutoff: 0,
     reminderTimes: '',
     emptyMessage: null,
     pageError: null,

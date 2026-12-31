@@ -1,5 +1,7 @@
 /** 單一維護來源；worker 副本由 data:generate 產生，禁止手改。 */
-const LEADS = [10800, 3600, 600]
+// 保留既有儲存與回應格式。排程及新授權只採用一小時。
+const STORED_LEADS = [10800, 3600, 600]
+const LEADS = [3600]
 const availableLeads = (now, start) => LEADS.filter((lead) => now < start - lead)
 const occurrenceKey = (event) =>
   `${event.zoneId}:${event.eventTypeId}:${event.triggerAtUnixSeconds}`
@@ -15,4 +17,4 @@ function validOccurrence(reference, event) {
     .slice(0, 2)
     .some((type) => type.id === event.eventTypeId)
 }
-module.exports = { LEADS, availableLeads, occurrenceKey, validOccurrence }
+module.exports = { STORED_LEADS, LEADS, availableLeads, occurrenceKey, validOccurrence }

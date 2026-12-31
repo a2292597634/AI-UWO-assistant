@@ -294,17 +294,17 @@
             </view>
             <button
               hover-class="none"
-              class="reminder-toggle {{!reminderBusy ? 'reminder-toggle--ready' : ''}} reminder-toggle--next {{reminderChecks[item.key] ? 'reminder-toggle--checked' : ''}}"
+              class="reminder-toggle {{!reminderBusy && (reminderChecks[item.key] || item.triggerAtUnixSeconds > reminderCutoff) ? 'reminder-toggle--ready' : ''}} reminder-toggle--next {{reminderChecks[item.key] ? 'reminder-toggle--checked' : ''}}"
               catchtap="onReminderTap"
               data-event-key="{{item.key}}"
-              disabled="{{reminderBusy}}"
+              disabled="{{reminderBusy || (!reminderChecks[item.key] && item.triggerAtUnixSeconds <= reminderCutoff)}}"
               aria-role="switch"
               aria-checked="{{reminderChecks[item.key] || false}}"
-              aria-label="{{item.accessibilityLabel}}，{{subscribingKey === item.key ? '訂閱中' : reminderChecks[item.key] ? '取消提醒' : reminderRewards[item.key] ? '重試訂閱' : '允許通知並看完廣告後自動訂閱提醒'}}{{reminderBusy ? '，正在確認' : ''}}"
+              aria-label="{{item.accessibilityLabel}}，{{subscribingKey === item.key ? '訂閱中' : reminderChecks[item.key] ? '取消提醒' : item.triggerAtUnixSeconds <= reminderCutoff ? '已截止' : reminderRewards[item.key] ? '重試訂閱' : '允許通知並看完廣告後訂閱開場前 1 小時提醒'}}{{reminderBusy ? '，正在確認' : ''}}"
             >
               <view>
-                <text>{{subscribingKey === item.key ? '訂閱中…' : reminderRewards[item.key] ? '重試訂閱' : '提醒訂閱'}}</text>
-                <text wx:if="{{!reminderChecks[item.key] && !reminderRewards[item.key]}}" class="reminder-toggle__hint">需看廣告</text>
+                <text>{{subscribingKey === item.key ? '訂閱中…' : !reminderChecks[item.key] && item.triggerAtUnixSeconds <= reminderCutoff ? '已截止' : reminderRewards[item.key] ? '重試訂閱' : '1小時前提醒'}}</text>
+                <text wx:if="{{item.triggerAtUnixSeconds > reminderCutoff && !reminderChecks[item.key] && !reminderRewards[item.key]}}" class="reminder-toggle__hint">需看廣告</text>
               </view>
               <view class="reminder-toggle__track" aria-hidden="true">
                 <view class="reminder-toggle__thumb"></view>
@@ -374,17 +374,17 @@
                 </view>
                 <button
                   hover-class="none"
-                  class="reminder-toggle {{!reminderBusy ? 'reminder-toggle--ready' : ''}} reminder-toggle--journey {{reminderChecks[eventItem.key] ? 'reminder-toggle--checked' : ''}}"
+                  class="reminder-toggle {{!reminderBusy && (reminderChecks[eventItem.key] || eventItem.triggerAtUnixSeconds > reminderCutoff) ? 'reminder-toggle--ready' : ''}} reminder-toggle--journey {{reminderChecks[eventItem.key] ? 'reminder-toggle--checked' : ''}}"
                   catchtap="onReminderTap"
                   data-event-key="{{eventItem.key}}"
-                  disabled="{{reminderBusy}}"
+                  disabled="{{reminderBusy || (!reminderChecks[eventItem.key] && eventItem.triggerAtUnixSeconds <= reminderCutoff)}}"
                   aria-role="switch"
                   aria-checked="{{reminderChecks[eventItem.key] || false}}"
-                  aria-label="{{eventItem.accessibilityLabel}}，{{subscribingKey === eventItem.key ? '訂閱中' : reminderChecks[eventItem.key] ? '取消提醒' : reminderRewards[eventItem.key] ? '重試訂閱' : '允許通知並看完廣告後自動訂閱提醒'}}{{reminderBusy ? '，正在確認' : ''}}"
+                  aria-label="{{eventItem.accessibilityLabel}}，{{subscribingKey === eventItem.key ? '訂閱中' : reminderChecks[eventItem.key] ? '取消提醒' : eventItem.triggerAtUnixSeconds <= reminderCutoff ? '已截止' : reminderRewards[eventItem.key] ? '重試訂閱' : '允許通知並看完廣告後訂閱開場前 1 小時提醒'}}{{reminderBusy ? '，正在確認' : ''}}"
                 >
                   <view>
-                    <text>{{subscribingKey === eventItem.key ? '訂閱中…' : reminderRewards[eventItem.key] ? '重試訂閱' : '提醒訂閱'}}</text>
-                    <text wx:if="{{!reminderChecks[eventItem.key] && !reminderRewards[eventItem.key]}}" class="reminder-toggle__hint">需看廣告</text>
+                    <text>{{subscribingKey === eventItem.key ? '訂閱中…' : !reminderChecks[eventItem.key] && eventItem.triggerAtUnixSeconds <= reminderCutoff ? '已截止' : reminderRewards[eventItem.key] ? '重試訂閱' : '1小時前提醒'}}</text>
+                    <text wx:if="{{eventItem.triggerAtUnixSeconds > reminderCutoff && !reminderChecks[eventItem.key] && !reminderRewards[eventItem.key]}}" class="reminder-toggle__hint">需看廣告</text>
                   </view>
                   <view class="reminder-toggle__track" aria-hidden="true">
                     <view class="reminder-toggle__thumb"></view>
@@ -528,22 +528,23 @@
           </view>
         </view>
         <text wx:if="{{reminderTimes}}" class="major-event-detail__zone">預計提醒時間（{{timeZone === 'auto' ? '跟隨手機' : detailOffset}}）　{{reminderTimes}}</text>
+        <text wx:elif="{{!reminderChecks[detailEventSnapshot.key]}}" class="major-event-detail__zone">本場已截止訂閱，提醒時間為開場前 1 小時。</text>
         <text class="major-event-detail__note"
           >時刻依遊戲週期；城鎮活動或事件預算會影響實際狀態。</text
         >
         <button
           hover-class="none"
-          class="reminder-toggle {{!reminderBusy ? 'reminder-toggle--ready' : ''}} reminder-toggle--detail {{reminderChecks[detailEventSnapshot.key] ? 'reminder-toggle--checked' : ''}}"
+          class="reminder-toggle {{!reminderBusy && (reminderChecks[detailEventSnapshot.key] || detailEventSnapshot.triggerAtUnixSeconds > reminderCutoff) ? 'reminder-toggle--ready' : ''}} reminder-toggle--detail {{reminderChecks[detailEventSnapshot.key] ? 'reminder-toggle--checked' : ''}}"
           catchtap="onReminderTap"
           data-event-key="{{detailEventSnapshot.key}}"
-          disabled="{{reminderBusy}}"
+          disabled="{{reminderBusy || (!reminderChecks[detailEventSnapshot.key] && detailEventSnapshot.triggerAtUnixSeconds <= reminderCutoff)}}"
           aria-role="switch"
           aria-checked="{{reminderChecks[detailEventSnapshot.key] || false}}"
-          aria-label="{{detailEventSnapshot.accessibilityLabel}}，{{subscribingKey === detailEventSnapshot.key ? '訂閱中' : reminderChecks[detailEventSnapshot.key] ? '取消提醒' : reminderRewards[detailEventSnapshot.key] ? '重試訂閱' : '允許通知並看完廣告後自動訂閱提醒'}}{{reminderBusy ? '，正在確認' : ''}}"
+          aria-label="{{detailEventSnapshot.accessibilityLabel}}，{{subscribingKey === detailEventSnapshot.key ? '訂閱中' : reminderChecks[detailEventSnapshot.key] ? '取消提醒' : detailEventSnapshot.triggerAtUnixSeconds <= reminderCutoff ? '已截止' : reminderRewards[detailEventSnapshot.key] ? '重試訂閱' : '允許通知並看完廣告後訂閱開場前 1 小時提醒'}}{{reminderBusy ? '，正在確認' : ''}}"
         >
           <view>
-            <text>{{subscribingKey === detailEventSnapshot.key ? '訂閱中…' : reminderRewards[detailEventSnapshot.key] ? '重試訂閱' : '提醒訂閱'}}</text>
-            <text wx:if="{{!reminderChecks[detailEventSnapshot.key] && !reminderRewards[detailEventSnapshot.key]}}" class="reminder-toggle__hint">需看廣告</text>
+            <text>{{subscribingKey === detailEventSnapshot.key ? '訂閱中…' : !reminderChecks[detailEventSnapshot.key] && detailEventSnapshot.triggerAtUnixSeconds <= reminderCutoff ? '1小時前提醒已截止' : reminderRewards[detailEventSnapshot.key] ? '重試訂閱' : '1小時前提醒'}}</text>
+            <text wx:if="{{detailEventSnapshot.triggerAtUnixSeconds > reminderCutoff && !reminderChecks[detailEventSnapshot.key] && !reminderRewards[detailEventSnapshot.key]}}" class="reminder-toggle__hint">需看廣告</text>
           </view>
           <view class="reminder-toggle__track" aria-hidden="true">
             <view class="reminder-toggle__thumb"></view>

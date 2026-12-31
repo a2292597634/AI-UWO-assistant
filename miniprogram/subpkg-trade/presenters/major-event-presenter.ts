@@ -1,3 +1,4 @@
+import { REMINDER_LEAD_SECONDS } from '../../contracts/major-event-reminder'
 import type { MajorEventOccurrence } from '../domain/major-event-forecast'
 import type {
   RuntimeMajorEventReference,
@@ -94,11 +95,9 @@ const dateTimeLabel = (unixSeconds: number, zone: EventTimeZone): string => {
 }
 
 export const presentReminderTimes = (start: number, now: number, zone: EventTimeZone): string =>
-  [10800, 3600, 600]
-    .map((lead) => start - lead)
-    .filter((due) => due > now)
-    .map((due) => dateTimeLabel(Math.round(due / 60) * 60, zone).slice(5))
-    .join('、')
+  start - REMINDER_LEAD_SECONDS > now
+    ? dateTimeLabel(Math.round((start - REMINDER_LEAD_SECONDS) / 60) * 60, zone).slice(5)
+    : ''
 
 export const presentMajorEvent = (
   occurrence: MajorEventOccurrence,

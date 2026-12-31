@@ -165,7 +165,7 @@ describe('單開關批次提醒與恢復', () => {
     expect(e.platform.subscribeBatch).toHaveBeenCalledTimes(2)
     expect(e.platform.watchAd).toHaveBeenCalledTimes(2)
     expect(e.calls.find((x) => x.action === 'subscribeBatch')?.input).toMatchObject({
-      templateIds: ['template-1', 'template-2'],
+      templateIds: ['template-1'],
     })
     expect(c.isChecked(key)).toBe(true)
   })
@@ -178,7 +178,7 @@ describe('單開關批次提醒與恢復', () => {
       return true
     })
     await c.toggle(occurrence)
-    expect(c.state.message).toContain('錯過')
+    expect(c.state.message).toContain('截止')
     expect(e.platform.subscribeBatch).toHaveBeenCalledOnce()
     expect(e.calls.map((x) => x.action)).toEqual(['getBatchConfig', 'list'])
   })
@@ -605,10 +605,10 @@ describe('單開關批次提醒與恢復', () => {
     expect(c.isChecked(key)).toBe(false)
     await p
     expect(e.order).toEqual(['native', 'ad', 'subscribeBatch'])
-    expect(e.platform.subscribeBatch).toHaveBeenCalledWith(templates.map((t) => t.templateId))
+    expect(e.platform.subscribeBatch).toHaveBeenCalledWith([templates[1]!.templateId])
     expect(e.platform.watchAd).toHaveBeenCalledTimes(1)
     expect(c.isChecked(key)).toBe(true)
-    expect(e.notice).toHaveBeenLastCalledWith(expect.stringContaining('3 次'))
+    expect(e.notice).toHaveBeenLastCalledWith(expect.stringContaining('1 次'))
   })
   it.each(['reject', 'ban', 'filter', 'error'])('部分%s不準備、不播放廣告', async (status) => {
     const e = setup(),
@@ -631,8 +631,10 @@ describe('單開關批次提醒與恢復', () => {
     )
   })
   it.each([
-    [9300, 2],
-    [16500, 1],
+    [9300, 1],
+    [16399, 1],
+    [16400, 0],
+    [16500, 0],
     [19400, 0],
   ])('過期時點只要求有效模板 %s', async (time, count) => {
     const e = setup(),
@@ -641,13 +643,10 @@ describe('單開關批次提醒與恢復', () => {
     e.setTime(time)
     await c.toggle(occurrence)
     expect(e.platform.subscribeBatch).toHaveBeenCalledTimes(count ? 1 : 0)
-    if (count)
-      expect(e.platform.subscribeBatch).toHaveBeenCalledWith(
-        templates.slice(3 - count).map((t) => t.templateId),
-      )
+    if (count) expect(e.platform.subscribeBatch).toHaveBeenCalledWith([templates[1]!.templateId])
     else expect(e.platform.watchAd).not.toHaveBeenCalled()
   })
-  it('拒絕的已過時點可忽略，其餘有效完整接受才開通', async () => {
+  it('拒絕唯一一小時模板時不可播放廣告', async () => {
     const e = setup(),
       c = e.create()
     await c.refresh()
@@ -656,7 +655,7 @@ describe('單開關批次提醒與恢復', () => {
       return Object.fromEntries(ids.map((id, i) => [id, i === 0 ? 'reject' : 'accept'])) as never
     })
     await c.toggle(occurrence)
-    expect(e.platform.watchAd).toHaveBeenCalledTimes(1)
+    expect(e.platform.watchAd).not.toHaveBeenCalled()
   })
   it('取消使用點擊場版本，免授權廣告；重開需重新觀看及授權', async () => {
     const e = setup(),

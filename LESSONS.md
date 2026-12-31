@@ -196,11 +196,11 @@
 
 [命令目錄曾與實際受測工程不同](docs/audits/2026-10-04-closeout-validation.md)。比較 [HEAD、檔案摘要與啟動綁定](tests/miniprogram-review/evidence.test.ts)。包體逾時先隔離負載、原時限重跑再驗全套。[本機、遠端與真機分列](docs/superpowers/handoffs/2026-12-15-page-ad-performance.md)。
 
-### L-30 高風險｜上傳前核對同 AppID 的版本、乾淨 main 和候選內容，完成後比對回執與 CI 的 SHA
+### L-30 高風險｜上傳前核對同 AppID 版本與驗收指紋，先試用再提交，主線發布另驗
 
 `上傳` `上传` `小程序上传` `小程序上傳` `微信上传` `微信上傳` `版本号` `版本號` `發布` `发布` `版本` `發版` `发版` `AppID` `CI` `推送` `PR` `合併` `合并` `release` `check-target.ts`
 
-只看本機單份回執會漏版。依[維護手冊](docs/development/dual-app-maintenance.md)查開發、體驗與正式版，缺項明記。[目標檢查](tests/release/check-target.test.ts)之外，人工串起版本參數、提交、退出碼、成功結果及包體回執。不要只認一種成功符號或盲目重傳。上傳、送審、發布分別授權。
+只看本機單份回執會漏版。依[維護手冊](docs/development/dual-app-maintenance.md)查開發、體驗與正式版，缺項明記。[目標檢查](tests/release/check-target.test.ts)之外，試用包串起未提交差異、基線、指紋、版本、退出碼和包體回執。使用者試用通過並要求提交後才提交，再對照 SHA 和 CI。不要只認一種成功符號或盲目重傳。上傳、送審、發布分別授權。
 
 ### L-31 高風險｜歸檔或清理前查工作樹真實位置、未追蹤與忽略檔，先核對備份能恢復
 

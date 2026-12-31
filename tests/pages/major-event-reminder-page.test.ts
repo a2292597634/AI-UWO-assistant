@@ -237,6 +237,26 @@ describe('提醒頁面單開關接線', () => {
     })
     p.onUnload()
   })
+  it('同一場詳情只列一次，開場前一小時整截止，點按不會要求授權或播放廣告', async () => {
+    const p = page()
+    p.onLoad()
+    await p.reminderController!.refresh()
+    p.onViewTap({ currentTarget: { dataset: { view: 'type' } } } as never)
+    const item = p.data.nextEvents.find((x) => x.triggerAtUnixSeconds > Date.now() / 1000 + 10800)!
+    p.onEventTap(event(item.key))
+    expect(p.data.reminderTimes).toMatch(/^\d{2}\/\d{2} \d{2}:\d{2}$/)
+    vi.setSystemTime((item.triggerAtUnixSeconds - 3600) * 1000)
+    p.onEventTap(event(item.key))
+    expect(p.data.reminderTimes).toBe('')
+    expect(p.data.reminderCutoff).toBe(item.triggerAtUnixSeconds)
+    await p.onReminderTap(event(item.key))
+    expect(wxStub.showToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: expect.stringContaining('截止') }),
+    )
+    expect(wxStub.requestSubscribeMessage).not.toHaveBeenCalled()
+    expect(showAd).not.toHaveBeenCalled()
+    p.onUnload()
+  })
   it('無配置點擊只Toast，列表和詳情保持可用，無自建面板', async () => {
     const p = page()
     p.onLoad()

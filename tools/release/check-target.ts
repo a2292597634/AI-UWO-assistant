@@ -14,8 +14,19 @@ export function inspectReleaseTarget(
   target: 'old' | 'new',
   nodeVersion = process.versions.node,
 ) {
+  return inspectCandidate(projectRoot, target, nodeVersion, false)
+}
+
+function inspectCandidate(
+  projectRoot: string,
+  target: 'old' | 'new',
+  nodeVersion: string,
+  trialCandidate: boolean,
+) {
   const errors: string[] = []
-  const expected = targets[target]
+  const expected = trialCandidate
+    ? { ...targets.new, branch: 'codex/phase-YYYYMMDD-HHMMSSNN-*' }
+    : targets[target]
   const frozen = target === 'old'
   if (frozen) errors.push('OLD_TARGET_FROZEN')
   let root = projectRoot
@@ -35,8 +46,26 @@ export function inspectReleaseTarget(
       errors.push('NOT_PROJECT_ROOT')
     branch = git('branch', '--show-current')
     commit = git('rev-parse', '--verify', 'HEAD')
-    if (branch !== expected.branch) errors.push('BRANCH_MISMATCH')
-    if (git('status', '--porcelain', '--untracked-files=all')) errors.push('UNCOMMITTED_CHANGES')
+    if (trialCandidate) {
+      // 試用包以遠端 main 為基線，另由已驗收指紋鎖定未提交內容。
+      if (!/^codex\/phase-\d{8}-\d{8}-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(branch))
+        errors.push('BRANCH_MISMATCH')
+      if (
+        !git(
+          'status',
+          '--porcelain',
+          '--untracked-files=all',
+          '--',
+          'miniprogram',
+          'project.config.json',
+        )
+      )
+        errors.push('NO_TRIAL_CHANGES')
+      if (git('ls-files', '--', 'project.private.config.json')) errors.push('PRIVATE_RELEASE_INPUT')
+    } else {
+      if (branch !== expected.branch) errors.push('BRANCH_MISMATCH')
+      if (git('status', '--porcelain', '--untracked-files=all')) errors.push('UNCOMMITTED_CHANGES')
+    }
     try {
       appid = JSON.parse(readFileSync(join(root, 'project.config.json'), 'utf8')).appid
       if (appid !== expected.appid) errors.push('APPID_MISMATCH')
@@ -50,6 +79,7 @@ export function inspectReleaseTarget(
     ready: errors.length === 0,
     target,
     frozen,
+    trialCandidate,
     projectRoot: root,
     appid,
     branch,
@@ -131,11 +161,14 @@ function inspectSource(report: ReturnType<typeof inspectReleaseTarget>, expected
 }
 
 export function runReleaseTargetCli(args: string[], read = readUpstream): number {
-  const verify = args[1] === 'new' && args[4] === '--verify-main'
+  const main = args[1] === 'new' && args[4] === '--verify-main'
+  const trial = args[1] === 'new' && args[4] === '--verify-trial'
+  const verify = main || trial
   const expected = args[5]
   const validOptions =
     args.length === 4 ||
-    (verify && (args.length === 5 || (args.length === 6 && /^[a-f0-9]{64}$/.test(expected))))
+    (main && args.length === 5) ||
+    (verify && args.length === 6 && /^[a-f0-9]{64}$/.test(expected))
   if (
     !validOptions ||
     args[0] !== '--target' ||
@@ -144,10 +177,10 @@ export function runReleaseTargetCli(args: string[], read = readUpstream): number
     !args[3]
   )
     throw new Error(
-      '用法：check-target.ts --target old|new --project-root 絕對工程路徑 [--verify-main [已驗收的工程 SHA-256]]',
+      '用法：check-target.ts --target old|new --project-root 絕對工程路徑 [--verify-main [已驗收指紋] | --verify-trial 已驗收指紋]',
     )
   const remoteMain = verify ? upstreamMain(read) : null
-  const report = inspectReleaseTarget(args[3], args[1] as 'old' | 'new')
+  const report = inspectCandidate(args[3], args[1] as 'old' | 'new', process.versions.node, trial)
   if (verify) {
     if (!remoteMain) report.errors.push('REMOTE_MAIN_UNAVAILABLE')
     else if (remoteMain !== report.commit) report.errors.push('REMOTE_MAIN_MISMATCH')
@@ -155,11 +188,15 @@ export function runReleaseTargetCli(args: string[], read = readUpstream): number
   const candidateSha256 = verify && !report.errors.length ? inspectSource(report, expected) : null
   report.ready = report.errors.length === 0
   const sourceVerified = report.ready && !!expected && expected === candidateSha256
-  if (verify)
+  if (trial)
+    report.notice =
+      '僅供新端未提交開發版試用。commit 為基線，候選以已驗收指紋識別。核對不會上傳或設定體驗版，不能用於送審、發布或部署。'
+  else if (main)
     report.notice =
       '核對新端與遠端 main。上傳前須以已驗收指紋重查並確認 sourceVerified，另核對授權、平台版本及驗收。此命令不執行上傳或部署。'
   else if (!report.frozen)
-    report.notice = '僅供本機診斷。上傳前須加 --verify-main 和已驗收的工程 SHA-256，另行確認授權。'
+    report.notice =
+      '僅供本機診斷。上傳前依用途使用 --verify-trial 或 --verify-main 及已驗收指紋，另行確認授權。'
   console.log(JSON.stringify({ ...report, remoteMain, candidateSha256, sourceVerified }, null, 2))
   return report.ready ? 0 : 1
 }

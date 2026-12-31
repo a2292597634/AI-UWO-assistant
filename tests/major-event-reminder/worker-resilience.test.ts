@@ -4,7 +4,7 @@ import { configured, event, load, memoryRepository, reference, require } from '.
 
 const { createWorker } = require('../../cloudfunctions/major-event-reminder-worker/worker.js')
 const { createService } = load('service')
-const due = event.triggerAtUnixSeconds - 600
+const due = event.triggerAtUnixSeconds - 3600
 async function population(size: number) {
   const repo = memoryRepository()
   let clock = due - 100
@@ -15,7 +15,7 @@ async function population(size: number) {
     const {
       data: { sessionId },
     } = await invoke('prepare', { occurrence: event, requestId: 'p' })
-    expect((await invoke('authorize', { sessionId, leadSeconds: 600, requestId: 'a' })).ok).toBe(
+    expect((await invoke('authorize', { sessionId, leadSeconds: 3600, requestId: 'a' })).ok).toBe(
       true,
     )
     expect((await invoke('completeAd', { sessionId, requestId: 'done' })).ok).toBe(true)
@@ -130,7 +130,7 @@ describe('大流行到期佇列隔離', () => {
     for (const job of jobs.slice(0, 4)) {
       const parent = await f.repo.get('subscriptions', String(job.subId))
       expect(parent?.cleanupEligible).toBe(true)
-      expect((parent?.slots as { status: string }[])[2]?.status).toBe('failed')
+      expect((parent?.slots as { status: string }[])[1]?.status).toBe('failed')
     }
   })
   it('異常提早的排程不得在有效提醒時點前發送，可在原時點恢復', async () => {
@@ -156,7 +156,7 @@ describe('大流行到期佇列隔離', () => {
       if (field === '場次') delete sub!.occurrence
       else
         Object.assign(
-          (sub!.slots as object[])[2]!,
+          (sub!.slots as object[])[1]!,
           field === '授權' ? { authorized: false } : { templateId: 'other' },
         )
       await tx.put('subscriptions', String(job.subId), sub!)

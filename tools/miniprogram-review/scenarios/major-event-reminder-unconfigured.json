@@ -41,7 +41,7 @@
     },
     {
       "action": "tap",
-      "selector": ".reminder-toggle--next"
+      "selector": ".reminder-toggle--next.reminder-toggle--ready"
     },
     {
       "action": "assertExists",
@@ -85,7 +85,7 @@
     },
     {
       "action": "tap",
-      "selector": ".reminder-toggle--journey"
+      "selector": ".reminder-toggle--journey.reminder-toggle--ready"
     },
     {
       "action": "assertExists",
@@ -110,8 +110,9 @@
       "name": "reminder-detail-switch"
     },
     {
-      "action": "waitFor",
-      "selector": ".reminder-toggle--detail.reminder-toggle--ready"
+      "action": "assertText",
+      "selector": ".reminder-toggle--detail",
+      "contains": "1小時前提醒"
     },
     {
       "action": "tap",
@@ -128,9 +129,9 @@
       "exists": false
     },
     {
-      "action": "assertExists",
-      "selector": ".reminder-toggle--detail.reminder-toggle--ready",
-      "exists": true
+      "action": "assertText",
+      "selector": ".reminder-toggle--detail",
+      "contains": "1小時前提醒"
     },
     {
       "action": "screenshot",

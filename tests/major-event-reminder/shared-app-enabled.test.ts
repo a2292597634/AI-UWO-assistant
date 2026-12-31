@@ -24,7 +24,7 @@ const environment = {
   MAJOR_REMINDER_MINIPROGRAM_STATE: 'trial',
   MAJOR_REMINDER_ALLOW_DIRECT: 'true',
   MAJOR_REMINDER_NEW_ENABLED: 'true',
-  MAJOR_REMINDER_NEW_TEMPLATE_ID: newTemplates[0]!.templateId,
+  MAJOR_REMINDER_NEW_TEMPLATE_ID: newTemplates[1]!.templateId,
   MAJOR_REMINDER_NEW_TEMPLATE_FIELDS: JSON.stringify(configured.fields),
   MAJOR_REMINDER_NEW_BATCH_TEMPLATES: JSON.stringify(newTemplates),
   MAJOR_REMINDER_NEW_MINIPROGRAM_STATE: 'trial',
@@ -57,9 +57,17 @@ describe('新端獨立模板與無廣告提醒', () => {
         templates: newTemplates.map(({ fields: _, ...t }) => t),
       },
     })
+    expect(await entry({ action: 'getBatchConfig', leadSeconds: 3600 })).toMatchObject({
+      ok: true,
+      data: { templates: [{ leadSeconds: 3600, templateId: newTemplates[1]!.templateId }] },
+    })
+    expect(await entry({ action: 'getBatchConfig', leadSeconds: 600 })).toMatchObject({
+      ok: false,
+      code: 'invalid-input',
+    })
     expect(await entry({ action: 'getConfig' })).toMatchObject({
       ok: true,
-      data: { enabled: true, templateId: newTemplates[0]!.templateId, adUnitId: '' },
+      data: { enabled: true, templateId: newTemplates[1]!.templateId, adUnitId: '' },
     })
     expect(
       await makeEntry(environment, { ...sharedContext, FROM_APPID: '', FROM_OPENID: '' })({
@@ -156,13 +164,13 @@ describe('新端獨立模板與無廣告提醒', () => {
     expect(
       (await service.dispatch('activateAuthorized', { sessionId, requestId: 'd' }, newOwner)).ok,
     ).toBe(true)
-    time = event.triggerAtUnixSeconds - 10800
+    time = event.triggerAtUnixSeconds - 3600
     const env = {
       ...environment,
       MAJOR_REMINDER_TEMPLATE_ID: '',
       MAJOR_REMINDER_BATCH_TEMPLATES: '[]',
       MAJOR_REMINDER_NEW_BATCH_TEMPLATES: JSON.stringify(
-        newTemplates.map((item, i) => (i === 1 ? { ...item, fields: [] } : item)),
+        newTemplates.map((item, i) => (i === 0 ? { ...item, fields: [] } : item)),
       ),
     }
     expect(await makeEntry(env)({ action: 'getBatchConfig' })).toMatchObject({
@@ -184,7 +192,7 @@ describe('新端獨立模板與無廣告提醒', () => {
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({
         touser: 'new-user',
-        templateId: newTemplates[0]!.templateId,
+        templateId: newTemplates[1]!.templateId,
         miniprogramState: 'trial',
       }),
       NEW,
@@ -226,7 +234,7 @@ describe('新端獨立模板與無廣告提醒', () => {
         await service.dispatch('activateAuthorized', { sessionId, requestId: 'd' }, owner),
       ).toMatchObject({ ok: true, data: { subscription: { adCompleted: false } } })
     }
-    time = event.triggerAtUnixSeconds - 10800
+    time = event.triggerAtUnixSeconds - 3600
     const send = vi.fn(async (_payload: unknown, _appId?: string) => ({ errCode: 0 }))
     const worker = createWorker(repo, {
       reference,
@@ -239,13 +247,13 @@ describe('新端獨立模板與無廣告提醒', () => {
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({
         touser: 'old-user',
-        templateId: oldTemplates[0]!.templateId,
+        templateId: oldTemplates[1]!.templateId,
       }),
     )
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({
         touser: 'new-user',
-        templateId: newTemplates[0]!.templateId,
+        templateId: newTemplates[1]!.templateId,
       }),
       NEW,
     )

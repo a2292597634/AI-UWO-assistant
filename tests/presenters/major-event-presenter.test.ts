@@ -89,7 +89,9 @@ describe('大流行 Presenter', () => {
   })
   it('提醒預覽跨日並排除已過時點', () => {
     const start = Date.parse('2026-12-15T05:15:00Z') / 1000
-    expect(presentReminderTimes(start, start - 7200, -300)).toBe('12/14 23:15、12/15 00:05')
+    expect(presentReminderTimes(start, start - 7200, -300)).toBe('12/14 23:15')
+    expect(presentReminderTimes(start, start - 3600, -300)).toBe('')
+    expect(presentReminderTimes(start, start - 12000, -300)).toBe('12/14 23:15')
   })
   it('rounds source delay to the displayed minute and marks exact-hour events', () => {
     const delayed = presentMajorEvent(

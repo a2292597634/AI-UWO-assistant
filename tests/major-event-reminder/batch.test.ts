@@ -90,7 +90,7 @@ describe('單開關批次後端與舊契約相容', () => {
       ).ok,
     ).toBe(false)
   })
-  it('以訂閱時區顯示跨日時間，三個任務到期秒數不變', async () => {
+  it('以訂閱時區顯示跨日時間，只建立一小時任務', async () => {
     const f = fixture()
     const res = await f.call('prepareBatch', {
       occurrence: { ...occurrence, utcOffsetMinutes: -210 },
@@ -99,11 +99,11 @@ describe('單開關批次後端與舊契約相容', () => {
     const sessionId = res.data.sessionId
     await authorize(f, sessionId)
     await f.call('completeAd', { sessionId, requestId: 'ad' })
-    expect(jobs(f)).toHaveLength(3)
+    expect(jobs(f)).toHaveLength(1)
     for (const job of jobs(f)) {
       expect(job.dueAt).toBe(occurrence.triggerAtUnixSeconds - Number(job.leadSeconds))
       expect(
-        configModule.notificationData(configured, reference, job.occurrence, 600).time3.value,
+        configModule.notificationData(configured, reference, job.occurrence, 3600).time3.value,
       ).toBe(
         new Date((Math.round(occurrence.triggerAtUnixSeconds / 60) - 210) * 60000)
           .toISOString()
@@ -163,7 +163,7 @@ describe('單開關批次後端與舊契約相容', () => {
       ).fields,
     ).toEqual(configured.fields)
   })
-  it('完整接受原子綁定三槽，廣告後三job各自模板；重放不新增，DTO不洩漏綁定', async () => {
+  it('完整接受只綁定一小時，廣告後建立單一任務；重放不新增，DTO不洩漏綁定', async () => {
     const f = fixture()
     const sessionId = await prepare(f)
     const auth = await authorize(f, sessionId)
@@ -178,13 +178,15 @@ describe('單開關批次後端與舊契約相容', () => {
       'slots',
       'version',
     ])
-    expect(jobs(f).map((j) => j.templateId)).toEqual(templates.map((t) => t.templateId))
+    expect(jobs(f).map((j) => j.templateId)).toEqual([templates[1]!.templateId])
     expect(await f.call('completeAd', { sessionId, requestId: 'ad' })).toEqual(result)
-    expect(jobs(f)).toHaveLength(3)
+    expect(jobs(f)).toHaveLength(1)
     const sub = [...f.repo.snapshot()].find(([key]) => key.startsWith('subscriptions/'))![1]
-    expect((sub.slots as { templateId: string }[]).map((s) => s.templateId)).toEqual(
-      templates.map((t) => t.templateId),
-    )
+    expect((sub.slots as { templateId: string }[]).map((s) => s.templateId)).toEqual([
+      undefined,
+      templates[1]!.templateId,
+      undefined,
+    ])
   })
   it('拒絕不完整、未知、重複授權與跨owner/session mode且不改槽', async () => {
     const f = fixture()
@@ -209,14 +211,16 @@ describe('單開關批次後端與舊契約相容', () => {
       ).ok,
     ).toBe(false)
     expect(
-      (await f.call('authorize', { sessionId, leadSeconds: 600, requestId: 'legacy-on-batch' })).ok,
+      (await f.call('authorize', { sessionId, leadSeconds: 3600, requestId: 'legacy-on-batch' }))
+        .ok,
     ).toBe(false)
     const legacy = await prepare(f, 'prepare', 'legacy')
     expect((await authorize(f, legacy)).ok).toBe(false)
     expect(jobs(f)).toHaveLength(0)
     expect(
       (await f.call('list')).data.subscriptions[0].slots.every(
-        (s: { status: string }) => s.status === 'unsubscribed',
+        (s: { status: string; leadSeconds: number }) =>
+          s.status === (s.leadSeconds === 3600 ? 'unsubscribed' : 'cancelled'),
       ),
     ).toBe(true)
   })
@@ -242,9 +246,9 @@ describe('單開關批次後端與舊契約相容', () => {
   it('legacy流程及無綁定slot仍用primary，新registry缺失不破壞新pending', async () => {
     const f = fixture()
     const legacy = await prepare(f, 'prepare')
-    await f.call('authorize', { sessionId: legacy, leadSeconds: 10800, requestId: 'la' })
+    await f.call('authorize', { sessionId: legacy, leadSeconds: 3600, requestId: 'la' })
     await f.call('completeAd', { sessionId: legacy, requestId: 'lad' })
-    f.setTime(event.triggerAtUnixSeconds - 10800)
+    f.setTime(event.triggerAtUnixSeconds - 3600)
     const sent: unknown[] = []
     expect(
       (
@@ -263,13 +267,13 @@ describe('單開關批次後端與舊契約相容', () => {
     const sessionId = await prepare(b)
     await authorize(b, sessionId)
     await b.call('completeAd', { sessionId, requestId: 'ad' })
-    b.setTime(event.triggerAtUnixSeconds - 10800)
+    b.setTime(event.triggerAtUnixSeconds - 3600)
     expect(
       (await b.worker({ ...configured, batchTemplates: [] } as typeof batchConfig).run()).claimed,
     ).toBe(0)
     expect(jobs(b).every((j) => j.status === 'pending')).toBe(true)
   })
-  it('worker按job模板發送三欄位組並保留未知不重送及取消epoch', async () => {
+  it('worker只在一小時發送對應模板，不重複投遞', async () => {
     const f = fixture()
     const sessionId = await prepare(f)
     await authorize(f, sessionId)
@@ -283,12 +287,8 @@ describe('單開關批次後端與舊契約相容', () => {
       f.setTime(event.triggerAtUnixSeconds - lead)
       await worker.run()
     }
-    expect(sent.map((s) => s.templateId)).toEqual(templates.map((t) => t.templateId))
-    expect(sent.map((s) => Object.keys(s.data).sort())).toEqual([
-      ['thing1', 'time3'],
-      ['thing10', 'time2'],
-      ['thing1', 'time4'],
-    ])
+    expect(sent.map((s) => s.templateId)).toEqual([templates[1]!.templateId])
+    expect(sent.map((s) => Object.keys(s.data).sort())).toEqual([['thing10', 'time2']])
     expect((await worker.run()).claimed).toBe(0)
   })
 })
@@ -296,7 +296,7 @@ describe('單開關批次後端與舊契約相容', () => {
 it('batch會話不可借舊單時點授權繞過完整授權；保留既有權益與槽', async () => {
   const f = fixture()
   const legacy = await prepare(f, 'prepare', 'legacy')
-  await f.call('authorize', { sessionId: legacy, leadSeconds: 600, requestId: 'legacy-auth' })
+  await f.call('authorize', { sessionId: legacy, leadSeconds: 3600, requestId: 'legacy-auth' })
   const sessionId = await prepare(f, 'prepareBatch', 'batch')
   expect((await f.call('completeAd', { sessionId, requestId: 'bypass' })).code).toBe(
     'authorization-required',
@@ -356,7 +356,7 @@ it('批次worker外部未知不重送，取消後其餘pending不可發送', asy
   const sessionId = await prepare(f)
   await authorize(f, sessionId)
   await f.call('completeAd', { sessionId, requestId: 'ad' })
-  f.setTime(event.triggerAtUnixSeconds - 10800)
+  f.setTime(event.triggerAtUnixSeconds - 3600)
   let sent = 0
   const worker = f.worker(batchConfig, async () => {
     sent += 1
@@ -371,7 +371,7 @@ it('批次worker外部未知不重送，取消後其餘pending不可發送', asy
   f.setTime(event.triggerAtUnixSeconds - 600)
   await worker.run()
   expect(sent).toBe(1)
-  expect(jobs(f).map((j) => j.status)).toEqual(['unknown', 'cancelled', 'cancelled'])
+  expect(jobs(f).map((j) => j.status)).toEqual(['unknown'])
 })
 
 it('批次prepare與authorize都守護20場限制，過期session與request衝突拒絕', async () => {
@@ -418,7 +418,7 @@ it('有效batch不依賴legacy配置啟用，但不允許停用legacy會話繞�
   const sessionId = await prepare(f)
   expect((await authorize(f, sessionId)).ok).toBe(true)
   expect((await f.call('completeAd', { sessionId, requestId: 'ad' })).ok).toBe(true)
-  expect(jobs(f)).toHaveLength(3)
+  expect(jobs(f)).toHaveLength(1)
 })
 
 it('真模板範例與primary重合時相容，無效registry JSON不影響legacy', async () => {
@@ -457,11 +457,11 @@ it.each([30, 301])('registry空窗延後後於%s秒恢復，窗口內可發且�
   const sessionId = await prepare(f)
   await authorize(f, sessionId)
   await f.call('completeAd', { sessionId, requestId: 'ad' })
-  f.setTime(event.triggerAtUnixSeconds - 10800)
+  f.setTime(event.triggerAtUnixSeconds - 3600)
   await f.worker({ ...configured, batchTemplates: [] } as typeof batchConfig).run()
   expect(jobs(f)[0]!.status).toBe('pending')
-  expect(Number(jobs(f)[0]!.nextRunAt)).toBeGreaterThan(event.triggerAtUnixSeconds - 10800)
-  f.setTime(event.triggerAtUnixSeconds - 10800 + delay)
+  expect(Number(jobs(f)[0]!.nextRunAt)).toBeGreaterThan(event.triggerAtUnixSeconds - 3600)
+  f.setTime(event.triggerAtUnixSeconds - 3600 + delay)
   const sent: unknown[] = []
   await f
     .worker(batchConfig, async (input) => {

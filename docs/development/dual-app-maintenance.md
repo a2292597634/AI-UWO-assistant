@@ -7,7 +7,7 @@
 - 本機日常入口為 `E:\AI UWO assistant`，AppID `wxd0bc7afdc9cd334a`。整合後從最新 main 建立短期任務分支，PR 目標為 main；開發不能直接在 main 進行。
 - 本輪候選基線 `006024d0ce472a79abb250a99e02a8e2e9baa881`；整合前 main 仍是 `e5765d09cf7bfde2aad1064dacc4770b26e48471`。這是整合前基線記錄；實際提交、合併及推送結果以 [開發現況](current-state.md) 的遠端 main 與 Verify 入口為準。
 - 新任務分支、工作樹、提交與 PR 命名按 [AGENTS 命名規則](../../AGENTS.md#21-分支工作樹與提交命名)執行；名稱記錄任務建立時間，實際合併順序以 Git 與 PR 歷史為準。
-- 新端上傳前在已核對的新端工程根目錄使用 Node 22 執行 `node node_modules/tsx/dist/cli.mjs tools/release/check-target.ts --target new --project-root (Get-Location).Path`。這是本機診斷。上傳前另按[上傳核對](#上傳核對)檢查遠端與工程指紋，任務分支不能上傳。
+- 新端上傳前在已核對的新端工程根目錄使用 Node 22 執行 `node node_modules/tsx/dist/cli.mjs tools/release/check-target.ts --target new --project-root (Get-Location).Path`。這是本機診斷。上傳前另按[上傳核對](#上傳核對)檢查遠端與工程指紋，依 [D-0023](../../DECISIONS.md#d-0023) 在任務分支先上傳未提交試用包，主線發布候選另行核對。
 - 新端上傳版本號以同一 AppID 的微信公眾平台記錄為準。上傳前核對開發版、體驗版及正式版的最新可取得記錄，再依專案的版本策略選號。平台狀態無法讀回時，記錄證據來源及未能查到的版本狀態，避免從單一目錄的上傳收據推定平台最新版本。
 - 舊端停止日常開發、上傳與發布。`--target old` 仍可輸出診斷，但固定回傳 `OLD_TARGET_FROZEN`、ready=false。舊工作區內尚未更新的歷史工具沒有此保護，不能據此繼續發布。
 - `E:\AI-UWO-old` 與舊工作區因含既有未提交修復及文檔修改而保留，僅作回溯；其實體路徑說明及歷史兼容聯結見下方記錄。
@@ -37,11 +37,25 @@ git ls-remote --symref origin HEAD refs/heads/main
 ```
 
 3. **建立任務**　在確認一致的入口用 Node 22、npm 10 以上執行 `npm run -s task:branch -- 任務簡述`。工具只產生命名。用 `git worktree add -b <分支> <新目錄> <已核實的完整main提交>`，在新目錄複查分支、HEAD 和乾淨狀態。按[工作區規範](workspace-and-evidence-management.md)記錄副本及證據，依 [CI](../../.github/workflows/verify.yml) 準備鎖定依賴、獨立公告依賴與素材。
-4. **驗收與整合**　在任務工作樹完成 `npm run verify` 及適用專項。列檔案、驗證、缺口與擬用訊息，分別取得提交、推送、建立 PR 及合併授權。PR 目標 main。核對 PR 與合併後 main 各自的 SHA 和 CI。再同步入口，記錄合併結果及未驗項。分支、工作樹、對話與證據分開收尾。
+4. **未提交試用**　完成 `npm run verify` 和適用專項後，依下節上傳新端開發版。列試用方式、變更檔案、驗證、缺口和擬用訊息，保留工作樹等待本人試用。
+5. **確認後整合**　使用者試用通過並明確要求提交後，核對試用內容未變再提交。另按授權推送、建立 PR 及合併。PR 目標 main。核對 PR 與合併後 main 各自的 SHA 和 CI。再同步入口，記錄合併結果及未驗項。分支、工作樹、對話與證據分開收尾。
 
 ## 上傳核對
 
-使用新端獨立乾淨 main 副本，按同一 AppID 查開發版、體驗版、審核中與正式版。版本或上傳結果不明時先核對平台及原回執，避免重傳。以下均為只讀檢查，無上傳動作。
+兩條路徑都須使用 Node 22，核對新端 AppID `wxd0bc7afdc9cd334a` 的開發版、體驗版、審核中與正式版。缺項記錄來源與限制，結果不明先查原回執，避免重傳。檢查工具只讀，不會上傳或部署。
+
+### 提交前試用（預設）
+
+1. 在最新遠端 main 起點的獨立短期工作樹，核對 HEAD、分支、所有 tracked／untracked 及 ignored 輸入。只保留本次候選。保留未提交狀態，禁止為了上傳先提交、推送、開 PR 或合併。僅文件、工具或後端變更沒有可試用的小程序差異時，說明適用的驗證及限制，仍須等待提交指示。
+2. 通過完整門禁和適用專項。頁面變更從同一工作樹的 `devtools:changed --mode final` 通過報告，核對每張當輪截圖的 `evidence.source`、穩定狀態及來源指紋。其他小程序變更在驗收前後用 [captureReviewSource](../../tools/miniprogram-review/evidence.ts) 保存同一工程的指紋。若有編譯副本，另核對執行根與映射。不可在上傳時臨時重算指紋充當驗收證據。
+3. 在該工作樹執行 `node node_modules/tsx/dist/cli.mjs tools/release/check-target.ts --target new --project-root (Get-Location).Path --verify-trial 已驗收指紋`。必須退出碼 0，`trialCandidate`、`ready`、`sourceVerified` 均為 true。工具核對任務分支、遠端 main 基線、工程根、帳號和包來源。人工核對任務範圍、版本及驗收。新檔亦須納入指紋，不得混入私有設定、被忽略或跳過檢查的輸入。
+4. 使用者已要求每次可試用的小程序變更先上傳。直接從上述同一絕對工程根用微信開發者工具上傳開發版，記錄版本、描述、基線 SHA、分支、差異清單、驗收記錄、指紋、退出碼、包體、時間及官方回執。再次執行同一核對。此處 `commit` 只標示基線。來源或遠端有變即暫停，查清已上傳的內容。
+5. 回報體驗版是否指向該版本。未確認時明示需核對或設為體驗版。上傳成功不能代替使用者試用通過，亦不會更新雲函數。說明可測與不可測功能，設體驗版、雲端操作、送審和發布須另有對應授權。
+6. 有問題就繼續在未提交工作樹修正，重跑驗收並上傳新版本供重新試用。使用者確認試用通過且要求提交後，以官方回執對應的指紋和分支再核對，暫存時檢查沒有漏掉新檔或夾帶其他改動。若試用內容變更，先重新試用。提交後記錄對應 SHA，按授權推送及建立 PR。合併後毋須為同一試用內容自動再傳一次。
+
+### 主線發布候選
+
+另有發布候選上傳需求時，使用新端獨立乾淨 main 副本。試用指紋不能代替主線驗收。
 
 - 在副本根目錄用 Node 22 執行 `node node_modules/tsx/dist/cli.mjs tools/release/check-target.ts --target new --project-root (Get-Location).Path --verify-main`。核對 `ready`、`appid`、`commit`、`remoteMain`，記錄 `git rev-parse 'HEAD^{tree}'` 與 `candidateSha256`。首次只產生指紋，`sourceVerified` 仍為 false。
 - 嚴格檢查直接讀 GitHub 的 HEAD 與 main，拒絕遠端不可確認、舊提交、已忽略的私有設定或小程序輸入及跳過檢查的索引項。使用 [captureReviewSource](../../tools/miniprogram-review/evidence.ts) 核對小程序和工程設定。指紋只代表來源，不代表微信編譯包或雲端。
@@ -97,7 +111,7 @@ Verify 工作流已準備監聽 main 及上述兩個維護分支的 push／目�
 
 進行工作前讀對應 AGENTS，保護所有既有修改與未追蹤／必要 ignored 輸入。不要因為有固定目錄就假設當下仍在維護分支；在短期分支工作後須核對並整合回正確維護分支才能發布。
 
-## 每次上傳前
+## 歷史雙端上傳流程（已停用，現行流程見上傳核對）
 
 1. 確定 old/new、版本號、具體修改及提交；先通過相關測試和完整 `npm run verify`。頁面／共享 runtime 改動按既有 HTML 驗收規範提供報告，真機與真雲另記錄。
 2. 展示變更、結果及 message，按 AGENTS 取得確認後提交；未提交時只能作候選調試，不能以乾淨提交版名義上傳。
