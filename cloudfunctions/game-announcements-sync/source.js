@@ -3,6 +3,18 @@ const { load } = require('cheerio')
 
 const origin = 'https://uwo.floor.line.games'
 const idPattern = /^\d{19}$/
+// 2026-12-31 開始同步活動欄。排除切換時已上架的舊活動，保留當天漏收的新年活動。
+const existingEventIds = new Set([
+  '1797927571667019415',
+  '1797927554520024190',
+  '1797301634080000368',
+  '1796608127462006502',
+  '1796608112935007518',
+  '1796608098671015575',
+  '1786091401629029387',
+  '1738828833136016750',
+  '1704261365658026801',
+])
 const imageSource =
   /^https:\/\/static-bbs\.line\.games\/(?:qa\/)?floor\/bbs\/article\/\d{8}\/[a-z0-9_-]+\.(?:png|gif|jpe?g|webp)$/i
 const tags = new Set(
@@ -21,10 +33,9 @@ const ignoredTags = new Set(
 const alignments = new Set(['left', 'center', 'right', 'justify'])
 const maxResponseBytes = 2 * 1024 * 1024
 
-function parseList(html, observe) {
-  const $ = load(html)
+function listIds($, links, observe) {
   const ids = new Set()
-  $('a.bbs-detail-link[data-status="NORMAL"][data-bbs-id="notice_tw"]').each((_, element) => {
+  links.each((_, element) => {
     const link = $(element)
     const id = link.attr('article-id')
     if (idPattern.test(id) && link.attr('href') === '/tw/bbsCmn/detail/' + id) {
@@ -32,8 +43,18 @@ function parseList(html, observe) {
       observe?.(id, link.find('.ago').first().text().trim())
     }
   })
-  if (!ids.size) throw new Error('官網公告索引未找到公告')
   return [...ids]
+}
+
+function parseList(html, observe) {
+  const $ = load(html)
+  const ids = listIds(
+    $,
+    $('a.bbs-detail-link[data-status="NORMAL"][data-bbs-id="notice_tw"]'),
+    observe,
+  )
+  if (!ids.length) throw new Error('官網公告索引未找到公告')
+  return ids
 }
 
 function parsePublishedAt(raw) {
@@ -196,9 +217,29 @@ async function readOfficialList(observe) {
   return ids.length > 100 ? { ids: first, missingPages: [2] } : { ids, missingPages }
 }
 
+async function readOfficialEvents() {
+  try {
+    const $ = load(await fetchHtml('/tw/bbs/notice/event_tw/1?eventProcessYn=Y'))
+    const list = $('.pane.active ul.image-board.event')
+    if ($('#bbsBbsId').val() !== 'event_tw' || list.length !== 1) throw Error('官網活動索引不完整')
+    const links = list.find('a.bbs-detail-link[data-status="NORMAL"][data-bbs-id="event_tw"]')
+    const ids = listIds($, links)
+    if ((links.length && !ids.length) || ids.length > 100) throw Error('官網活動索引無效')
+    return { ids: ids.filter((id) => !existingEventIds.has(id)) }
+  } catch (error) {
+    return { ids: [], unavailable: true, denied: error?.officialStatus === 403 }
+  }
+}
+
 async function readOfficialArticle(id) {
   if (!idPattern.test(id)) throw new Error('公告 ID 無效')
   return parseArticle(await fetchHtml('/tw/bbsCmn/detail/' + id), id)
 }
 
-module.exports = { parseList, parseArticle, readOfficialList, readOfficialArticle }
+module.exports = {
+  parseList,
+  parseArticle,
+  readOfficialList,
+  readOfficialEvents,
+  readOfficialArticle,
+}

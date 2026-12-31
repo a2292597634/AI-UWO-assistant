@@ -52,6 +52,7 @@
 
 ## 已完成
 
+- `phase-20261231-17441801-announcement-events-source` · 2026-12-31 18:08 +08:00 · done · [補收官網活動公告](docs/superpowers/handoffs/2026-12-31-announcement-events-source.md) · 真雲補文及定時驗證完成，Git 整合見任務 PR。
 - `phase-20261230-14373801-reminder-file-store` · 2026-12-31 14:35 +08:00 · done · [大流行提醒檔案](docs/superpowers/handoffs/2026-12-30-reminder-file-store.md) · 撤回 #75，保留原資料庫提醒，未部署。提醒次數另案處理。
 - `phase-20261227-14255301-announcement-pg-storage` · 2026-12-27 16:47 +08:00 · done · [公告存儲相容與切換](docs/superpowers/handoffs/2026-12-27-announcement-pg-storage.md) · 三個公告函數已切換，開發版 1.1.48 已上傳。真機收件與實際帳單另驗。
 - `phase-20261227-11452801-static-announcement-events` · 2026-12-27 16:47 +08:00 · done · [公告靜態化與事件提醒](docs/superpowers/handoffs/2026-12-27-static-announcement-events.md) · 已整合至主線，實際分發依 D-0020 及後續切換記錄。
