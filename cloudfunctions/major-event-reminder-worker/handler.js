@@ -1,7 +1,6 @@
 const { timingSafeEqual } = require('node:crypto')
 const { planTick, confirmIdle } = require('./schedule')
 const { createWorker } = require('./worker')
-const { openFileStore, storageMode } = require('./shared/file-cloud')
 const { createRepository } = require('./shared/repository')
 const { configFromEnvironment } = require('./shared/config')
 const generated = require('./reference-data.json')
@@ -84,12 +83,7 @@ function trustedTimer(event, wxContext, context, env) {
   if (!/^[a-f0-9]{64}$/.test(token) || !/^[a-f0-9]{64}$/.test(event?.Message || '')) return false
   return timingSafeEqual(Buffer.from(token), Buffer.from(event.Message))
 }
-function createHandler(
-  cloud,
-  env = process.env,
-  now = () => Math.floor(Date.now() / 1000),
-  open = openFileStore,
-) {
+function createHandler(cloud, env = process.env, now = () => Math.floor(Date.now() / 1000)) {
   let confirmedDue = null
   let db
   const getDatabase = () => (db ??= cloud.database())
@@ -124,33 +118,16 @@ function createHandler(
         data: { runtimeHealth: health },
       }
     try {
-      const mode = storageMode(env)
-      if (mode === 'frozen') return { ok: false, code: 'network', message: '提醒資料維護中' }
       const { maintain, scan, due } = planTick(invocationStart, confirmedDue)
       // 不跳過原有的短時限診斷。最少需 1 秒發送及前後各 1 秒預留。
       if (!scan && context.time_limit_in_ms >= 3000)
         return { ok: true, data: { claimed: 0, deleted: 0, skipped: true, runtimeHealth: health } }
       const deadline = invocationStart + context.time_limit_in_ms / 1000
-      const files = mode === 'files-v1' ? open(env, now, deadline) : null
-      const worker = createWorker(
-        files
-          ? files.repo(null, maintain ? undefined : { time: invocationStart, due })
-          : createRepository(getDatabase()),
-        options,
-      )
+      const worker = createWorker(createRepository(getDatabase()), options)
       const result = await worker.run(deadline, context.time_limit_in_ms / 1000)
-      if (files) result.isolated += files.isolatedCount()
-      const daily = Math.floor((invocationStart + 28800) / 60) % 1440 === 2
-      const cleanup = maintain
-        ? files
-          ? await files.maintain(daily)
-          : await worker.cleanup(deadline)
-        : { deleted: 0 }
-      if (files && now() + 2 < deadline) await files.flush()
+      const cleanup = maintain ? await worker.cleanup(deadline) : { deleted: 0 }
       if (!result.budgetInsufficient && now() + 5 < deadline) {
-        confirmedDue = files
-          ? await files.idle(invocationStart, due)
-          : await confirmIdle(getDatabase(), invocationStart, due)
+        confirmedDue = await confirmIdle(getDatabase(), invocationStart, due)
       }
       const data = { ...result, ...cleanup, runtimeHealth: health }
       if (result.budgetInsufficient)

@@ -8,7 +8,6 @@
 
 | 任務 ID                                              | 更新時間                | 狀態    | 交接記錄                                                                                       | 下一步                                                     |
 | ---------------------------------------------------- | ----------------------- | ------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| phase-20261230-14373801-reminder-file-store          | 2026-12-30 15:34 +08:00 | ready   | [大流行提醒檔案](docs/superpowers/handoffs/2026-12-30-reminder-file-store.md)                  | 已授權整合，完成後核對雲端，未授權部署                     |
 | phase-20261229-21240401-fleet-ad-recovery            | 2026-12-29 21:46 +08:00 | ready   | [配隊激勵廣告](docs/superpowers/handoffs/2026-12-29-fleet-ad-recovery.md)                      | 本機門禁及 32 個場景通過，待提交確認和真機廣告驗收         |
 | phase-20261228-09295801-coupon-official-guide        | 2026-12-28 09:52 +08:00 | ready   | [兌換頁官方禮包指引](docs/superpowers/handoffs/2026-12-28-coupon-official-guide.md)            | 已授權整合與上傳開發版，結果查 PR 與本機回執               |
 | phase-20261227-18553801-scroll-repair                | 2026-12-27 21:29 +08:00 | ready   | [二級彈層與交易品詳情捲動](docs/superpowers/handoffs/2026-12-27-scroll-repair.md)              | 已授權整合及上傳開發版，結果查 PR、CI 與本機回執           |
@@ -53,6 +52,7 @@
 
 ## 已完成
 
+- `phase-20261230-14373801-reminder-file-store` · 2026-12-31 14:35 +08:00 · done · [大流行提醒檔案](docs/superpowers/handoffs/2026-12-30-reminder-file-store.md) · 撤回 #75，保留原資料庫提醒，未部署。提醒次數另案處理。
 - `phase-20261227-14255301-announcement-pg-storage` · 2026-12-27 16:47 +08:00 · done · [公告存儲相容與切換](docs/superpowers/handoffs/2026-12-27-announcement-pg-storage.md) · 三個公告函數已切換，開發版 1.1.48 已上傳。真機收件與實際帳單另驗。
 - `phase-20261227-11452801-static-announcement-events` · 2026-12-27 16:47 +08:00 · done · [公告靜態化與事件提醒](docs/superpowers/handoffs/2026-12-27-static-announcement-events.md) · 已整合至主線，實際分發依 D-0020 及後續切換記錄。
 - `phase-20261225-10554101-integrate-1141` · 2026-12-25 23:25 +08:00 · done · [整合配隊與兌換](docs/superpowers/handoffs/2026-12-25-integrate-1141.md) · 已整合，保留上傳及驗收原件，真機與真雲另驗。
