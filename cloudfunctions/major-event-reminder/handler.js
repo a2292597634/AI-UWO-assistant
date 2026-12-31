@@ -1,13 +1,21 @@
 const { createService } = require('./service')
-const { openFileStore, storageMode } = require('./file-cloud')
 const { createRepository } = require('./repository')
 const { configFromEnvironment, resolveOwnerProfile } = require('./config')
 const generated = require('./reference-data.json')
 const { resolveWechatIdentity } = require('./wechat-identity')
-function createHandler(cloud, env = process.env, open = openFileStore) {
+function createHandler(cloud, env = process.env) {
+  const repo = createRepository(cloud.database())
   const config = configFromEnvironment(env)
-  const mode = storageMode(env)
-  const dbRepo = mode === 'database' ? createRepository(cloud.database()) : null
+  const service = createService(repo, {
+    ...generated,
+    config,
+    allowDirect: env.MAJOR_REMINDER_ALLOW_DIRECT === 'true',
+  })
+  const sharedService = createService(repo, {
+    ...generated,
+    config: config.sharedApp || {},
+    allowDirect: !!config.sharedApp,
+  })
   return async (event) => {
     // 必須在每次呼叫時取得微信上下文，不接受 payload 的 owner、收件者或訊息正文。
     const current = cloud.getWXContext()
@@ -27,21 +35,6 @@ function createHandler(cloud, env = process.env, open = openFileStore) {
       !identity
     )
       return { ok: false, code: 'unauthorized', message: '無法確認小程序身分' }
-    if (mode === 'frozen')
-      return { ok: false, code: 'network', message: '提醒資料維護中，請稍後重試' }
-    const dispatch = async (shared) => {
-      // 只有驗證過的上下文能選擇帳號。配置讀取不開檔案，也不允許用事件切換來源。
-      try {
-        const repo = dbRepo ?? { transaction: (fn) => open(env).repo(owner).transaction(fn) }
-        return await createService(repo, {
-          ...generated,
-          config: shared ? config.sharedApp || {} : config,
-          allowDirect: shared ? !!config.sharedApp : env.MAJOR_REMINDER_ALLOW_DIRECT === 'true',
-        }).dispatch(action, input, owner)
-      } catch {
-        return { ok: false, code: 'network', message: '無法確認提醒狀態，請稍後重試' }
-      }
-    }
     if (identity?.appId === 'wxd0bc7afdc9cd334a') {
       const reason = '新小程序提醒服務尚未完成設定'
       if (!resolveOwnerProfile(config, owner)) {
@@ -65,7 +58,7 @@ function createHandler(cloud, env = process.env, open = openFileStore) {
         ].includes(action)
       )
         return { ok: false, code: 'disabled', message: reason }
-      return dispatch(true)
+      return sharedService.dispatch(action, input, owner)
     }
     if (action === 'subscribeBatch')
       return { ok: false, code: 'disabled', message: '此操作僅供新小程序使用' }
@@ -91,7 +84,7 @@ function createHandler(cloud, env = process.env, open = openFileStore) {
       )
       return { ok: false, code: 'unauthorized', message: '請從舊版小程序直接操作提醒' }
     }
-    return dispatch(false)
+    return service.dispatch(action, input, owner)
   }
 }
 module.exports = { createHandler }
