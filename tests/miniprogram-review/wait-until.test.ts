@@ -77,7 +77,7 @@ describe('waitUntil 相容性與有界等待', () => {
     expect(keys).toHaveLength(12)
     expect(keys).toContain('subscription-paused')
   })
-  it('既有 32 份條件等待場景及冒險、配隊、提醒、回報、兌換、發布與貿易品月份表皆可載入', () => {
+  it('既有 32 份與各功能新增的條件等待場景皆可載入', () => {
     const directory = resolve('tools/miniprogram-review/scenarios')
     const disabledDirectory = resolve('tools/miniprogram-review/disabled-scenarios/message-board')
     const scenarios = [directory, disabledDirectory].flatMap((scenarioDirectory) =>
@@ -90,7 +90,9 @@ describe('waitUntil 相容性與有界等待', () => {
     )
     const adventure = loadScenario(resolve(directory, 'adventure-limited.json'))
     const trade = loadScenario(resolve(directory, 'trade-season-matrix.json'))
+    const matrix = loadScenario(resolve(directory, 'major-event-forecast.json'))
     expect(waits.filter((s) => s.name === trade.name)).toHaveLength(1)
+    expect(waits.filter((s) => s.name === matrix.name)).toHaveLength(1)
     const reports = waits.filter(
       (s) => s.fixture === 'error-report-conflict' || s.fixture === 'error-report-retry',
     )
@@ -147,6 +149,7 @@ describe('waitUntil 相容性與有界等待', () => {
         (s) =>
           s.name !== adventure.name &&
           s.name !== trade.name &&
+          s.name !== matrix.name &&
           !releaseCases.some((scenario) => scenario.name === s.name) &&
           !configs.includes(s) &&
           !rewards.includes(s) &&

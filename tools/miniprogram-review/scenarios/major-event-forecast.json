@@ -61,11 +61,11 @@
       "contains": "遊戲週期"
     },
     { "action": "screenshot", "name": "major-event-matrix" },
-    { "action": "tap", "selector": ".matrix-segment-control__arrow--next" },
-    { "action": "tap", "selector": ".matrix-segment-control__arrow--next" },
-    { "action": "tap", "selector": ".matrix-segment-control__arrow--next" },
-    { "action": "tap", "selector": ".matrix-segment-control__arrow--next" },
     { "action": "waitFor", "selector": ".matrix__event-tag", "timeoutMs": 5000 },
+    {
+      "action": "waitUntil",
+      "condition": { "kind": "exists", "selector": ".matrix__event-target", "exists": true }
+    },
     { "action": "screenshot", "name": "major-event-matrix-events" },
     { "action": "tap", "selector": ".matrix__event-target" },
     { "action": "waitFor", "selector": ".major-event-detail", "timeoutMs": 5000 },
@@ -74,6 +74,15 @@
     { "action": "scrollPage", "distance": 600 },
     { "action": "assertExists", "selector": ".matrix__zone-row", "exists": true },
     { "action": "screenshot", "name": "major-event-matrix-selected-row" },
+    { "action": "tap", "selector": ".matrix-segment-control__arrow--next" },
+    {
+      "action": "waitUntil",
+      "condition": {
+        "kind": "text",
+        "selector": ".matrix-segment-control__index",
+        "contains": "第 2 /"
+      }
+    },
     { "action": "tap", "selector": ".major-events-range__option--seven-day" },
     { "action": "tap", "selector": ".matrix-segment-control__arrow--next" },
     { "action": "tap", "selector": ".major-events-view-switch__option--journey" },

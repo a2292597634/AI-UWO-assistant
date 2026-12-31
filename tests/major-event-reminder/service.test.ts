@@ -44,10 +44,10 @@ describe('服務端訂閱交易', () => {
     const input = await prepared(f)
     await f.call('authorize', {
       sessionId: input.sessionId,
-      leadSeconds: 10800,
+      leadSeconds: 3600,
       requestId: 'cross-auth',
     })
-    f.setNow(event.triggerAtUnixSeconds - 10780)
+    f.setNow(event.triggerAtUnixSeconds - 3580)
     const adInput = { sessionId: input.sessionId, requestId: 'cross-ad' }
     const completed = await f.call('completeAd', adInput)
     expect(completed.ok).toBe(true)
@@ -65,7 +65,7 @@ describe('服務端訂閱交易', () => {
       const first = await prepared(f)
       await f.call('authorize', {
         sessionId: first.sessionId,
-        leadSeconds: 600,
+        leadSeconds: 3600,
         requestId: 'auth-a',
       })
       const opened = await f.call('completeAd', { sessionId: first.sessionId, requestId: 'ad-a' })
@@ -89,7 +89,7 @@ describe('服務端訂閱交易', () => {
       }
       const input =
         action === 'authorize'
-          ? { sessionId: restored.sessionId, leadSeconds: 600, requestId: 'recover-a' }
+          ? { sessionId: restored.sessionId, leadSeconds: 3600, requestId: 'recover-a' }
           : { sessionId: restored.sessionId, requestId: 'recover-a' }
       expect((await f.call(action, input)).code).toBe('limit')
       const storedA = [...f.repo.snapshot().entries()].find(
@@ -155,16 +155,16 @@ describe('服務端訂閱交易', () => {
     const first = await f.call('authorize', payload)
     expect(await f.call('authorize', payload)).toEqual(first)
     expect(first.data.subscription.slots.map((slot: { status: string }) => slot.status)).toEqual([
-      'unsubscribed',
+      'cancelled',
       'authorized',
-      'unsubscribed',
+      'cancelled',
     ])
     const active = await f.call('completeAd', { sessionId: input.sessionId, requestId: 'ad-1' })
     expect(active.data.subscription.adCompleted).toBe(true)
     expect(active.data.subscription.slots.map((slot: { status: string }) => slot.status)).toEqual([
-      'unsubscribed',
+      'cancelled',
       'pending',
-      'unsubscribed',
+      'cancelled',
     ])
     expect([...f.repo.snapshot().keys()].filter((key) => key.startsWith('jobs/'))).toHaveLength(1)
     expect(await f.call('completeAd', { sessionId: input.sessionId, requestId: 'ad-1' })).toEqual(
@@ -179,7 +179,7 @@ describe('服務端訂閱交易', () => {
       (
         await f.call(
           'authorize',
-          { sessionId: input.sessionId, leadSeconds: 600, requestId: 'auth-other' },
+          { sessionId: input.sessionId, leadSeconds: 3600, requestId: 'auth-other' },
           'owner-b',
         )
       ).ok,
@@ -206,7 +206,7 @@ describe('服務端訂閱交易', () => {
       (
         await f.call('authorize', {
           sessionId: input.sessionId,
-          leadSeconds: 600,
+          leadSeconds: 3600,
           requestId: 'prepare-1',
         })
       ).code,
@@ -215,7 +215,11 @@ describe('服務端訂閱交易', () => {
   it('取消須核對版本，原子撤銷尚未發送任務；重新 prepare 可免廣告恢復', async () => {
     const f = fixture()
     const input = await prepared(f)
-    await f.call('authorize', { sessionId: input.sessionId, leadSeconds: 600, requestId: 'auth-1' })
+    await f.call('authorize', {
+      sessionId: input.sessionId,
+      leadSeconds: 3600,
+      requestId: 'auth-1',
+    })
     const active = await f.call('completeAd', { sessionId: input.sessionId, requestId: 'ad-1' })
     expect(
       (
@@ -231,7 +235,7 @@ describe('服務端訂閱交易', () => {
       expectedVersion: active.data.subscription.version,
       requestId: 'cancel-1',
     })
-    expect(cancelled.data.subscription.slots[2].status).toBe('cancelled')
+    expect(cancelled.data.subscription.slots[1].status).toBe('cancelled')
     expect(
       (await f.call('activate', { sessionId: input.sessionId, requestId: 'old-session' })).code,
     ).toBe('stale-session')
@@ -241,8 +245,17 @@ describe('服務端訂閱交易', () => {
       requestId: 'activate-2',
     })
     expect(recovered.data.subscription.adCompleted).toBe(true)
-    expect(recovered.data.subscription.slots[2].status).toBe('pending')
+    expect(recovered.data.subscription.slots[1].status).toBe('pending')
     expect([...f.repo.snapshot().keys()].filter((key) => key.startsWith('jobs/'))).toHaveLength(1)
+  })
+  it.each([10800, 600])('舊單模板入口拒絕已停用的 %s 秒，不借用其他授權', async (leadSeconds) => {
+    const f = fixture()
+    const { sessionId } = await prepared(f)
+    const before = f.repo.snapshot()
+    expect(
+      await f.call('authorize', { sessionId, leadSeconds, requestId: 'retired' }),
+    ).toMatchObject({ ok: false, code: 'invalid-input' })
+    expect(f.repo.snapshot()).toEqual(before)
   })
   it('activate 不可替代廣告，沒有授權不能記錄廣告完成，精確到期不可新授權', async () => {
     const f = fixture()
@@ -253,12 +266,12 @@ describe('服務端訂閱交易', () => {
     expect(
       (await f.call('completeAd', { sessionId: input.sessionId, requestId: 'ad-1' })).code,
     ).toBe('authorization-required')
-    f.setNow(event.triggerAtUnixSeconds - 600)
+    f.setNow(event.triggerAtUnixSeconds - 3600)
     expect(
       (
         await f.call('authorize', {
           sessionId: input.sessionId,
-          leadSeconds: 600,
+          leadSeconds: 3600,
           requestId: 'late-auth',
         })
       ).code,
@@ -277,7 +290,7 @@ describe('服務端訂閱交易', () => {
       (
         await changed.dispatch(
           'authorize',
-          { sessionId: input.sessionId, leadSeconds: 600, requestId: 'changed' },
+          { sessionId: input.sessionId, leadSeconds: 3600, requestId: 'changed' },
           'owner-a',
         )
       ).code,

@@ -26,6 +26,17 @@
 - 上傳來源為 [PR #70](https://github.com/a2292597634/AI-UWO-assistant/pull/70) 合併後的 main `65d20fcd11f442f344d0dbf75c187a9ed6e51a72`，樹 `3a327fcb6a91e092b30e7f0c7185f98fa6b82b1a`，驗收與上傳前後工程指紋 `56927270d2964106a7116b18fa3fd7696ec6a0d1d8c3dc1e65f3881c3c9229c2`。主包 1,867,911 位元組，公告分包 59,068 位元組，總計 7,954,223 位元組。官方回執 SHA-256 為 `7c8825c50089d13df31982df8d3633845ace8e6ebfe84fcf04bb5aa1e2001872`。
 - [主線 CI](https://github.com/a2292597634/AI-UWO-assistant/actions/runs/52074256363) 重跑通過。兩次合併、開發者工具、三個公告雲函數、索引、回退與本機原件見[公告切換交接](../superpowers/handoffs/2026-12-27-announcement-pg-storage.md#雲端切換與開發版)。未經真機或實際通知驗收。
 
+### 2026-12-31 大流行單次提醒開發版 1.1.53
+
+- 新端 `wxd0bc7afdc9cd334a`，16:18:52 +08:00 微信 CLI 上傳成功，退出碼 0。主包 1,751,831 位元組，總包 7,793,027 位元組。正式版在上傳前後均為 1.1.52。瀏覽器安全策略限制，未讀回開發版列表、體驗版指向及審核狀態。未設體驗版、送審、發布或部署雲端。
+- 依 [D-0023](../../DECISIONS.md#d-0023) 從未提交的 `codex/phase-20261231-15434901-reminder-one-hour` 上傳，基線 `5f6c583a58bac33381f877bddf62bbe8713e473a`。無候選提交、PR 或 CI。當輪 final 驗收與上傳前後小程序工程指紋均為 `e24d2f9e7b49b84fdf05f01caa7b62f7543d5dac1a3ac7957e35025ff694bed2`，官方回執 SHA-256 為 `e5660893fb8a5c6d173ecec2e6ff52f42ba487d6faa6ee0928b96c453434975e`。核對及回退條件見[交接](../superpowers/handoffs/2026-12-31-reminder-one-hour.md)。
+- 可試頁面、時區與截止顯示。新端授權需新登記服務，實際投遞及降低查庫量需配套 worker。正式版本、既有定時器、資料庫與索引均未修改。
+
+### 2026-12-31 大流行一小時提醒雲端增量
+
+- 1.1.53 上傳後另獲部署授權。16:31:16 +08:00 更新 major-event-reminder-worker，16:32:33 更新 major-event-reminder。兩者均為 Active，實際上線包採 12 月 23 日線上版本加本次必要差異，無對應新提交。備份、範圍、回讀及回退見[本輪交接](../superpowers/handoffs/2026-12-31-reminder-one-hour.md)。
+- 新端體驗與正式版本共用同一後端。新參數真雲查詢僅回傳一小時模板。未改微信定時器或跳轉版本，仍跳轉 formal。實際投遞、真機接收與計量效果另驗。未提交程式碼。
+
 ## 新端主線（2026-11-12）
 
 使用者確認新端已上線，舊端停止更新。保留原 GitHub 倉庫，新端成為唯一開發目標；固定入口見[維護手冊](dual-app-maintenance.md#當前規則2026-11-12)，AppID `wxd0bc7afdc9cd334a`。共享舊雲資源繼續保留。實際整合版本見 [main 提交](https://github.com/a2292597634/AI-UWO-assistant/commits/main)，精確 SHA 的驗證見 [main Verify](https://github.com/a2292597634/AI-UWO-assistant/actions/workflows/verify.yml?query=branch%3Amain)。下表保留本輪整合前基線與來源，不把舊 SHA 當作之後的最新 main。
@@ -40,7 +51,7 @@
 | 歷史遠端 CI  | 新端基線 Verify run 42764710987 失敗；5 項發布目錄測試出現 NOT_PROJECT_ROOT，不以舊 CI 銷項         |
 | 本輪驗證     | 以 [收尾記錄](2026-11-12-repository-closeout.md) 的實際結果為準；未提交候選沒有本輪精確 SHA 遠端 CI |
 
-本輪不改業務頁面、共享 runtime、master 或 generated；歷史核對後補回 fleet-config repository 精確錯誤碼與測試來源，不部署雲函數或上傳小程序。新端整合 main 後，日常從 main 建短期分支，PR 統一回 main。候選發布工具只接受 main 的乾淨新端，old 固定凍結。
+本輪不改業務頁面、共享 runtime、master 或 generated；歷史核對後補回 fleet-config repository 精確錯誤碼與測試來源，不部署雲函數或上傳小程序。新端整合 main 後，日常從 main 建短期分支，PR 統一回 main。當時發布工具只接受 main 的乾淨新端，old 固定凍結。2026-12-31 起未提交試用見 [D-0023](../../DECISIONS.md#d-0023)。
 
 當前入口：[維護與封存手冊](dual-app-maintenance.md)、[收尾與恢復記錄](2026-11-12-repository-closeout.md)、[待辦清單](backlog.md)。下方保留較早流程實施與驗收限制，不把歷史未測項改成通過。
 

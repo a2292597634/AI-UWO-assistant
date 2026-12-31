@@ -44,9 +44,14 @@ it('以獨立逐小時正推法核對整個 31 天週期，任何可投遞的秒
         )
       )
         continue
-      for (const lead of [10800, 3600, 600]) due.add(anchor + h * 3600 + zone.delaySeconds - lead)
+      due.add(anchor + h * 3600 + zone.delaySeconds - 3600)
     }
-  expect(due.size).toBeGreaterThan(1000)
+  expect(due.size).toBeGreaterThan(300)
+  for (let now = start; now < start + 31 * 86400; now += 60) {
+    const tick = planTick(now)
+    if (tick.due !== null && !due.has(tick.due)) throw new Error('額外掃描 ' + now)
+    if (tick.scan && !tick.maintain && tick.due === null) throw new Error('意外查庫 ' + now)
+  }
   for (const at of due)
     for (const offset of [0, 1, 29, 30, 59, 60, 120, 180, 240, 299, 300]) {
       const tick = planTick(at + offset)

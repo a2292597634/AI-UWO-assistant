@@ -1,3 +1,4 @@
+import { REMINDER_LEAD_SECONDS } from '../../contracts/major-event-reminder'
 import type {
   ReminderAction,
   ReminderBatchConfig,
@@ -23,6 +24,7 @@ import {
   type Visit,
 } from '../../runtime/foreground'
 
+const cutoffMessage = '本場已截止訂閱，提醒時間為開場前 1 小時。'
 type Mutation = Exclude<ReminderAction, 'getConfig' | 'list' | 'getBatchConfig'>
 type PendingOperation = { [A in Mutation]: { action: A; input: ReminderInputs[A] } }[Mutation]
 export interface ReminderAdReceipt {
@@ -261,8 +263,14 @@ export const createMajorEventReminderController = (options: Options) => {
     if (watchedItem && ![...watched.values()].some((item) => item.marker === watchedItem.marker))
       watchedItem.marker?.release()
   }
+  const hourTemplates = (config: ReminderBatchConfig) =>
+    config.templates.filter((t) => t.leadSeconds === REMINDER_LEAD_SECONDS)
   const templateIds = (config: ReminderBatchConfig | null) =>
-    config?.templates.map((t) => t.templateId).join('|') ?? ''
+    config
+      ? hourTemplates(config)
+          .map((t) => t.templateId)
+          .join('|')
+      : ''
   let reusedTemplates = false
   let historyComplete = false
   let hasCapacity = true
@@ -271,8 +279,12 @@ export const createMajorEventReminderController = (options: Options) => {
     Object.values(state.subscriptions).filter(
       (item) =>
         Number(item.key.split(':')[2]) > now() &&
-        item.slots.some((slot) =>
-          ['pending', 'sending', 'unknown', 'authorized', 'unsubscribed'].includes(slot.status),
+        item.slots.some(
+          (slot) =>
+            slot.leadSeconds === REMINDER_LEAD_SECONDS &&
+            (slot.dueAtUnixSeconds > now() ||
+              ['pending', 'sending', 'unknown'].includes(slot.status)) &&
+            ['pending', 'sending', 'unknown', 'authorized', 'unsubscribed'].includes(slot.status),
         ),
     ).length
   const reconcileCredit = (
@@ -294,7 +306,7 @@ export const createMajorEventReminderController = (options: Options) => {
     if (
       !config.enabled ||
       templateIds(config) !== credit.templates ||
-      !config.templates.some((t) => Number(key.split(':')[2]) - t.leadSeconds > now())
+      !hourTemplates(config).some((t) => Number(key.split(':')[2]) - t.leadSeconds > now())
     ) {
       discard(key)
       return
@@ -468,7 +480,9 @@ export const createMajorEventReminderController = (options: Options) => {
       discard(key)
       save()
       state.unconfirmed = !!op.verification
-      const remaining = current?.slots.filter((s) => s.status === 'pending').length
+      const remaining = current?.slots.filter(
+        (s) => s.leadSeconds === REMINDER_LEAD_SECONDS && s.status === 'pending',
+      ).length
       notice(
         remaining
           ? `本場狀態已更新，尚有 ${remaining} 次待發提醒。請重新確認後再操作。`
@@ -569,6 +583,10 @@ export const createMajorEventReminderController = (options: Options) => {
     const hasReceipt = receipts?.some(
       (receipt) => reminderKey(receipt.occurrence) === reminderKey(op.occurrence),
     )
+    if (error.code === 'missed' && !hasReceipt) {
+      notice(cutoffMessage)
+      return true
+    }
     notice(
       `${error.message}；${hasReceipt ? '已保留原場完整廣告紀錄，可繼續操作其他場次。' : '原操作已停止，可重新操作提醒。'}`,
     )
@@ -785,18 +803,13 @@ export const createMajorEventReminderController = (options: Options) => {
       platform.preloadAd?.(subscriptionAdUnits.majorEvent)
   }
   const notifySubscribed = () => {
-    const leads =
-      state.subscription?.slots
-        .filter((s) => s.status === 'pending')
-        .map((s) =>
-          s.leadSeconds === 10800 ? '3 小時' : s.leadSeconds === 3600 ? '1 小時' : '10 分鐘',
-        ) ?? []
+    const hour = state.subscription?.slots.find((s) => s.leadSeconds === REMINDER_LEAD_SECONDS)
     notice(
-      leads.length
-        ? `本場已開通 ${leads.length} 次提醒：開始前 ${leads.join('、')}。`
-        : state.subscription?.slots.some((s) => s.status === 'sending' || s.status === 'unknown')
+      hour?.status === 'pending'
+        ? '本場已開通 1 次提醒：開始前 1 小時。'
+        : hour?.status === 'sending' || hour?.status === 'unknown'
           ? '本場無待發提醒，已開始發送的通知可能仍會收到。'
-          : state.subscription?.slots.some((s) => s.status === 'cancelled')
+          : hour?.status === 'cancelled'
             ? '本場提醒已取消。'
             : '本場提醒時點已過，不補發通知。',
     )
@@ -807,7 +820,11 @@ export const createMajorEventReminderController = (options: Options) => {
       const sub = state.subscriptions[key]
       return (
         Number(key.split(':')[2]) > now() &&
-        !!sub?.slots.some((slot) => ['pending', 'sending', 'unknown'].includes(slot.status))
+        !!sub?.slots.some(
+          (slot) =>
+            slot.leadSeconds === REMINDER_LEAD_SECONDS &&
+            ['pending', 'sending', 'unknown'].includes(slot.status),
+        )
       )
     },
     refresh(force = false): Promise<void> {
@@ -852,6 +869,10 @@ export const createMajorEventReminderController = (options: Options) => {
       const key = reminderKey(snapshot)
       const sub = state.subscriptions[key]
       const cancel = controller.isChecked(key)
+      if (!cancel && snapshot.triggerAtUnixSeconds - REMINDER_LEAD_SECONDS <= now()) {
+        notice(cutoffMessage)
+        return Promise.resolve()
+      }
       if (!cancel && operation?.verification) return run(() => load(true))
       if (!cancel && service.readDisplay && !isRecent(templateTime, 300_000)) {
         return run(async () => {
@@ -870,9 +891,11 @@ export const createMajorEventReminderController = (options: Options) => {
       }
       const config = state.config
       const validTemplates = () =>
-        config?.templates.filter((t) => snapshot.triggerAtUnixSeconds - t.leadSeconds > now()) ?? []
+        config && snapshot.triggerAtUnixSeconds - REMINDER_LEAD_SECONDS > now()
+          ? hourTemplates(config)
+          : []
       if (!cancel && !validTemplates().length) {
-        notice('本場所有提醒時點均已錯過。')
+        notice(cutoffMessage)
         return Promise.resolve()
       }
       // 歷史清單截斷或名額可能用盡時，先核對本人本場。下一次點擊才可同步發起原生授權。
@@ -939,7 +962,7 @@ export const createMajorEventReminderController = (options: Options) => {
         if (!active()) return
         const authorized = validTemplates()
         if (!authorized.length) {
-          notice('本場所有提醒時點均已錯過。')
+          notice(cutoffMessage)
           return
         }
         if (!authorized.every((t) => results[t.templateId] === 'accept')) {
@@ -973,7 +996,7 @@ export const createMajorEventReminderController = (options: Options) => {
             return
           }
           if (!validTemplates().length) {
-            notice('本場所有提醒時點均已錯過。')
+            notice(cutoffMessage)
             return
           }
         }
@@ -987,14 +1010,7 @@ export const createMajorEventReminderController = (options: Options) => {
             throw error
           })
           if (!active()) return
-          if (
-            !confirmed.enabled ||
-            confirmed.templates.some(
-              (t, i) =>
-                t.templateId !== state.config?.templates[i]?.templateId ||
-                t.leadSeconds !== state.config?.templates[i]?.leadSeconds,
-            )
-          ) {
+          if (!confirmed.enabled || templateIds(confirmed) !== templateIds(state.config)) {
             state.ready = false
             state.config = null
             discard(key)
@@ -1004,7 +1020,7 @@ export const createMajorEventReminderController = (options: Options) => {
           reusedTemplates = false
           templateTime = Date.now()
           if (!validTemplates().length) {
-            notice('本場所有提醒時點均已錯過。')
+            notice(cutoffMessage)
             return
           }
         }
@@ -1039,7 +1055,7 @@ export const createMajorEventReminderController = (options: Options) => {
         )
         if (!valid.length) {
           discard(key)
-          notice('本場所有提醒時點均已錯過。')
+          notice(cutoffMessage)
           return
         }
         operation = {

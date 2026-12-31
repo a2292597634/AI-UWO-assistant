@@ -162,7 +162,7 @@ describe('單開關前後端真本地交易整合', () => {
           (
             await e.backend.dispatch(
               'cancel',
-              { key: events[20]!.key, requestId: 'alt-cancel', expectedVersion: 5 },
+              { key: events[20]!.key, requestId: 'alt-cancel', expectedVersion: 3 },
               'client-owner',
             )
           ).ok,
@@ -455,7 +455,7 @@ describe('單開關前後端真本地交易整合', () => {
       expect(e.repository.snapshot()).toEqual(before)
       expect(e.ad).not.toHaveBeenCalled()
       expect(e.wxStub.requestSubscribeMessage).not.toHaveBeenCalled()
-      expect(c.state.subscriptions[target.key]?.version).toBe(6)
+      expect(c.state.subscriptions[target.key]?.version).toBe(4)
       let close!: (done: boolean) => void
       if (resume)
         e.ad.mockImplementationOnce(
@@ -633,7 +633,7 @@ describe('單開關前後端真本地交易整合', () => {
     expect(e.ad).toHaveBeenCalledTimes(2)
   })
   it.each([false, true])(
-    '首條發出後取消衝突先回查，重新點擊才取消剩餘兩條，另有壞行=%s',
+    '唯一一條送出後取消衝突先回查，不得再次授權或播放廣告，另有壞行=%s',
     async (damaged) => {
       const e = setup(),
         c = e.create()
@@ -650,7 +650,7 @@ describe('單開關前後端真本地交易整合', () => {
         expect(c.isChecked(event.key)).toBe(true)
       }
       const previous = c.state.subscriptions[event.key]!.version
-      const at = event.triggerAtUnixSeconds - 10800
+      const at = event.triggerAtUnixSeconds - 3600
       e.setTime(at)
       const { createWorker } = requireCloud(
         '../../cloudfunctions/major-event-reminder-worker/worker.js',
@@ -665,12 +665,12 @@ describe('單開關前後端真本地交易整合', () => {
       await worker.run()
       await c.toggle(event)
       expect(c.state.subscription!.version).toBeGreaterThan(previous)
-      expect(c.state.message).toContain('2')
-      expect(e.jobs().filter((j) => j.status === 'pending')).toHaveLength(2)
+      expect(c.state.message).toContain('已無待發')
+      expect(e.jobs().filter((j) => j.status === 'pending')).toHaveLength(0)
       expect(e.order.filter((x) => x === 'cancel')).toHaveLength(1)
       await c.toggle(event)
       expect(c.isChecked(event.key)).toBe(false)
-      expect(e.jobs().filter((j) => j.status === 'cancelled')).toHaveLength(2)
+      expect(e.jobs().filter((j) => j.status === 'sent')).toHaveLength(1)
       expect(e.ad).toHaveBeenCalledOnce()
     },
   )
@@ -732,7 +732,7 @@ describe('單開關前後端真本地交易整合', () => {
       return result
     }
     await c.toggle(event)
-    expect(e.jobs()).toHaveLength(3)
+    expect(e.jobs()).toHaveLength(1)
     expect(c.state.message).not.toContain('private-transport')
     expect(c.state.unconfirmed).toBe(true)
     expect(e.storage.read()?.pending?.input.requestId).toBe(e.ids[0])
@@ -854,9 +854,9 @@ describe('單開關前後端真本地交易整合', () => {
     expect(next.isChecked(event.key)).toBe(true)
     expect(e.ad).toHaveBeenCalledTimes(2)
     expect(e.wxStub.requestSubscribeMessage).toHaveBeenCalledTimes(2)
-    expect(e.jobs()).toHaveLength(3)
+    expect(e.jobs()).toHaveLength(1)
   })
-  it('一次原生三模板授權後看完廣告才產生三個任務，取消再開需重新授權與觀看', async () => {
+  it('原生僅授權一小時模板，看完廣告才產生一個任務，取消再開需重新授權與觀看', async () => {
     const e = setup(),
       c = e.create()
     await c.refresh()
@@ -873,14 +873,17 @@ describe('單開關前後端真本地交易整合', () => {
         .jobs()
         .map((j) => [j.leadSeconds, j.templateId])
         .sort(),
-    ).toEqual(templates.map((t) => [t.leadSeconds, t.templateId]).sort())
+    ).toEqual([[3600, templates[1]!.templateId]])
+    expect(e.wxStub.requestSubscribeMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ tmplIds: [templates[1]!.templateId] }),
+    )
     await c.toggle(event)
     expect(c.isChecked(event.key)).toBe(false)
     expect(e.wxStub.requestSubscribeMessage).toHaveBeenCalledOnce()
     await c.toggle(event)
     expect(c.isChecked(event.key)).toBe(true)
     expect(e.ad).toHaveBeenCalledTimes(2)
-    expect(e.jobs()).toHaveLength(3)
+    expect(e.jobs()).toHaveLength(1)
   })
   it('未確認觀看後開通按相同request重放，不增加job、不再要求微信或ad', async () => {
     const e = setup(),
@@ -896,29 +899,29 @@ describe('單開關前後端真本地交易整合', () => {
     expect(next.isChecked(event.key)).toBe(true)
     expect(e.ids).toHaveLength(2)
     expect(e.ids[0]).toBe(e.ids[1])
-    expect(e.jobs()).toHaveLength(3)
+    expect(e.jobs()).toHaveLength(1)
     expect(e.ad).toHaveBeenCalledTimes(1)
     expect(e.wxStub.requestSubscribeMessage).toHaveBeenCalledOnce()
   })
-  it('開通跨過3h只建2job；全部時點跨過不補發且允許另一場', async () => {
+  it('開通跨過3h只建1小時工作；超過1小時截止不補發且允許另一場', async () => {
     const e = setup(10810),
       c = e.create()
     await c.refresh()
     e.advanceAtActivation(event.triggerAtUnixSeconds - 10780)
     await c.toggle(event)
     expect(c.state.subscription?.adCompleted).toBe(false)
-    expect(e.jobs()).toHaveLength(2)
-    expect(c.state.message).toContain('2 次')
+    expect(e.jobs()).toHaveLength(1)
+    expect(c.state.message).toContain('1 次')
     const other = nextEvent(event.triggerAtUnixSeconds)
     e.advanceAtActivation(other.triggerAtUnixSeconds - 500)
     await c.toggle(other)
     expect(c.state.subscription).toBeNull()
-    expect(c.state.message).toContain('錯過')
+    expect(c.state.message).toContain('截止')
     expect(c.state.unconfirmed).toBe(false)
-    expect(e.jobs()).toHaveLength(2)
+    expect(e.jobs()).toHaveLength(1)
     await c.toggle(nextEvent(other.triggerAtUnixSeconds))
     expect(e.ad).toHaveBeenCalledTimes(3)
-    expect(e.jobs()).toHaveLength(5)
+    expect(e.jobs()).toHaveLength(2)
   })
   it.each(['prepare', 'authorize', 'completeAd', 'activate', 'cancel'] as const)(
     'v1 %s pending以舊API及同request重放',
@@ -927,7 +930,7 @@ describe('單開關前後端真本地交易整合', () => {
       const call = (a: string, input: unknown) => e.backend.dispatch(a, input, 'client-owner')
       const prepared = await call('prepare', { occurrence: event, requestId: 'legacy-p' })
       const sessionId = prepared.data.sessionId
-      await call('authorize', { sessionId, leadSeconds: 10800, requestId: 'legacy-a' })
+      await call('authorize', { sessionId, leadSeconds: 3600, requestId: 'legacy-a' })
       if (action === 'activate' || action === 'cancel')
         await call('completeAd', { sessionId, requestId: 'legacy-ad' })
       if (action === 'activate')
@@ -940,7 +943,7 @@ describe('單開關前後端真本地交易整合', () => {
         action === 'prepare'
           ? { occurrence: event, requestId: 'legacy-p' }
           : action === 'authorize'
-            ? { sessionId, leadSeconds: 10800, requestId: 'legacy-a' }
+            ? { sessionId, leadSeconds: 3600, requestId: 'legacy-a' }
             : action === 'cancel'
               ? {
                   key: event.key,
@@ -970,7 +973,7 @@ describe('單開關前後端真本地交易整合', () => {
     const call = (a: string, input: unknown) => e.backend.dispatch(a, input, 'client-owner')
     const prepared = await call('prepare', { occurrence: event, requestId: 'legacy-p' })
     const sessionId = prepared.data.sessionId
-    await call('authorize', { sessionId, leadSeconds: 10800, requestId: 'legacy-a' })
+    await call('authorize', { sessionId, leadSeconds: 3600, requestId: 'legacy-a' })
     e.storage.write({
       version: 1,
       occurrence: event,

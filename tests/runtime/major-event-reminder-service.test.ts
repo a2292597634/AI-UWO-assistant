@@ -78,6 +78,12 @@ describe('大流行提醒傳輸邊界', () => {
       return createMajorEventReminderService().invoke('getBatchConfig', {})
     }
     expect(await invoke(config)).toEqual(config)
+    const hour = { ...config, templates: [config.templates[1]!] }
+    expect(await invoke(hour)).toEqual(hour)
+    for (const retired of [config.templates[0], config.templates[2]])
+      await expect(invoke({ ...config, templates: [retired] })).rejects.toMatchObject({
+        code: 'unconfirmed',
+      })
     for (const invalid of [
       { ...config, extra: 1 },
       { ...config, templates: [...config.templates].reverse() },

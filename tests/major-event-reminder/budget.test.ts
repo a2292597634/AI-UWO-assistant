@@ -58,18 +58,19 @@ it('沒有可能到期的分鐘不查庫，維護時段仍會清理，首個到�
   const tick = fixture()
   expect(await tick(30)).toEqual([])
   expect(await tick(2)).toContain('major_reminder_operations')
-  // zone_59 在 04:04 開始，提前三小時須在 01:04 處理。
-  expect(await tick(64)).toContain('major_reminder_jobs')
-  expect(await tick(65)).not.toContain('major_reminder_operations')
+  // zone_59 在 04:04 開始，只在 03:04 處理，原 01:04 不查庫。
+  expect(await tick(64)).toEqual([])
+  expect(await tick(184)).toContain('major_reminder_jobs')
+  expect(await tick(185)).not.toContain('major_reminder_operations')
 })
 it('首輪空查不遮蓋跨到期秒提交的任務，複核為空才跳過剩餘空輪，冷啟動仍可補送', async () => {
   const tick = fixture()
-  expect((await tick(64)).length).toBeGreaterThan(0)
-  expect((await tick(65)).length).toBeGreaterThan(0)
-  expect(await tick(66)).toEqual([])
-  expect(await tick(69)).toEqual([])
-  expect(await fixture()(69)).toContain('major_reminder_jobs')
-  expect(await tick(184)).toContain('major_reminder_jobs')
+  expect((await tick(184)).length).toBeGreaterThan(0)
+  expect((await tick(185)).length).toBeGreaterThan(0)
+  expect(await tick(186)).toEqual([])
+  expect(await tick(189)).toEqual([])
+  expect(await fixture()(189)).toContain('major_reminder_jobs')
+  expect(await tick(243)).toContain('major_reminder_jobs')
 })
 it('偵測到退避或在途任務，或查詢異常，都不能抑制下一分鐘的重試', async () => {
   for (const probe of [
@@ -79,7 +80,7 @@ it('偵測到退避或在途任務，或查詢異常，都不能抑制下一分�
     },
   ]) {
     const tick = fixture(probe)
-    await tick(65)
-    expect(await tick(66)).toContain('major_reminder_jobs')
+    await tick(185)
+    expect(await tick(186)).toContain('major_reminder_jobs')
   }
 })

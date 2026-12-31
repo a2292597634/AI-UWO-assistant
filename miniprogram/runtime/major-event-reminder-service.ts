@@ -1,3 +1,4 @@
+import { REMINDER_LEAD_SECONDS } from '../contracts/major-event-reminder'
 import { localReadOptions, foreground, inVisit, isRecent } from './foreground'
 import { callSharedCloudFunction } from './shared-cloud-client'
 import { MAJOR_EVENT_REMINDER_FUNCTION_NAME } from './cloudbase-config'
@@ -101,17 +102,18 @@ const validData = (action: ReminderAction, v: unknown): boolean => {
       boundedText(v.adUnitId) &&
       Array.isArray(v.templates) &&
       (v.enabled
-        ? v.templates.length === 3 &&
+        ? (v.templates.length === 3 || v.templates.length === 1) &&
           v.templates.every(
-            (t, i) =>
+            (t, i, templates) =>
               record(t) &&
               keys(t, ['leadSeconds', 'templateId', 'title']) &&
-              t.leadSeconds === [10800, 3600, 600][i] &&
+              t.leadSeconds ===
+                (templates.length === 1 ? REMINDER_LEAD_SECONDS : [10800, 3600, 600][i]) &&
               text(t.templateId) &&
               text(t.title),
           ) &&
-          new Set(v.templates.map((t) => t.templateId)).size === 3 &&
-          new Set(v.templates.map((t) => t.title)).size === 3
+          new Set(v.templates.map((t) => t.templateId)).size === v.templates.length &&
+          new Set(v.templates.map((t) => t.title)).size === v.templates.length
         : v.templates.length === 0)
     )
   if (action === 'getConfig')
@@ -249,7 +251,10 @@ export const createMajorEventReminderService = (timeoutMs = 12_000): MajorEventR
       response = await Promise.race([
         callSharedCloudFunction({
           name: MAJOR_EVENT_REMINDER_FUNCTION_NAME,
-          data: { action, ...input },
+          data:
+            action === 'getBatchConfig'
+              ? { action, leadSeconds: REMINDER_LEAD_SECONDS }
+              : { action, ...input },
         }),
         new Promise<never>((_resolve, reject) => {
           timer = setTimeout(() => reject(unconfirmed()), Math.max(1, Math.min(timeoutMs, 30_000)))

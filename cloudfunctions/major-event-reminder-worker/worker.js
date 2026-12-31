@@ -1,5 +1,5 @@
 const { createHash, randomUUID } = require('node:crypto')
-const { validOccurrence } = require('./shared/policy')
+const { LEADS, STORED_LEADS, validOccurrence } = require('./shared/policy')
 const {
   validateConfig,
   validateBatchConfig,
@@ -23,8 +23,8 @@ const TERMINAL = ['sent', 'failed', 'missed', 'cancelled']
 const documentId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 200
 const validSlots = (sub) =>
   Array.isArray(sub?.slots) &&
-  sub.slots.length === 3 &&
-  [10800, 3600, 600].every(
+  sub.slots.length === STORED_LEADS.length &&
+  STORED_LEADS.every(
     (lead) =>
       sub.slots.filter(
         (slot) =>
@@ -47,7 +47,7 @@ function validJob(job, id) {
     job.attempts < 3 &&
     Number.isSafeInteger(job.nextRunAt) &&
     Number.isSafeInteger(job.dueAt) &&
-    [600, 3600, 10800].includes(job.leadSeconds) &&
+    STORED_LEADS.includes(job.leadSeconds) &&
     matchesJobId(job, job.leadSeconds) &&
     Number.isSafeInteger(job.occurrence?.triggerAtUnixSeconds) &&
     job.occurrence.triggerAtUnixSeconds === job.dueAt + job.leadSeconds
@@ -202,6 +202,7 @@ function createWorker(
       if (
         !sub ||
         sub.id !== job.subId ||
+        !LEADS.includes(job.leadSeconds) ||
         !entitled ||
         slot?.status !== 'pending' ||
         slot.generation !== job.generation ||
@@ -556,6 +557,7 @@ function createWorker(
       // 過期或缺模板的任務仍須推進狀態，但不能擠佔有效投遞的前 50 筆。
       const outsideWindow =
         !validJob(row, row._id) ||
+        !LEADS.includes(row.leadSeconds) ||
         time > row.dueAt + 300 ||
         time >= row.occurrence.triggerAtUnixSeconds
       const queue =
@@ -568,7 +570,9 @@ function createWorker(
     const templateIds = new Set(
       profiles.flatMap((profile) => [
         ...(validateConfig(profile).enabled ? [profile.templateId] : []),
-        ...validateBatchConfig(profile).templates.map((template) => template.templateId),
+        ...validateBatchConfig(profile)
+          .templates.filter((t) => LEADS.includes(t.leadSeconds))
+          .map((template) => template.templateId),
       ]),
     )
     for (const templateId of templateIds) {

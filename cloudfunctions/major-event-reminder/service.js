@@ -1,5 +1,5 @@
 const { createHash, randomUUID } = require('node:crypto')
-const { LEADS, availableLeads, occurrenceKey, validOccurrence } = require('./policy')
+const { STORED_LEADS, LEADS, availableLeads, occurrenceKey, validOccurrence } = require('./policy')
 const { validateConfig, validateBatchConfig } = require('./config')
 const RETENTION_SECONDS = 30 * 86400
 const hash = (...values) => createHash('sha256').update(JSON.stringify(values)).digest('hex')
@@ -45,8 +45,8 @@ function readable(sub, owner, id) {
     sub.version >= 0 &&
     typeof sub.adCompleted === 'boolean' &&
     Array.isArray(sub.slots) &&
-    sub.slots.length === LEADS.length &&
-    LEADS.every((lead, i) => {
+    sub.slots.length === STORED_LEADS.length &&
+    STORED_LEADS.every((lead, i) => {
       const slot = sub.slots[i]
       return (
         slot?.leadSeconds === lead &&
@@ -67,9 +67,11 @@ const publicSubscription = (sub, now) => ({
     leadSeconds,
     dueAtUnixSeconds,
     status:
-      ['unsubscribed', 'authorized'].includes(status) && dueAtUnixSeconds <= now
-        ? 'missed'
-        : status,
+      !LEADS.includes(leadSeconds) && ['unsubscribed', 'authorized', 'pending'].includes(status)
+        ? 'cancelled'
+        : ['unsubscribed', 'authorized'].includes(status) && dueAtUnixSeconds <= now
+          ? 'missed'
+          : status,
   })),
 })
 // 只允許本站明確拒絕的業務錯誤離開交易。SDK 的 code 不能證明交易未提交。
@@ -79,7 +81,7 @@ function reject(code, message) {
 }
 const fieldsByAction = {
   getConfig: [],
-  getBatchConfig: [],
+  getBatchConfig: ['leadSeconds'],
   subscribeBatch: ['occurrence', 'templateIds', 'expectedVersion', 'requestId'],
   prepareBatch: ['occurrence', 'requestId'],
   authorizeBatch: ['sessionId', 'templateIds', 'requestId'],
@@ -135,8 +137,11 @@ function createService(
   const occupiesPlace = (sub, time) =>
     sub &&
     sub.occurrence.triggerAtUnixSeconds > time &&
-    sub.slots.some((slot) =>
-      ['unsubscribed', 'authorized', 'pending', 'sending', 'unknown'].includes(slot.status),
+    sub.slots.some(
+      (slot) =>
+        LEADS.includes(slot.leadSeconds) &&
+        (slot.dueAtUnixSeconds > time || ['pending', 'sending', 'unknown'].includes(slot.status)) &&
+        ['unsubscribed', 'authorized', 'pending', 'sending', 'unknown'].includes(slot.status),
     )
   /** prepare 與恢復共用 owner 鎖；被修剪的場次須重新取得名額才可變回有效待辦。 */
   async function ensureOwnerActive(tx, owner, id, time, pruneOnlyWhenFull = false) {
@@ -180,9 +185,10 @@ function createService(
     )
       reject('invalid-input', '批次模板授權參數無效')
     const required = templates.filter(
-      (t) => sub.occurrence.triggerAtUnixSeconds - t.leadSeconds > time,
+      (t) =>
+        LEADS.includes(t.leadSeconds) && sub.occurrence.triggerAtUnixSeconds - t.leadSeconds > time,
     )
-    if (!required.length) reject('missed', '本場所有提醒時點均已錯過')
+    if (!required.length) reject('missed', '本場已過開場前 1 小時的訂閱期限')
     if (required.some((t) => !templateIds.includes(t.templateId)))
       reject('authorization-required', '請完整接受所有尚未錯過的提醒授權')
     if (!ownerChecked) await ensureOwnerActive(tx, owner, sub.id, time)
@@ -206,7 +212,11 @@ function createService(
       // 僅檢查本次可建立或恢復的槽；既有待發及不可重送槽保留原模板與任務。
       if (
         session.templates.some((template) => {
-          if (sub.occurrence.triggerAtUnixSeconds - template.leadSeconds <= time) return false
+          if (
+            !LEADS.includes(template.leadSeconds) ||
+            sub.occurrence.triggerAtUnixSeconds - template.leadSeconds <= time
+          )
+            return false
           const slot = sub.slots.find((item) => item.leadSeconds === template.leadSeconds)
           if (slot && ['pending', 'sending', 'unknown', 'sent'].includes(slot.status)) return false
           return !slot?.authorized || slot.templateId !== template.templateId
@@ -218,6 +228,7 @@ function createService(
     if (
       !sub.slots.some(
         (slot) =>
+          LEADS.includes(slot.leadSeconds) &&
           slot.authorized &&
           (action === 'completeAd' || slot.dueAtUnixSeconds > time) &&
           ['authorized', 'pending', 'cancelled'].includes(slot.status),
@@ -228,7 +239,12 @@ function createService(
     // 普通激勵廣告僅有前端回調；本欄位不是服務端驗簽的觀看證明。
     if (action === 'completeAd') sub.adCompleted = true
     for (const slot of sub.slots) {
-      if (!slot.authorized || !['authorized', 'cancelled'].includes(slot.status)) continue
+      if (
+        !LEADS.includes(slot.leadSeconds) ||
+        !slot.authorized ||
+        !['authorized', 'cancelled'].includes(slot.status)
+      )
+        continue
       if (slot.dueAtUnixSeconds <= time) {
         slot.status = 'missed'
         continue
@@ -277,7 +293,18 @@ function createService(
       )
         reject('invalid-input', '提醒參數無效')
       if (action === 'getConfig') return { ok: true, data: publicConfig }
-      if (action === 'getBatchConfig') return { ok: true, data: batchConfig }
+      if (action === 'getBatchConfig') {
+        // 舊客戶端會校驗三份模板的格式。新版明確請求唯一可授權的時點。
+        if (input.leadSeconds === undefined) return { ok: true, data: batchConfig }
+        if (!LEADS.includes(input.leadSeconds)) reject('invalid-input', '提醒提前量無效')
+        return {
+          ok: true,
+          data: {
+            ...batchConfig,
+            templates: batchConfig.templates.filter((t) => t.leadSeconds === input.leadSeconds),
+          },
+        }
+      }
       if (typeof owner !== 'string' || !owner || owner.length > 128)
         reject('unauthorized', '請從微信小程序操作提醒')
       const time = now()
@@ -363,7 +390,23 @@ function createService(
         if (previous) {
           if (previous.ownerUid !== owner || previous.signature !== signature)
             reject('request-conflict', '操作編號已用於其他提醒操作')
-          return previous.response
+          const saved = previous.response
+          // 歷史冪等回執不可讓已停用的時點再次顯示為待發。
+          if (
+            saved?.data?.subscription?.slots?.some(
+              (s) =>
+                !LEADS.includes(s.leadSeconds) &&
+                ['pending', 'authorized', 'unsubscribed'].includes(s.status),
+            )
+          )
+            return {
+              ...saved,
+              data: {
+                ...saved.data,
+                subscription: publicSubscription(saved.data.subscription, time),
+              },
+            }
+          return saved
         }
         let sub
         let responseData
@@ -378,7 +421,7 @@ function createService(
           if (!validOccurrence(reference, occurrence))
             reject('invalid-occurrence', '大流行場次不符合權威日程')
           if (!availableLeads(time, occurrence.triggerAtUnixSeconds).length)
-            reject('missed', '本場所有提醒時點均已錯過')
+            reject('missed', '本場已過開場前 1 小時的訂閱期限')
           if (occurrence.triggerAtUnixSeconds > time + 379 * 3600)
             reject('invalid-occurrence', '場次超出可辦理範圍')
           const key = occurrenceKey(occurrence)
@@ -408,11 +451,10 @@ function createService(
               adCompleted: false,
               createdAt: time,
               expiresAt: occurrence.triggerAtUnixSeconds + RETENTION_SECONDS,
-              slots: LEADS.map((leadSeconds) => ({
+              slots: STORED_LEADS.map((leadSeconds) => ({
                 leadSeconds,
                 dueAtUnixSeconds: occurrence.triggerAtUnixSeconds - leadSeconds,
-                status:
-                  time < occurrence.triggerAtUnixSeconds - leadSeconds ? 'unsubscribed' : 'missed',
+                status: LEADS.includes(leadSeconds) ? 'unsubscribed' : 'cancelled',
                 authorized: false,
                 generation: 0,
               })),

@@ -1,3 +1,4 @@
+import { captureReviewSource } from '../../tools/miniprogram-review/evidence'
 import {
   mkdirSync,
   mkdtempSync,
@@ -186,6 +187,59 @@ describe('新端主線與舊端凍結的只讀發布檢查', () => {
     expect(() => runReleaseTargetCli(['--target', 'other', '--project-root', root])).toThrow('用法')
     expect(() => runReleaseTargetCli(['--target', 'new', '--upload'])).toThrow('用法')
   })
+
+  it('僅試用核對接受最新 main 上的未提交任務，須符合已驗收指紋', () => {
+    const root = fixture('new', true)
+    const read = () => git(root, ['ls-remote', '--symref', root, 'HEAD', 'refs/heads/main'])
+    const args = ['--target', 'new', '--project-root', root, '--verify-trial']
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const report = () => JSON.parse(log.mock.calls[log.mock.calls.length - 1][0])
+    try {
+      const branch = 'codex/phase-20261231-15434901-reminder-one-hour'
+      const main = read()
+      git(root, ['checkout', '-b', branch])
+      const upstream = () => main
+      expect(
+        runReleaseTargetCli([...args, captureReviewSource(root, root).candidateSha256], upstream),
+      ).toBe(1)
+      expect(report().errors).toContain('NO_TRIAL_CHANGES')
+      writeFileSync(join(root, 'miniprogram/app.json'), '{"pages":[]}')
+      const fingerprint = captureReviewSource(root, root).candidateSha256
+      const checkTrial = () => runReleaseTargetCli([...args, fingerprint], upstream)
+      expect(checkTrial()).toBe(0)
+      expect(report()).toMatchObject({
+        sourceVerified: true,
+        trialCandidate: true,
+        branch,
+        cloudDeploymentAllowed: false,
+      })
+      expect(
+        runReleaseTargetCli([...args.slice(0, 4), '--verify-main', fingerprint], upstream),
+      ).toBe(1)
+      expect(report().errors).toContain('UNCOMMITTED_CHANGES')
+      expect(() => runReleaseTargetCli(args, upstream)).toThrow('用法')
+      expect(() =>
+        runReleaseTargetCli(['--target', 'old', ...args.slice(2), fingerprint], upstream),
+      ).toThrow('用法')
+      expect(
+        runReleaseTargetCli([...args, fingerprint], () =>
+          main.split(git(root, ['rev-parse', 'HEAD'])).join('b'.repeat(40)),
+        ),
+      ).toBe(1)
+      expect(report().errors).toContain('REMOTE_MAIN_MISMATCH')
+      writeFileSync(join(root, 'miniprogram/new.ts'), 'export {}')
+      expect(checkTrial()).toBe(1)
+      expect(report().errors).toContain('SOURCE_MISMATCH')
+      writeFileSync(join(root, 'project.private.config.json'), '{}')
+      expect(checkTrial()).toBe(1)
+      expect(report().errors).toContain('IGNORED_RELEASE_INPUT')
+      git(root, ['checkout', 'main'])
+      expect(checkTrial()).toBe(1)
+      expect(report().errors).toContain('BRANCH_MISMATCH')
+    } finally {
+      log.mockRestore()
+    }
+  }, 20000)
 
   it('上傳前核對已驗收的工程指紋，拒絕換包或混入 Git 忽略的執行輸入', () => {
     const root = fixture('new', true)

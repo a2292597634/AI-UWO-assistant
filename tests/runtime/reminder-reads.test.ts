@@ -97,7 +97,7 @@ it('共用模板時仍在原生點擊當下授權，後台模板已變就不播�
     c = e.create()
   await c.refresh()
   await c.refresh()
-  e.config.templates[0].templateId = 'new-id'
+  e.config.templates[1].templateId = 'new-id'
   const action = c.toggle(item)
   expect(e.platform.subscribeBatch).toHaveBeenCalledTimes(1)
   await action
@@ -194,14 +194,14 @@ it('同一頁久置五分鐘再點擊先更新過期模板，不用舊模板發�
     c = e.create()
   await c.refresh()
   vi.advanceTimersByTime(300000)
-  e.config.templates[0].templateId = 'new-template'
+  e.config.templates[1].templateId = 'new-template'
   await c.toggle(item)
   expect(e.platform.subscribeBatch).not.toHaveBeenCalled()
   expect(e.platform.watchAd).not.toHaveBeenCalled()
   expect(c.state.ready).toBe(true)
-  expect(c.state.config?.templates[0].templateId).toBe('new-template')
+  expect(c.state.config?.templates[1].templateId).toBe('new-template')
   const action = c.toggle(item)
-  expect(e.platform.subscribeBatch).toHaveBeenCalledWith(['new-template', 't1', 't2'])
+  expect(e.platform.subscribeBatch).toHaveBeenCalledWith(['new-template'])
   await action
 })
 it('舊的查詢失敗時不能留出失效模板可供繼續使用', async () => {
@@ -407,7 +407,7 @@ it.each(['同帳號', '其他帳號', '模板改變'])(
     await vi.advanceTimersByTimeAsync(0)
     expect(e.platform.watchAd).toHaveBeenCalledTimes(1)
     if (kind === '其他帳號') space = new Map()
-    if (kind === '模板改變') e.config.templates[0].templateId = 'other-template'
+    if (kind === '模板改變') e.config.templates[1].templateId = 'other-template'
     e.resume()
     const refreshed = c.refresh()
     complete(true)

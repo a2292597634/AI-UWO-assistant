@@ -1,4 +1,6 @@
 /** 單場大流行提醒的前後端共享契約，所有時間均為 Unix 秒。 */
+export const REMINDER_LEAD_SECONDS = 3600
+// 既有記錄仍有三個位置，只有一小時可訂閱。
 export type ReminderLeadSeconds = 10800 | 3600 | 600
 export interface ReminderOccurrence {
   utcOffsetMinutes?: number
